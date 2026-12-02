@@ -849,7 +849,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.48";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.49";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -4558,7 +4558,7 @@ function renderClientFiche(){
       </div>
     </div>
     ${typeof demoR5CardHtml==="function"?demoR5CardHtml(c.id):""}
-    ${clientChaineCard(c.id)}${typeof ficheCircuitHtml==="function"?ficheCircuitHtml(c):""}${typeof clientAnalyseCard==="function"?clientAnalyseCard(c.id):""}${typeof clientEquipeCard==="function"?clientEquipeCard(c.id):""}${a1GmaoCardHtml(c.id)}${clientEspaceCard(c.id)}${courrierCardClient(c.id)}${clientDemandesCard(c.id)}${clientEnvoisCard(c.id)}${clientRapportsCard(c.id)}${clientFilCard(c.id)}${clientA1Card(c.id)}
+    ${clientChaineCard(c.id)}${typeof ficheCircuitHtml==="function"?ficheCircuitHtml(c):""}${typeof clientAnalyseCard==="function"?clientAnalyseCard(c.id):""}${typeof clientEquipeCard==="function"?clientEquipeCard(c.id):""}${mntCarteHtml(c.id)}${clientEspaceCard(c.id)}${courrierCardClient(c.id)}${clientDemandesCard(c.id)}${clientEnvoisCard(c.id)}${clientRapportsCard(c.id)}${clientFilCard(c.id)}${clientA1Card(c.id)}
     ${sansG?"":`${clientProgressCard(c.id)}`}
     ${sansG?"":`${clientDocCard(c.id)}`}
     ${sansG?"":`${typeof r5CarteCardHtml==="function"?r5CarteCardHtml(c.id):""}`}
@@ -14270,7 +14270,7 @@ function a1AdminAjouterEcheances(clientId, out) {
 function a1AdminRenouvelee(o) {
   var m = ((o.kind === "gen" ? DB.a1gensets : DB.a1vehicles) || []).find(function (x) { return x.id === o.machineId; });
   var d = m && m.admin && m.admin[String(o.famille || "").slice(6)];
-  return !!(a1AdminDateOk(d) && d > todayISO());
+  return !!(a1AdminDateOk(d) && d > todayISO() && d !== o.docDate);   /* patch 236 : une programmation posée avant l'expiration n'est pas un renouvellement */
 }
 /* La fiche machine : les quatre dates, leur état, et le geste pour les renseigner. */
 function a1AdminSectionHtml(kind, m) {
@@ -15679,6 +15679,7 @@ function clientFil(cid, opt) {
   if (typeof controlesFilTraces === "function") controlesFilTraces(cid, push);   // patch 109
   if (typeof fichesEquipesFilTraces === "function") fichesEquipesFilTraces(cid, push);   // patch 101 : l'accord du dirigeant pour les fiches aux équipes
   if (typeof fbFilTraces === "function") fbFilTraces(cid, push);   // patch 221 : chaque fiche réflexe ouverte ou retirée à ce client
+  if (typeof mntFilTraces === "function") mntFilTraces(cid, push);   // patch 236 : programmations, reports, cycles classés sans objet
   (DB.a1execreports || []).forEach(function (r) {
     if (r.clientId !== cid) return; var ref = r.ref || "rapport";
     push({ ts: r.ts, famille: "rapport", type: "produit", titre: "Rapport produit : " + ref, detail: (typeof clientRapportTitre === "function" ? clientRapportTitre(r) : String(r.title || "")), auteur: r.by || r.author || "", preuve: { type: "rapport", ref: ref } });
@@ -19109,6 +19110,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.49", le: "2026-12-02", quoi: "Fiche d’un client, onglet Parc : « Entretien » devient « Maintenance », en trois bandes, avec date estimée, programmation, report et « sans objet ».", ou: "Clients · une fiche · onglet Parc · ligne « Maintenance » ; la même vue dans Parc · volet « Entretien »", verif: "Un clic sur une ligne ouvre la maintenance et son fil ; « Ouvrir en grand » montre tout le planning ; programmée, elle passe dans « Programmées ».", aller: "a1parc" },
   { v: "6.100.48", le: "2026-12-02", quoi: "Dans les documents, le nom d’un modèle garde son point : « Hilux 2.4 D-4D » ne s’écrit plus « Hilux 2,4 D-4D ».", ou: "Tous les documents : rapport de parc, dossier de machine, feuille de passage, fiche de mise en route", verif: "Société fictive, rapport de parc : « Toyota Hilux 2.4 D-4D » garde son point, « 8,4 L/100 km » sa virgule.", aller: "" },
   { v: "6.100.47", le: "2026-12-02", quoi: "Un écran « Documentation technique » : les fiches constructeur et les fiches de périodicité, classées par famille, marque et modèle.", ou: "Menu · Programme de parc · Documentation technique ; « Documentation » passe en tête de « Cabinet »", verif: "L’écran dit le nombre de fiches et qu’aucune ne porte encore de plan d’entretien ; une ligne du volet « Fiches constructeur » ouvre la page du modèle.", aller: "a1doc" },
   { v: "6.100.46", le: "2026-12-02", quoi: "Toute machine qui entre au parc est reliée d’office à la fiche de son modèle, quelle que soit la porte ; un modèle inconnu attend sa fiche.", ou: "Parc · toutes les portes d’entrée d’une machine ; volet « Entretien » · points de départ à poser", verif: "Une machine déclarée par le client porte la fiche de son modèle dès l’arrivée ; un point de départ n’est plus compté deux fois.", aller: "a1parc" },
@@ -19473,7 +19475,7 @@ function fpLire(card) {
   } else if (som.indexOf("ce-que-l-equipe") === 0) {
     o.dit = fpPluriel(fpNu(card.querySelector(".hint"))).replace(" depuis l'espace des équipes", "").replace(" depuis l’espace des équipes", "");
     if (/à vérifier/.test(fpNu(card))) o.ton = "suivre";
-  } else if (som.indexOf("entretien") === 0) {
+  } else if (som.indexOf("entretien") === 0 || som.indexOf("maintenance") === 0) {
     o.dit = fpPluriel(apres); t = fpBord(card); o.ton = t === "red" ? "voir" : (t === "amber" ? "suivre" : "");
   } else if (som.indexOf("espace-client") === 0) {
     b = card.querySelector(".badge"); t = b && b.nextElementSibling ? fpNu(b.nextElementSibling) : "";
@@ -19579,6 +19581,7 @@ function fpGrand(cid, cle) {
 function fpOuvrirGrand(cle) {
   if (typeof lvGrandOuvrir !== "function" || typeof document === "undefined" || !document.getElementById) return false;
   cle = String(cle || ""); var cid = (typeof currentClientId !== "undefined" && currentClientId) || "", carte = cle.indexOf("carte:") === 0;
+  if (cle.indexOf("carte:maintenance") === 0 && typeof mntGrandOuvrir === "function") return mntGrandOuvrir(cid);   /* patch 236 : la ligne « Maintenance » ouvre le planning entier, pas une copie de sa carte */
   var rendre = carte ? function () {
     var v = document.getElementById("fp-volet"), card = (v && v.querySelector) ? v.querySelector('.lv-hote > .card[data-groupe="parc"]') : null;
     if (!card || "carte:" + (card.getAttribute("data-som") || "") !== cle) return null;
@@ -20141,6 +20144,488 @@ function dtFeuilleDoc(e, cid) { return docChrome(dtFeuilleHtml(e, cid || ""), { 
 function dtImprimer(cle, cid) {
   var e = dtDonnees().par[cle]; if (!e || !e.spec) { toast("Aucune fiche à imprimer pour ce modèle."); return false; }
   openPrintable(dtFeuilleDoc(e, cid), { titre: "Fiche du modèle — " + e.lib });
+  return true;
+}
+
+/* ===== LA MAINTENANCE D'UN CLIENT : UNE VUE SUR LE CARNET, LES ORDRES DE TRAVAIL ET LES PÉRIODICITÉS (patch 236, 01/12/2026) =====
+   Demande de JB du 01/12/2026 : « je veux la maintenance dans l'onglet parc », avec « surbrillance des maintenances à venir, un
+   accès clic […] pour aller modifier, voir, annuler ou autre, une maintenance ». Planche décidée le 01/12/2026
+   (maquettes/maintenance_documentation/1_maintenance_dans_onglet_parc). Étape 1 du lot : le Cockpit seul.
+   Ce n'est pas un second système. Une ligne est une échéance que le Cockpit calcule déjà (a1MaintStatus sur le carnet et les
+   périodicités, a1AdminEcheances sur les documents) ; son suivi est l'ordre de travail (DB.a1ot), qui porte désormais son fil
+   (o.fil : chaque geste, daté, avec son auteur) et, s'il y a lieu, son report (o.report). Rien d'autre n'est enregistré.
+   LES RÈGLES, À UN SEUL ENDROIT :
+   - qui peut quoi : MNT_GESTES (l'équipe du client, sa direction, BSM). Toute décision passe par mntDecider, qui la refuse ou
+     l'applique et l'écrit au fil ; c'est aussi par là que passeront les décisions prises dans les espaces du client ;
+   - où se range une ligne : mntBande. En retard ; sous 30 jours (MNT_PROCHE) ; de 30 à 90 jours (MNT_HORIZON) ; au-delà.
+     Programmée, elle quitte sa bande pour « Programmées » jusqu'à sa date prévue ; cette date passée sans intervention au
+     carnet, elle revient en retard. Reportée, elle se range à la date du report ; cette date passée, elle revient en retard ;
+   - une échéance au compteur porte une date estimée d'après le rythme d'usage (a1UsageMensuel), et le dit ;
+   - une règle que le client n'a pas confirmée se lit « interne » : elle ne part dans aucun document ni dans ses espaces ;
+   - une échéance calculée ne se supprime jamais. « Sans objet » classe le cycle avec son motif (l'ordre garde l'état
+     « sans-objet ») et la suivante se calcule depuis ce jour (mntCycleClasse, lue par a1MaintStatus) : l'ordre ne renaît plus
+     sans fin. Un document (assurance, visite technique) ne se classe pas : il se renouvelle ;
+   - personne n'est nommé : le fil dit « l'équipe », « la direction », « BSM ».
+   Une intervention faite s'inscrit au carnet, par la saisie qui existe : l'ordre se ferme et la suivante se calcule.
+   Banc : check_maintenance_vue.js. */
+var MNT_PROCHE = 30;
+var MNT_HORIZON = 90;
+var MNT_MOTIFS = [["mission", "Véhicule en mission"], ["piece", "Pièce en attente"], ["garage", "Garage indisponible"], ["budget", "Budget du mois"], ["autre", "Autre"]];
+var MNT_ROLES = { equipe: "l’équipe", direction: "la direction", bsm: "BSM" };
+var MNT_GESTES = { programmer: { lbl: "Programmer", roles: ["equipe", "direction", "bsm"] }, reporter: { lbl: "Reporter", roles: ["direction", "bsm"] }, "sans-objet": { lbl: "Sans objet", roles: ["direction", "bsm"] }, fait: { lbl: "Intervention faite", roles: ["equipe", "direction", "bsm"] } };
+var MNT_FEN = { cid: "", cle: "", geste: "", retour: "", motif: "" };
+var MNT_CSS = '.mnt-bd td{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;padding:12px 10px 6px;border-bottom:1px solid var(--line);cursor:default}.mnt-bd.mnt-r td{color:var(--red)}.mnt-bd.mnt-o td{color:#B45309}.mnt-bd.mnt-g td{color:var(--muted)}.mnt-bd td small{font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted);font-size:11.5px;margin-left:8px}table.mnt-t{width:100%;border-collapse:collapse}table.mnt-t th{text-align:left;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:6px 10px}tr.mnt-l{cursor:pointer}tr.mnt-l td{vertical-align:top;padding:9px 10px;font-size:12.5px;border-bottom:1px solid var(--line)}tr.mnt-l td:first-child{border-left:3px solid transparent}tr.mnt-l.mnt-r td:first-child{border-left-color:var(--red)}tr.mnt-l.mnt-o td{background:#FFF5DC}tr.mnt-l.mnt-o td:first-child{border-left-color:#E0A21B}tr.mnt-l.mnt-g td:first-child{border-left-color:var(--line)}tr.mnt-l:hover td{box-shadow:inset 0 0 0 999px rgba(14,36,56,.035)}tr.mnt-fixe{cursor:default}tr.mnt-fixe:hover td{box-shadow:none}.mnt-s{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.35}.mnt-p{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;border:1px solid currentColor;border-radius:9px;padding:0 6px;margin-left:5px;vertical-align:1px;white-space:nowrap}.mnt-p.mnt-e{color:#8A6A1F;background:#FBF3DC}.mnt-p.mnt-i{color:var(--muted)}.mnt-p.mnt-v{color:var(--green)}.mnt-p.mnt-b{color:#1D4ED8}.mnt-bloc{margin-top:14px}.mnt-bloc h3{margin:0 0 6px;font-size:14px}.mnt-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin:8px 0 4px}.mnt-k > div{background:var(--cream);border-radius:10px;padding:8px 10px}.mnt-k b{display:block;font-size:20px;line-height:1.1;color:var(--navy)}.mnt-k b.mnt-r{color:var(--red)}.mnt-k span{font-size:11px;color:var(--muted)}.mnt-aussi{font-size:12.5px;line-height:1.9}.mnt-aussi span{color:var(--muted)}.mnt-f{display:grid;grid-template-columns:132px 1fr;gap:7px 14px;font-size:13px;margin:12px 0 4px;padding:12px 14px;background:var(--cream);border-radius:10px;line-height:1.45}.mnt-f > span{color:var(--muted);font-size:12px}.mnt-fil{margin:10px 0 4px;font-size:12.5px;line-height:1.5}.mnt-fil div{display:grid;grid-template-columns:132px 1fr;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)}.mnt-fil div > span{color:var(--muted);font-size:11.5px}.mnt-g4{display:flex;gap:6px;margin:16px 0 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}.mnt-g4 button{background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 12px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}.mnt-g4 button.mnt-a{color:var(--navy);font-weight:700;border-bottom-color:var(--gold)}.mnt-ch{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mnt-ch button{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:14px;padding:4px 11px;background:#fff;color:var(--ink);cursor:pointer}.mnt-ch button.mnt-a{background:var(--navy);border-color:var(--navy);color:#fff}.mnt-pc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--muted)}.mnt-gr td{vertical-align:top;font-size:12px;padding:7px 10px;border-bottom:1px solid var(--line)}.mnt-gr tr.mnt-d td{background:#FFF9EC}.mnt-cache{display:none}body.dark tr.mnt-l.mnt-o td{background:#3a3220}body.dark .mnt-gr tr.mnt-d td{background:#2e2a1f}body.dark .mnt-p.mnt-e{background:none;color:#E0C36A}body.dark .mnt-ch button{background:#1a2532;color:#e6e9ee}body.dark .mnt-ch button.mnt-a{background:#E3CD8F;border-color:#E3CD8F;color:#0E2438}body.dark .mnt-k b{color:#e6e9ee}';
+function mntNb(n) { return Math.round(+n || 0).toLocaleString("fr-FR"); }
+function mntPl(n, un, des) { return mntNb(n) + " " + (Math.abs(Math.round(+n || 0)) > 1 ? des : un); }
+function mntCle(kind, mid, famille, type) { return kind + "|" + mid + "|" + famille + (famille === "autre" ? "|" + norm(String(type || "")).replace(/[^a-z0-9]+/g, "-") : ""); }
+function mntRoleMaj(par) { var t = MNT_ROLES[par] || "BSM"; return t.charAt(0).toUpperCase() + t.slice(1); }
+function mntMotifLib(cle) { var m = MNT_MOTIFS.filter(function (x) { return x[0] === cle; })[0]; return m ? m[1] : ""; }
+function mntDateOk(d) { d = String(d || ""); return /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + "T00:00:00")); }
+function mntMachines(cid, kinds) {
+  var out = [];
+  (kinds && kinds.length ? kinds : ["fleet", "gen"]).forEach(function (kind) { ((kind === "gen" ? DB.a1gensets : DB.a1vehicles) || []).forEach(function (m) { if (m && m.clientId === cid && a1MachineActive(m)) out.push({ kind: kind, m: m }); }); });
+  return out;
+}
+/* Un cycle classé « sans objet » : la suivante se calcule depuis le jour du classement. Appelée par a1MaintStatus pour chaque
+   intervention qui porte une échéance ; rend l'intervention décalée, ou rien. La date de l'intervention ne change pas. */
+function mntCycleClasse(kind, machine, e) {
+  if (!machine || !e || !DB.a1ot || !DB.a1ot.length) return null;
+  var l = DB.a1ot.filter(function (o) { return o.etat === "sans-objet" && o.kind === kind && o.machineId === machine.id && o.classeLe && String(o.classeLe).slice(0, 10) > String(e.date || "").slice(0, 10) && a1MemeEntretien(o.type, e.type); });
+  if (!l.length) return null;
+  var o = l.sort(function (a, b) { return String(b.classeLe).localeCompare(String(a.classeLe)); })[0], le = String(o.classeLe).slice(0, 10), j = e.nextDate ? a1JoursEntre(e.date, e.nextDate) : null;
+  return Object.assign({}, e, { __depuis: le, __classe: { le: le, motif: o.motif || "", par: o.classePar || "" }, nextDate: (j !== null && j > 0) ? a1PlusMois(le, Math.max(1, Math.round(j / 30.44))) : (e.nextDate || "") });
+}
+/* Où se range une ligne : la seule règle des bandes. */
+function mntBande(l, auj) {
+  var j;
+  if (l.prog) return (!l.prog.date || l.prog.date >= auj) ? "prog" : "retard";
+  if (l.report) { j = a1JoursEntre(auj, l.report.au); if (j === null || j < 0) return "retard"; return j <= MNT_PROCHE ? "proche" : (j <= MNT_HORIZON ? "horizon" : "loin"); }
+  if (l.due) return "retard";
+  if (!l.date) return "loin";
+  j = a1JoursEntre(auj, l.date); if (j === null) return "loin";
+  return j < 0 ? "retard" : (j <= MNT_PROCHE ? "proche" : (j <= MNT_HORIZON ? "horizon" : "loin"));
+}
+function mntDernierGeste(o, geste) { var f = ((o && o.fil) || []).filter(function (t) { return t.geste === geste; }); return f.length ? f[f.length - 1] : null; }
+/* Toutes les maintenances d'un client : une ligne par machine et par entretien qui porte une échéance, et par document daté. */
+function mntLignes(cid, kinds) {
+  var auj = todayISO(), L = [];
+  mntMachines(cid, kinds).forEach(function (x) {
+    var kind = x.kind, m = x.m, st = null, us = null;
+    try { st = a1MaintStatus(kind, m); } catch (e) { st = null; }
+    try { us = a1UsageMensuel(kind, m); } catch (e) { us = null; }
+    var unite = kind === "gen" ? "h" : "km", nom = m.plate || m.name || "", modele = a1ModeleLib(m), rythme = (us && +us.parMois) || 0;
+    var une = function (e, due, why) {
+      var fam = a1FamilleEntretien(e.type), every = +e.nextEvery || 0, depuis = e.__depuis || e.date, used = every ? a1UsageSince(kind, m.id, depuis) : 0, reste = every ? every - used : null;
+      var dKm = (every && rythme > 0) ? a1DateDecalee(auj, Math.round(reste / rythme * 30.44)) : "", dDate = e.nextDate || "", date = "", estimee = false;
+      if (dKm && dDate) { if (dKm < dDate) { date = dKm; estimee = true; } else date = dDate; } else if (dKm) { date = dKm; estimee = true; } else date = dDate;
+      var regle = null; if (e.__perSource) { try { regle = a1PeriodiciteEffective(m.clientId, kind, fam, m); } catch (er) { regle = null; } }
+      var jr = e.nextDate ? a1JoursEntre(depuis, e.nextDate) : null;
+      L.push({ cle: mntCle(kind, m.id, fam, e.type), kind: kind, m: m, nom: nom, modele: modele, famille: fam, label: fam === "autre" ? String(e.type || "") : a1FamilleLabel(fam), type: e.type || "", admin: false, dernier: e, depuis: depuis,
+        every: every, mois: regle ? (+regle.mois || 0) : (jr ? Math.round(jr / 30.44) : 0), used: Math.round(used), reste: reste === null ? null : Math.round(reste), unite: unite, rythme: rythme, rythmeFenetre: us ? us.fenetreJours : 0,
+        date: date, estimee: estimee, due: !!due, parDate: !!(due && e.nextDate && e.nextDate <= auj), why: why || "", confirmee: e.__perSource !== "a-confirmer", parModele: !!e.__perModele, regle: regle, classe: e.__classe || null });
+    };
+    if (st) { st.due.forEach(function (d) { une(d.e, true, d.why); }); st.upcoming.forEach(function (u) { une(u.e, false, ""); }); }
+    var docs = []; try { docs = a1AdminEcheances(kind, m); } catch (e) { docs = []; }
+    docs.forEach(function (a) { L.push({ cle: mntCle(kind, m.id, "admin-" + a.cle, a.label), kind: kind, m: m, nom: nom, modele: modele, famille: "admin-" + a.cle, label: a.label, type: a.label, admin: true, dernier: null, depuis: "", every: 0, mois: 0, used: 0, reste: null, unite: unite, rythme: 0, rythmeFenetre: 0, date: a.date, estimee: false, due: a.jours < 0, parDate: true, why: a.why || "", confirmee: true, parModele: false, regle: null, classe: null }); });
+  });
+  L.forEach(function (l) {
+    var o = a1OtOuvert(l.kind, l.m.id, l.famille, l.type), p = null, r = null;
+    l.ot = o; l.signale = (o && o.envoyeLe) || "";
+    if (o && o.etat === "programme") { p = mntDernierGeste(o, "programmer"); l.prog = { date: o.datePrevue || "", garage: o.prestataire || "", par: (p && p.par) || "bsm", le: String((p && p.le) || o.programmeLe || "").slice(0, 10) }; } else l.prog = null;
+    if (o && o.report && o.report.au && o.etat !== "programme") { r = o.report; l.report = { au: r.au, motif: r.motif || "", precision: r.precision || "", par: r.par || "bsm", le: String(r.le || "").slice(0, 10) }; } else l.report = null;
+    l.bande = mntBande(l, auj);
+    l.ref = (l.prog && l.prog.date) || (l.report && l.report.au) || l.date || "";
+    l.depasse = l.bande === "retard" && ((l.prog && l.prog.date && l.prog.date < auj) ? "prog" : ((l.report && l.report.au < auj) ? "report" : ""));
+  });
+  return L;
+}
+function mntGarageDe(x) { var m = /Prestataire : ([^·]+)/.exec(String((x && x.notes) || "")); return String((x && x.prestataire) || (m ? m[1] : "")).trim(); }
+/* Les garages déjà connus pour ce client : ceux du carnet et des programmations. Sert à proposer, jamais à imposer. */
+function mntGarages(cid) {
+  var vu = {}, out = [], ids = {}; mntMachines(cid).forEach(function (x) { ids[x.m.id] = 1; });
+  var prendre = function (g) { g = String(g || "").trim(); var k = norm(g); if (g && !vu[k]) { vu[k] = 1; out.push(g); } };
+  (DB.a1ot || []).forEach(function (o) { if (o.clientId === cid) prendre(o.prestataire); });
+  (DB.a1maint || []).forEach(function (x) { if (ids[x.machineId]) prendre(mntGarageDe(x)); });
+  return out.sort(function (a, b) { return a.localeCompare(b, "fr"); });
+}
+/* L'état du planning d'un client : les lignes par bande, ce qui vient d'être fait, ce qui n'a pas de point de départ. */
+function mntEtat(cid, kinds) {
+  var auj = todayISO(), L = mntLignes(cid, kinds), ids = {}; mntMachines(cid, kinds).forEach(function (x) { ids[x.m.id] = x; });
+  var tri = function (a, b) { return String(a.ref || "9999").localeCompare(String(b.ref || "9999")) || String(a.nom).localeCompare(String(b.nom)); };
+  var de = function (b) { return L.filter(function (l) { return l.bande === b; }).sort(tri); };
+  var du = a1DateDecalee(auj, -30);
+  var faites = (DB.a1maint || []).filter(function (x) { var d = String(x.date || "").slice(0, 10); return ids[x.machineId] && d >= du && d <= auj; })
+    .sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); })
+    .map(function (x) { var g = ids[x.machineId], fam = a1FamilleEntretien(x.type), p = null; if (fam !== "autre") { try { p = a1PeriodiciteEffective(cid, g.kind, fam, g.m); } catch (e) { p = null; } } return { x: x, kind: g.kind, m: g.m, nom: g.m.plate || g.m.name || "", modele: a1ModeleLib(g.m), famille: fam, garage: mntGarageDe(x), regle: p }; });
+  var sd = []; try { sd = a1EcheancesSansDepart(cid).filter(function (x) { return !!ids[x.m.id]; }); } catch (e) { sd = []; }
+  var sdM = {}; sd.forEach(function (x) { sdM[x.m.id] = 1; });
+  var E = { cid: cid, auj: auj, kinds: kinds || null, lignes: L, retard: de("retard"), proche: de("proche"), horizon: de("horizon"), loin: de("loin"), prog: de("prog"), faites: faites, sansDepart: sd, sdMachines: Object.keys(sdM).length, sdProbables: sd.filter(function (x) { return x.probable; }).length };
+  E.suivies = E.retard.concat(E.proche, E.horizon);
+  E.internes = E.suivies.filter(function (l) { return !l.confirmee; }).length;
+  E.usage = (typeof a1ClientUsage === "function") ? a1ClientUsage(cid) : "normal";
+  return E;
+}
+/* Ce que la ligne de la liste et le titre de la carte disent : ce qui presse, en chiffres. */
+function mntResume(E) {
+  var p = [];
+  if (E.retard.length) p.push(E.retard.length + " en retard");
+  if (E.proche.length) p.push(E.proche.length + " sous 30 jours");
+  if (!p.length && E.horizon.length) p.push(E.horizon.length + " de 30 à 90 jours");
+  if (!p.length && E.prog.length) p.push(mntPl(E.prog.length, "programmée", "programmées"));
+  if (!p.length && E.sdMachines) p.push(mntPl(E.sdMachines, "machine", "machines") + " sans point de départ");
+  return p.length ? p.join(" · ") : "à jour";
+}
+
+/* ---------- la porte des décisions ---------- */
+/* Une décision sur une maintenance : programmer, reporter, classer sans objet. d : { clientId, cle, geste, par, date, garage,
+   motif, precision, note, le, auteur, source, id }. Rend { ok, refus }. Refusée, rien n'est écrit. Appliquée, l'ordre de
+   travail porte la décision et son fil la garde. Une intervention faite ne passe pas ici : elle s'inscrit au carnet. */
+function mntDecider(d) {
+  d = d || {}; var cid = d.clientId || "", par = MNT_ROLES[d.par] ? d.par : "", g = MNT_GESTES[d.geste], auj = todayISO();
+  var refus = function (motif) { return { ok: false, refus: motif }; };
+  if (!par) return refus("auteur inconnu");
+  if (!g || d.geste === "fait") return refus(d.geste === "fait" ? "une intervention faite s’inscrit au carnet" : "geste inconnu");
+  if (g.roles.indexOf(par) < 0) return refus("« " + g.lbl + " » revient à " + g.roles.filter(function (r) { return r !== "bsm"; }).map(function (r) { return MNT_ROLES[r]; }).join(" ou à "));
+  var l = mntLignes(cid).filter(function (x) { return x.cle === d.cle; })[0];
+  if (!l) return refus("maintenance introuvable : elle a pu être faite entre-temps");
+  var date = String(d.date || "").slice(0, 10), garage = String(d.garage || "").trim(), motif = String(d.motif || "").trim(), precision = String(d.precision || "").trim();
+  if (d.geste === "programmer") { if (!mntDateOk(date)) return refus("date prévue manquante"); if (date < auj) return refus("la date prévue est passée"); }
+  if (d.geste === "reporter") {
+    if (!mntDateOk(date)) return refus("nouvelle date manquante"); if (date <= auj) return refus("la nouvelle date doit être à venir");
+    if (!mntMotifLib(motif)) return refus("motif du report manquant"); if (motif === "autre" && !precision) return refus("motif « Autre » : une précision est attendue");
+  }
+  if (d.geste === "sans-objet") { if (l.admin) return refus("un document se renouvelle, il ne se classe pas"); if (!motif) return refus("motif manquant"); }
+  DB.a1ot = Array.isArray(DB.a1ot) ? DB.a1ot : [];
+  var o = l.ot, le = d.le || new Date().toISOString();
+  if (!o) { o = { id: uid(), clientId: cid, kind: l.kind, machineId: l.m.id, machine: l.nom, famille: l.famille, type: l.type, why: l.why || mntEcheanceTexte(l), confirmee: l.confirmee, cree: le, etat: "a-programmer", datePrevue: "", prestataire: "", notes: "", anticipe: !l.due }; if (l.admin) o.docDate = l.date; DB.a1ot.push(o); }
+  var t = { le: le, par: par, geste: d.geste, source: d.source || (par === "bsm" ? "Cockpit" : "espace du client") };
+  if (par === "bsm") t.qui = (typeof currentUser !== "undefined" && currentUser && (currentUser.login || currentUser.name)) || "";
+  if (d.auteur) t.auteur = String(d.auteur); if (d.id) t.id = String(d.id); if (d.note) t.note = String(d.note).trim();
+  if (d.geste === "programmer") {
+    if (o.etat === "programme" && o.datePrevue) t.avant = { date: o.datePrevue, garage: o.prestataire || "" };
+    if (o.report && o.report.au) t.apresReport = o.report.au;
+    o.etat = "programme"; o.datePrevue = date; o.prestataire = garage; o.programmeLe = auj; o.par = par; o.report = null; if (d.note) o.notes = String(d.note).trim();
+    t.date = date; t.garage = garage;
+  } else if (d.geste === "reporter") {
+    if (o.etat === "programme" && o.datePrevue) { var p = mntDernierGeste(o, "programmer"); t.avant = { date: o.datePrevue, garage: o.prestataire || "", par: (p && p.par) || "bsm" }; }
+    o.etat = "a-programmer"; o.datePrevue = ""; o.report = { au: date, motif: motif, precision: precision, le: auj, par: par };
+    t.date = date; t.motif = motif; t.precision = precision;
+  } else {
+    o.etat = "sans-objet"; o.classeLe = auj; o.classePar = par; o.motif = motif; o.report = null; o.datePrevue = "";
+    t.motif = motif;
+  }
+  (o.fil = Array.isArray(o.fil) ? o.fil : []).push(t);
+  try { save(); } catch (e) { }
+  try { logEvent("action", "Maintenance — " + l.nom + " · " + l.label + " : " + mntFilTexte(t), true); } catch (e) { }
+  return { ok: true, ot: o, trace: t, ligne: l };
+}
+/* Une ligne du fil, en mots : qui a décidé quoi. */
+function mntFilTexte(t) {
+  var qui = mntRoleMaj(t.par);
+  if (t.geste === "programmer") return qui + (t.avant ? " a modifié la programmation : le " : " a programmé au ") + frDate(t.date) + (t.garage ? ", " + t.garage : "") + (t.avant ? " (avant : le " + frDate(t.avant.date) + (t.avant.garage ? ", " + t.avant.garage : "") + ")" : "") + ".";
+  if (t.geste === "reporter") return qui + " a reporté au " + frDate(t.date) + " : " + mntMotifLib(t.motif).toLowerCase() + (t.precision ? ", " + t.precision : "") + "." + (t.avant ? " Elle était programmée le " + frDate(t.avant.date) + "." : "");
+  if (t.geste === "sans-objet") return qui + " a classé ce cycle sans objet : " + (t.motif || "") + ". La suivante se calcule depuis ce jour.";
+  return qui + " : " + (t.geste || "");
+}
+/* Le fil d'une maintenance : les décisions du cycle en cours, le signalement au client, et le fait qui l'a ouverte. */
+function mntFil(cid, l) {
+  var out = [], debut = String(l.depuis || "").slice(0, 10);
+  (DB.a1ot || []).forEach(function (o) {
+    if (o.clientId !== cid || o.kind !== l.kind || o.machineId !== l.m.id) return;
+    if (!(l.famille !== "autre" ? o.famille === l.famille : a1MemeEntretien(o.type, l.type))) return;
+    (o.fil || []).forEach(function (t) { if (String(t.le || "").slice(0, 10) >= debut) out.push({ le: String(t.le || ""), texte: mntFilTexte(t), trace: t }); });
+    if (o.envoyeLe && String(o.envoyeLe).slice(0, 10) >= debut && (o.etat === "a-programmer" || o.etat === "programme")) out.push({ le: String(o.envoyeLe), texte: "BSM a signalé l’échéance au client, dans le mail des échéances." });
+  });
+  if (l.due && l.admin) out.push({ le: l.date, texte: l.label + " : date du document dépassée, la ligne entre en retard." });
+  else if (l.due && l.parDate) out.push({ le: l.dernier.nextDate, texte: "Échéance du " + frDate(l.dernier.nextDate) + " atteinte : la maintenance entre en retard." });
+  else if (l.due) out.push({ le: l.date || "", vers: true, texte: "Seuil des " + mntNb(l.every) + " " + l.unite + " franchi : la maintenance entre en retard." });
+  return out.sort(function (a, b) { return String(b.le).localeCompare(String(a.le)); });
+}
+/* Les traces des décisions dans le fil du dossier du client. */
+function mntFilTraces(cid, push) {
+  (DB.a1ot || []).forEach(function (o) {
+    if (o.clientId !== cid) return;
+    (o.fil || []).forEach(function (t) { push({ ts: t.le, famille: "travaux", type: t.geste, titre: "Maintenance : " + (o.machine || "") + " — " + ((o.famille === "autre" || !o.famille) ? (o.type || "") : a1FamilleLabel(o.famille)), detail: mntFilTexte(t), auteur: MNT_ROLES[t.par] || "", preuve: { type: "journal", ref: "ot " + (o.id || "") } }); });
+  });
+}
+
+/* ---------- ce que la vue écrit ---------- */
+function mntPastille(cls, texte, titre) { return '<span class="mnt-p ' + cls + '"' + (titre ? ' title="' + esc(titre) + '"' : '') + '>' + esc(texte) + '</span>'; }
+function mntRegleTexte(l) { if (l.admin) return "date du document"; var p = []; if (l.every) p.push("tous les " + mntNb(l.every) + " " + l.unite); if (l.mois) p.push(l.mois + " mois"); return p.join(" ou ") || "échéance posée sur l’intervention"; }
+function mntRegleOrigine(l) { if (l.admin) return ""; if (!l.dernier || !l.dernier.__perSource) return "posée sur l’intervention"; return (l.parModele ? "règle du modèle" : "règle générale du client") + (l.confirmee ? ", confirmée" : ", à confirmer") + (l.regle && l.regle.usage === "severe" ? " · usage sévère" : ""); }
+/* L'échéance en une phrase, sans mise en forme : pour le fil, le motif d'un ordre né avant l'échéance. */
+function mntEcheanceTexte(l) {
+  if (l.admin) return l.why || (l.label + " : " + frDate(l.date));
+  if (l.due) return l.why || "échéance atteinte";
+  if (l.estimee) return "échéance vers le " + frDate(l.date) + ", estimée (reste " + mntNb(l.reste) + " " + l.unite + ")";
+  return l.date ? "échéance le " + frDate(l.date) : (l.reste !== null ? "reste " + mntNb(l.reste) + " " + l.unite : "");
+}
+function mntEcheanceHtml(l, E) {
+  var auj = E.auj, s = function (t) { return '<span class="mnt-s">' + t + '</span>'; }, cl = l.classe ? s("cycle précédent classé sans objet le " + frDate(l.classe.le)) : "";
+  if (l.admin) return '<b>' + frDate(l.date) + '</b>' + s(l.due ? "expirée depuis " + mntPl(a1JoursEntre(l.date, auj), "jour", "jours") : "date ferme, lue sur le document");
+  if (l.due && l.parDate) return '<b>' + frDate(l.dernier.nextDate) + '</b>' + s("dépassée de " + mntPl(a1JoursEntre(l.dernier.nextDate, auj), "jour", "jours") + (l.every ? " · " + mntNb(l.used) + " " + l.unite + " depuis la dernière" : "")) + cl;
+  if (l.due) return '<b>dépassée de ' + mntNb(l.used - l.every) + " " + l.unite + '</b>' + s(mntNb(l.used) + " " + l.unite + " depuis la dernière" + (l.date ? ", seuil franchi vers le " + frDate(l.date) : "")) + cl;
+  if (l.estimee) return '<b>vers le ' + frDate(l.date) + '</b>' + mntPastille("mnt-e", "estimée", "Date estimée d’après le rythme d’usage relevé") + s("reste " + mntNb(l.reste) + " " + l.unite + ", au rythme de " + mntNb(l.rythme) + " " + l.unite + " par mois") + cl;
+  if (l.date) return '<b>' + frDate(l.date) + '</b>' + s("date ferme" + (l.every && l.reste !== null ? " · reste " + mntNb(l.reste) + " " + l.unite : "")) + cl;
+  return '<b>reste ' + mntNb(l.reste) + " " + l.unite + '</b>' + s("aucun rythme d’usage relevé : pas de date estimée") + cl;
+}
+function mntParHtml(par, le) { return '<span class="mnt-s">' + mntPastille(par === "bsm" ? "mnt-i" : "mnt-b", "par " + (MNT_ROLES[par] || "BSM")) + (le ? " le " + frDate(le) : "") + '</span>'; }
+function mntSuiviHtml(l, grand) {
+  var s = function (t) { return '<span class="mnt-s">' + t + '</span>'; };
+  if (l.prog) return '<b style="color:' + (l.depasse === "prog" ? "var(--red)" : "var(--green)") + '">programmée le ' + frDate(l.prog.date) + (l.depasse === "prog" ? ", date dépassée" : "") + '</b>' + (l.prog.garage ? s(esc(l.prog.garage)) : "") + mntParHtml(l.prog.par, l.prog.le);
+  if (l.report) return '<b style="color:' + (l.depasse === "report" ? "var(--red)" : "#1D4ED8") + '">' + (l.depasse === "report" ? "report au " + frDate(l.report.au) + " dépassé" : "reportée au " + frDate(l.report.au)) + '</b>' + s(esc(mntMotifLib(l.report.motif).toLowerCase() + (l.report.precision ? " : " + l.report.precision : ""))) + mntParHtml(l.report.par, l.report.le);
+  if (!l.confirmee && !grand) return '<span style="color:var(--muted)">hors de ses espaces</span>' + mntPastille("mnt-i", "interne", "Règle non confirmée par le client : visible ici, elle ne part dans aucun document") + s("règle à confirmer avec lui");
+  return '<span style="color:var(--muted)">à programmer</span>' + (l.signale ? s("signalée au client le " + frDate(l.signale)) : "");
+}
+function mntLigneHtml(l, E, cls, o) {
+  var clic = ' onclick="mntOuvrir(\'' + escJs(E.cid) + '\',\'' + escJs(l.cle) + '\',\'\',\'' + (o.grand && !o.parc ? "grand" : "") + '\')"', id = (o.parc && !o.vu[l.m.id]) ? ' id="a1p-machine-' + esc(l.m.id) + '"' : ''; o.vu[l.m.id] = 1;
+  if (!o.grand) return '<tr class="mnt-l ' + cls + '"' + clic + '><td><b>' + esc(l.nom) + '</b><span class="mnt-s">' + esc(l.label) + '</span></td><td>' + mntEcheanceHtml(l, E) + '</td><td>' + mntSuiviHtml(l, false) + '</td></tr>';
+  return '<tr class="mnt-l ' + cls + '"' + id + clic + '><td><b>' + esc(l.nom) + '</b><span class="mnt-s">' + esc(l.modele) + '</span></td>'
+    + '<td>' + esc(l.label) + '<span class="mnt-s">' + (l.dernier ? "dernière : " + frDate(l.dernier.date) + (+l.dernier.at > 0 ? " à " + mntNb(l.dernier.at) + " " + l.unite : "") : "document du véhicule") + '</span></td>'
+    + '<td>' + mntEcheanceHtml(l, E) + '</td>'
+    + '<td>' + esc(mntRegleTexte(l)) + (l.admin ? '' : '<span class="mnt-s">' + esc(mntRegleOrigine(l)) + '</span>') + (l.confirmee ? '' : mntPastille("mnt-i", "interne", "Règle non confirmée par le client : visible ici, elle ne part dans aucun document")) + '</td>'
+    + '<td>' + mntSuiviHtml(l, true) + '</td></tr>';
+}
+function mntBandeHtml(cls, titre, sous, lignes, E, o, id) {
+  var n = o.grand ? 5 : 3;
+  return '<tr class="mnt-bd ' + cls + '"' + (id ? ' id="' + id + '"' : '') + '><td colspan="' + n + '">' + titre + ' · ' + lignes.length + (o.grand ? '<small>' + sous + '</small>' : '') + '</td></tr>'
+    + (lignes.length ? lignes.map(function (l) { return mntLigneHtml(l, E, cls, o); }).join("") : '<tr class="mnt-l mnt-fixe ' + cls + '"><td colspan="' + n + '" style="color:var(--muted)">Rien dans cette bande.</td></tr>');
+}
+function mntCompteursHtml(E, grand) {
+  var k = function (n, lib, rouge) { return '<div><b' + (rouge && n ? ' class="mnt-r"' : '') + '>' + n + '</b><span>' + lib + '</span></div>'; };
+  return '<div class="mnt-k">' + k(E.retard.length, grand ? "En retard" : "en retard", true) + k(E.proche.length, grand ? "Sous 30 jours" : "sous 30 jours") + k(E.horizon.length, grand ? "De 30 à 90 jours" : "de 30 à 90 jours") + k(E.prog.length, grand ? "Programmées" : "programmées")
+    + (grand ? k(E.faites.length, "Faites, 30 derniers jours") + k(E.sdMachines, "Machines sans point de départ", true) : "") + '</div>';
+}
+function mntEcheancesHtml(E, o) {
+  var n = E.suivies.length, tetes = o.grand ? ["Machine", "Maintenance", "Échéance", "Règle", "Suivi"] : ["Machine", "Échéance", "Suivi"], loin = "";
+  if (o.grand && E.loin.length) {
+    var p = E.loin.filter(function (l) { return l.date; })[0];
+    loin = '<div class="mnt-pc"><span>Au-delà de 90 jours : ' + mntPl(E.loin.length, "échéance suivie", "échéances suivies") + (p ? ", la plus proche " + (p.estimee ? "vers le " : "le ") + frDate(p.date) : "") + '.</span><button class="cta ghost sm" onclick="mntBascule(\'mnt-' + o.ctx + '-loin\')">Tout le calendrier</button></div>'
+      + '<div id="mnt-' + o.ctx + '-loin" class="mnt-cache" style="overflow-x:auto"><table class="mnt-t"><tbody>' + mntBandeHtml("mnt-g", "Au-delà de 90 jours", "suivies, rien à prévoir", E.loin, E, o, "") + '</tbody></table></div>';
+  }
+  return '<div style="overflow-x:auto"><table class="mnt-t"><thead><tr>' + tetes.map(function (t) { return '<th>' + t + '</th>'; }).join("") + '</tr></thead><tbody>'
+    + mntBandeHtml("mnt-r", "En retard", "échéance dépassée, rien de programmé", E.retard, E, o, "")
+    + mntBandeHtml("mnt-o", "Sous 30 jours", "à programmer maintenant", E.proche, E, o, o.parc ? "a1p-proches" : "")
+    + mntBandeHtml("mnt-g", "De 30 à 90 jours", "à prévoir", E.horizon, E, o, "")
+    + '</tbody></table></div>' + loin
+    + '<div class="hint" style="margin-top:6px">Un clic sur une ligne ouvre la maintenance : ' + (o.grand ? "voir, programmer, reporter, classer sans objet, inscrire l’intervention." : "son fil, ses gestes.") + '</div>';
+}
+function mntProgHtml(E, o) {
+  if (!E.prog.length) return '<div class="hint">Aucune maintenance programmée.</div>';
+  return '<div style="overflow-x:auto"><table class="mnt-t"><thead><tr><th>Date prévue</th><th>Machine</th><th>Maintenance</th><th>Garage</th><th>Échéance</th></tr></thead><tbody>' + E.prog.map(function (l) {
+    var j = l.prog.date ? a1JoursEntre(E.auj, l.prog.date) : null, ech = l.due ? (l.admin || l.parDate ? "dépassée depuis le " + frDate(l.admin ? l.date : l.dernier.nextDate) : "dépassée de " + mntNb(l.used - l.every) + " " + l.unite) : (l.date ? (l.estimee ? "vers le " : "") + frDate(l.date) : "");
+    return '<tr class="mnt-l mnt-g" onclick="mntOuvrir(\'' + escJs(E.cid) + '\',\'' + escJs(l.cle) + '\',\'\',\'' + (o.grand && !o.parc ? "grand" : "") + '\')"><td><b>' + (l.prog.date ? frDate(l.prog.date) : "date à fixer") + '</b>' + (j !== null ? '<span class="mnt-s">' + (j === 0 ? "aujourd’hui" : "dans " + mntPl(j, "jour", "jours")) + '</span>' : '') + '</td>'
+      + '<td><b>' + esc(l.nom) + '</b><span class="mnt-s">' + esc(l.modele) + '</span></td><td>' + esc(l.label) + '</td><td>' + (l.prog.garage ? esc(l.prog.garage) : '<span style="color:var(--muted)">non précisé</span>') + mntParHtml(l.prog.par, l.prog.le) + '</td>'
+      + '<td>' + esc(ech) + (!l.due && l.date && l.prog.date && l.prog.date <= l.date ? '<span class="mnt-s">programmée avant l’échéance</span>' : '') + '</td></tr>';
+  }).join("") + '</tbody></table></div><div class="hint" style="margin-top:6px">Une date prévue dépassée sans intervention au carnet ramène la ligne en retard.</div>';
+}
+function mntFaitesHtml(E) {
+  if (!E.faites.length) return '<div class="hint">Aucune intervention inscrite au carnet depuis trente jours.</div>';
+  return '<div style="overflow-x:auto"><table class="mnt-t"><thead><tr><th>Date</th><th>Machine</th><th>Intervention</th><th style="text-align:right">Compteur</th><th style="text-align:right">Coût</th><th>Garage</th><th>Prochaine</th><th class="a1-int"></th></tr></thead><tbody>' + E.faites.map(function (f) {
+    var x = f.x, u = f.kind === "gen" ? "h" : "km", p = f.regle, i = p ? (f.kind === "gen" ? +p.heures : +p.km) || 0 : 0, pro = p ? [i ? "dans " + mntNb(i) + " " + u : "", (+p.mois > 0 && x.date) ? "le " + frDate(a1PlusMois(String(x.date).slice(0, 10), +p.mois)) : ""].filter(Boolean).join(" ou ") : (x.nextDate ? "le " + frDate(x.nextDate) : (+x.nextEvery > 0 ? "dans " + mntNb(x.nextEvery) + " " + u : ""));
+    return '<tr class="mnt-l mnt-fixe mnt-g"><td>' + frDate(x.date) + '</td><td><b>' + esc(f.nom) + '</b><span class="mnt-s">' + esc(f.modele) + '</span></td><td>' + esc(x.type || "") + (x.pieceLien ? ' <a href="' + esc(x.pieceLien) + '" target="_blank" rel="noopener" title="' + esc(["Facture", x.factureNo ? "n° " + x.factureNo : "", x.prestataire ? "— " + x.prestataire : ""].filter(String).join(" ")) + '" style="text-decoration:none">🧾</a>' : '') + '</td><td style="text-align:right">' + (+x.at > 0 ? mntNb(x.at) + " " + u : "—") + '</td><td style="text-align:right">' + (+x.cost > 0 ? fmt(x.cost, x.currency || DB.meta.defaultCurrency) : "—") + '</td><td>' + esc(f.garage || "") + '</td>'
+      + '<td>' + (pro ? esc(pro) : '<span style="color:var(--muted)">sans règle pour cette famille</span>') + '</td><td class="a1-int"><button class="cta ghost sm" title="Modifier cette intervention au carnet" onclick="openA1MaintForm(\'' + f.kind + '\',\'' + escJs(f.m.id) + '\',\'' + escJs(x.id) + '\')">✎</button></td></tr>';
+  }).join("") + '</tbody></table></div><div class="hint" style="margin-top:6px">Trente derniers jours. Le reste du carnet est sur la fiche de chaque machine.</div>';
+}
+/* Les points de départ à poser : une ligne par machine, une colonne par famille réglée. */
+function mntDepartsHtml(E, o) {
+  var sd = E.sansDepart; if (!sd.length) return "";
+  var ordre = A1_FAMILLES.map(function (f) { return f.cle; }), fams = [], parM = {}, cles = [];
+  sd.forEach(function (x) { if (fams.indexOf(x.famille) < 0) fams.push(x.famille); if (!parM[x.m.id]) { parM[x.m.id] = { m: x.m, kind: x.kind, f: {} }; cles.push(x.m.id); } parM[x.m.id].f[x.famille] = x; });
+  fams.sort(function (a, b) { return ordre.indexOf(a) - ordre.indexOf(b); });
+  cles.sort(function (a, b) { return String(parM[a].m.plate || parM[a].m.name || "").localeCompare(String(parM[b].m.plate || parM[b].m.name || "")); });
+  var rang = function (id, k) {
+    var g = parM[id], u = g.kind === "gen" ? "h" : "km", carnet = a1MaintFor(g.kind, g.m.id), due = Object.keys(g.f).some(function (f) { return g.f[f].probable; });
+    return '<tr class="' + (due ? "mnt-d" : "") + (k >= 5 ? " mnt-cache mnt-" + o.ctx + "-plus" : "") + '"><td><b>' + esc(g.m.plate || g.m.name || "") + '</b><span class="mnt-s">' + esc(a1ModeleLib(g.m)) + '</span></td>' + fams.map(function (f) {
+      var x = g.f[f], e;
+      if (!x) { e = carnet.filter(function (y) { return a1FamilleEntretien(y.type) === f; })[0]; return '<td style="color:var(--muted)">' + (e ? "connue : " + frDate(e.date) + (+e.at > 0 ? " · " + mntNb(e.at) + " " + u : "") : "sans règle pour ce modèle") + '</td>'; }
+      var i = g.kind === "gen" ? +x.per.heures : +x.per.km;
+      return '<td>à poser' + (x.probable ? mntPastille("mnt-e", "probablement due") : "") + (x.confirmee ? "" : mntPastille("mnt-i", "interne")) + '<span class="mnt-s">' + (i > 0 ? mntNb(x.usage) + " " + u + " relevés depuis le " + frDate(x.depuis) + ", règle " + mntNb(i) + " " + u : x.mois + " mois depuis le premier relevé, règle " + x.per.mois + " mois") + '</span></td>';
+    }).join("") + '<td class="a1-int"><button class="cta ghost sm" title="Inscrire la dernière intervention connue : le point de départ de l’échéance" onclick="openA1MaintForm(\'' + g.kind + '\',\'' + escJs(g.m.id) + '\',\'\')">Inscrire</button></td></tr>';
+  };
+  return '<div class="hint">' + mntPl(sd.length, "échéance ne se calcule pas", "échéances ne se calculent pas") + " : aucune intervention de la famille au carnet" + (E.sdProbables ? ", dont " + E.sdProbables + " probablement due" + (E.sdProbables > 1 ? "s" : "") + " d’après les relevés" : "") + '. Inscris la dernière intervention connue : l’échéance se calcule aussitôt. Rien ne part au client tant que le point de départ manque.</div>'
+    + '<div style="overflow-x:auto;margin-top:8px"><table class="mnt-t mnt-gr"><thead><tr><th>Machine</th>' + fams.map(function (f) { return '<th>' + esc(a1FamilleLabel(f)) + ' : dernière intervention</th>'; }).join("") + '<th class="a1-int"></th></tr></thead><tbody>' + cles.map(rang).join("") + '</tbody></table></div>'
+    + (cles.length > 5 ? '<div class="mnt-pc"><button class="cta ghost sm" onclick="mntBasculeClasse(\'mnt-' + o.ctx + '-plus\', this)">Afficher les ' + (cles.length - 5) + ' autres machines</button><span>Dans l’ordre du parc.</span></div>' : '');
+}
+/* Ce que la carte « Entretien » portait déjà et qui reste : statuts du parc, avenants, silences, budget, mode de suivi. */
+function mntResteHtml(cid) {
+  var c = (DB.clients || []).find(function (x) { return x.id === cid; }) || {}, h = "";
+  try { h += a1ParcCardBlocHtml(cid); } catch (e) { }
+  try { h += a1SilencesCardBlocHtml(cid); } catch (e) { }
+  try { h += a1BudgetStripHtml(cid); } catch (e) { }
+  try { h += '<div class="hint" style="margin-top:4px">Mode de suivi : ' + esc(clientSuiviModeLibelle(c)) + (clientGmaoExterne(c) ? ' — les échéances servent à l’analyse et au rapport.' : '') + '</div>'; } catch (e) { }
+  return h;
+}
+function mntGestesHtml(cid, E, o) {
+  var c = (DB.clients || []).find(function (x) { return x.id === cid; }) || {}, M = mntMachines(cid, E.kinds), nv = M.filter(function (x) { return x.kind === "fleet"; }).length, ng = M.length - nv, envoyables = E.lignes.filter(function (l) { return l.confirmee && (l.due || l.bande === "proche"); }).length;
+  var mach = '<select id="mnt-' + o.ctx + '-mach" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;max-width:170px">' + M.map(function (x) { return '<option value="' + x.kind + '|' + esc(x.m.id) + '">' + esc(x.m.plate || x.m.name || "") + '</option>'; }).join("") + '</select>';
+  return '<div class="a1-int" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + mach + '<button class="cta gold sm" onclick="mntIntervention(\'mnt-' + o.ctx + '-mach\')">+ Intervention</button>'
+    + (clientGmaoExterne(c) ? '' : '<button class="cta ghost sm" onclick="a1GmaoEnvoyer(\'' + escJs(cid) + '\')" title="Mail au contact du client : ses échéances confirmées, feuilles de passage jointes"' + (envoyables ? '' : ' disabled') + '>Envoyer les échéances au client</button>')
+    + (nv ? '<button class="cta ghost sm" onclick="openPrintable(a1FichePassageDoc(\'fleet\',\'' + escJs(cid) + '\'))">Feuilles de passage' + (ng ? ' · véhicules' : '') + '</button>' : '')
+    + (ng ? '<button class="cta ghost sm" onclick="openPrintable(a1FichePassageDoc(\'gen\',\'' + escJs(cid) + '\'))">Feuilles de passage' + (nv ? ' · groupes' : '') + '</button>' : '')
+    + (nv ? '<button class="cta ghost sm" onclick="openA1PeriodicitesModeles(\'' + escJs(cid) + '\',\'fleet\')">Périodicités par modèle' + (ng ? ' · véhicules' : '') + '</button>' : '')
+    + (ng ? '<button class="cta ghost sm" onclick="openA1PeriodicitesModeles(\'' + escJs(cid) + '\',\'gen\')">Périodicités par modèle' + (nv ? ' · groupes' : '') + '</button>' : '')
+    + '<button class="cta ghost sm" onclick="openClientSuiviMode(\'' + escJs(cid) + '\')" title="Relances automatiques, alertes d’entretien, GMAO du client">Mode de suivi</button></div>';
+}
+function mntUsageHtml(E) {
+  var M = mntMachines(E.cid, E.kinds), occupe = {}, sans = [], aJour = 0; E.lignes.forEach(function (l) { if (l.due || l.bande === "retard" || l.bande === "proche") occupe[l.m.id] = 1; }); E.sansDepart.forEach(function (x) { occupe[x.m.id] = 1; });
+  M.forEach(function (x) { var n = a1MaintFor(x.kind, x.m.id).length; if (!n) sans.push(x.m.plate || x.m.name || ""); else if (!occupe[x.m.id]) aJour++; });
+  return '<div style="margin-top:8px;font-size:12.5px;color:var(--muted)">À jour : <b>' + aJour + '</b> machine' + (aJour > 1 ? 's' : '') + (sans.length ? ' · sans carnet : <b>' + sans.length + '</b> (' + sans.slice(0, 5).map(function (x) { return esc(x); }).join(", ") + (sans.length > 5 ? "…" : "") + ')' : '') + '</div>'
+    + '<div class="hint" style="margin-top:6px">Usage retenu pour ce client : ' + (E.usage === "severe" ? "sévère" : "normal") + ' (colonne de la fiche de périodicité de chaque modèle).'
+    + (E.internes ? ' ' + mntPl(E.internes, "échéance repose", "échéances reposent") + ' sur une règle que le client n’a pas confirmée : visible ici, marquée « interne », elle ne part dans aucun mail ni dans son espace.' : '') + '</div>';
+}
+/* Tout le planning : la fenêtre « Ouvrir en grand » (o.ctx « g ») et le volet « Entretien » de l'écran Parc (o.parc, o.ctx « p »).
+   Dans l'écran Parc, la navigation range en onglets les cartes titrées : les échéances y viennent en premier, avec les compteurs
+   et les gestes ; dans la fenêtre, les cartes se lisent l'une sous l'autre. */
+function mntVueHtml(cid, o) {
+  o = Object.assign({ grand: true, ctx: "g", parc: false, kinds: null }, o || {}); o.vu = {};
+  try { a1OtRafraichir(cid); } catch (e) { }
+  var E = mntEtat(cid, o.kinds), h = o.parc ? "h2" : "h3";
+  var carte = function (id, titre, corps, tete) { return corps ? '<div class="card"' + (id ? ' id="' + id + '"' : '') + '>' + (tete ? '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><' + h + ' style="margin:0">' + titre + '</' + h + '>' + tete + '</div>' : '<' + h + ' style="margin:0 0 6px">' + titre + '</' + h + '>') + corps + '</div>' : ""; };
+  return '<style>' + MNT_CSS + '</style>'
+    + (o.parc ? carte("a1p-dues", "Échéances (" + E.suivies.length + ")", mntCompteursHtml(E, true) + mntUsageHtml(E) + mntEcheancesHtml(E, o), mntGestesHtml(cid, E, o)) + carte("a1p-departs", "Points de départ à poser (" + E.sdMachines + ")", mntDepartsHtml(E, o))
+      : carte("", "Maintenance", mntCompteursHtml(E, true) + mntUsageHtml(E), mntGestesHtml(cid, E, o)) + carte("", "Points de départ à poser (" + E.sdMachines + ")", mntDepartsHtml(E, o)) + carte("", "Échéances (" + E.suivies.length + ")", mntEcheancesHtml(E, o)))
+    + carte(o.parc ? "a1p-ot" : "", "Programmées (" + E.prog.length + ")", mntProgHtml(E, o))
+    + carte(o.parc ? "a1p-interventions" : "", "Faites récemment (" + E.faites.length + ")", mntFaitesHtml(E))
+    + (o.parc ? "" : carte("", "Parc et suivi", mntResteHtml(cid)));
+}
+/* La carte de la fiche d'un client, onglet « Parc », ligne « Maintenance ». */
+function mntCarteHtml(cid) {
+  var c = (DB.clients || []).find(function (x) { return x.id === cid; }); if (!c) return "";
+  if (!mntMachines(cid).length && !(DB.a1vehicles || []).some(function (v) { return v.clientId === cid; }) && !(DB.a1gensets || []).some(function (g) { return g.clientId === cid; })) return "";
+  try { a1OtRafraichir(cid); } catch (e) { }
+  var E = mntEtat(cid), o = { grand: false, ctx: "c", parc: false, vu: {} }, couleur = E.retard.length ? "var(--red)" : (E.proche.length ? "var(--amber)" : "var(--green)");
+  var aussi = '<div class="mnt-aussi"><div><b>Programmées · ' + E.prog.length + '</b>' + (E.prog.length ? ' <span>la prochaine le ' + frDate(E.prog[0].prog.date) + ', ' + esc(E.prog[0].nom) + '</span>' : '') + '</div>'
+    + (E.sdMachines ? '<div><b>Points de départ à poser · ' + mntPl(E.sdMachines, "machine", "machines") + '</b>' + (E.sdProbables ? ' <span>' + mntPl(E.sdProbables, "échéance probablement due", "échéances probablement dues") + '</span>' : '') + '</div>' : '')
+    + '<div><b>Faites, 30 derniers jours · ' + E.faites.length + '</b></div></div>'
+    + '<div class="mnt-pc"><button class="cta sm" onclick="mntGrandOuvrir(\'' + escJs(cid) + '\')">Ouvrir en grand</button><span>Le planning entier, la grille des points de départ, la règle de chaque ligne.</span></div>';
+  return '<div class="card" style="border-left:3px solid ' + couleur + '"><style>' + MNT_CSS + '</style><h2 style="margin:0">🛠️ Maintenance — ' + esc(mntResume(E)) + '</h2>'
+    + '<div class="mnt-bloc"><h3>Échéances (' + E.suivies.length + ')</h3>' + mntCompteursHtml(E, false) + mntEcheancesHtml(E, o) + (E.internes ? '<div class="hint" style="margin-top:4px">' + mntPl(E.internes, "échéance repose", "échéances reposent") + ' sur une règle que le client n’a pas confirmée : marquée « interne », elle ne part dans aucun mail ni dans son espace.</div>' : '') + '</div>'
+    + '<div class="mnt-bloc"><h3>Aussi dans le planning</h3>' + aussi + '</div>'
+    + '<div class="mnt-bloc">' + mntResteHtml(cid) + '</div></div>';
+}
+
+/* ---------- la fenêtre « Ouvrir en grand » ---------- */
+function mntGrandOuvrir(cid) {
+  if (typeof lvGrandOuvrir !== "function") return false;
+  var rendre = function () { return { titre: "Maintenance · " + clientName(cid), ligne: "Tout le planning du client : les points de départ à poser, les échéances, ce qui est programmé, ce qui vient d’être fait.", corps: mntVueHtml(cid, { grand: true, ctx: "g" }), boutons: [] }; };
+  return lvGrandOuvrir("maintenance:" + cid, rendre, function (ouvre) {
+    if (ouvre) { if (typeof document !== "undefined" && document.querySelector && document.querySelector('#fp-volet .lv-hote > .card[data-som^="maintenance"]')) lvPanneauCeder("fp-volet", "Le planning est ouvert en grand."); }
+    else mntRafraichir(true);
+  });
+}
+/* Après un geste : la fenêtre en grand si elle est ouverte, sinon l'écran qui montre la maintenance (la fiche, l'écran Parc). */
+function mntRafraichir(force) {
+  if (typeof document === "undefined" || !document.getElementById) return false;
+  if (!force && typeof lvGrandOuvert === "function" && lvGrandOuvert() && String(LV_GRAND.cle).indexOf("maintenance:") === 0 && document.getElementById("lv-grand") && document.getElementById("lv-grand").innerHTML) { lvGrandRafraichir(); return true; }
+  var act = function (id) { var x = document.getElementById(id); return !!(x && x.classList && x.classList.contains("active")); };
+  if (act("scr-clientfiche")) { if (typeof renderClientFiche === "function") renderClientFiche(); return true; }
+  if (act("scr-a1parc")) { if (typeof renderA1Parc === "function") renderA1Parc(); return true; }
+  return false;
+}
+function mntBascule(id) { var x = (typeof document !== "undefined" && document.getElementById) ? document.getElementById(id) : null; if (!x || !x.classList) return false; x.classList.toggle("mnt-cache"); return true; }
+function mntBasculeClasse(cls, bouton) { if (typeof document === "undefined" || !document.querySelectorAll) return 0; var l = document.querySelectorAll("." + cls); for (var i = 0; i < l.length; i++) l[i].classList.remove("mnt-cache"); if (bouton && bouton.parentNode && bouton.parentNode.style) bouton.parentNode.style.display = "none"; return l.length; }
+function mntIntervention(idSelect) {
+  var v = (typeof val === "function" ? val(idSelect) : "") || "", p = String(v).split("|");
+  if (p.length < 2 || !p[1]) { toast("Choisis d’abord la machine."); return false; }
+  openA1MaintForm(p[0], p[1], ""); return true;
+}
+
+/* ---------- la fenêtre d'une maintenance ---------- */
+function mntLigne(cid, cle) { return mntLignes(cid).filter(function (l) { return l.cle === cle; })[0] || null; }
+function mntGestesDe(l) { return l.admin ? ["programmer", "reporter", "document"] : ["programmer", "reporter", "sans-objet", "fait"]; }
+function mntFenetreHtml(cid, l, geste) {
+  var E = { cid: cid, auj: todayISO() }, fil = mntFil(cid, l), o = l.ot, gestes = mntGestesDe(l), G = gestes.indexOf(geste) >= 0 ? geste : "programmer";
+  var lib = function (g) { return g === "document" ? "Document renouvelé" : (g === "programmer" && l.prog ? "Modifier la programmation" : MNT_GESTES[g].lbl); };
+  var bande = l.due ? '<span class="badge b-red">en retard</span>' + (l.prog && !l.depasse ? ' <span class="badge b-green">programmée</span>' : (l.report && !l.depasse ? ' <span class="badge">reportée</span>' : '')) : { retard: '<span class="badge b-red">en retard</span>', proche: '<span class="badge b-amber">sous 30 jours</span>', horizon: '<span class="badge">de 30 à 90 jours</span>', loin: '<span class="badge">au-delà de 90 jours</span>', prog: '<span class="badge b-green">programmée</span>' }[l.bande] || "";
+  var d = l.dernier, sait = '<div class="mnt-f"><span>Échéance</span><div>' + mntEcheanceHtml(l, E).replace(/<span class="mnt-s">/g, ' · <span>').replace(/<b>|<\/b>/g, "") + '</div>'
+    + (l.admin ? '' : '<span>Dernière intervention</span><div>' + (d ? frDate(d.date) + " · " + esc(d.type || "") + (+d.at > 0 ? " · " + mntNb(d.at) + " " + l.unite : "") + (mntGarageDe(d) ? " · " + esc(mntGarageDe(d)) : "") + (+d.cost > 0 ? " · " + fmt(d.cost, d.currency || DB.meta.defaultCurrency) : "") : "aucune au carnet") + '</div>')
+    + '<span>Règle</span><div>' + esc(mntRegleTexte(l)) + (mntRegleOrigine(l) ? " · " + esc(mntRegleOrigine(l)) : "") + (l.confirmee ? "" : mntPastille("mnt-i", "interne")) + '</div>'
+    + (l.admin || !l.every ? '' : '<span>Rythme</span><div>' + (l.rythme ? mntNb(l.rythme) + " " + l.unite + " par mois, " + (l.rythmeFenetre === 180 ? "sur les six derniers mois de relevés" : (l.rythmeFenetre === 365 ? "sur les douze derniers mois de relevés" : "sur tous les relevés connus")) : "aucun relevé : pas de rythme") + '</div>')
+    + '<span>Suivi</span><div>' + (o ? "ordre de travail ouvert le " + frDate(o.cree) : "aucun ordre de travail : l’échéance n’est pas atteinte") + (l.prog ? " · programmée le " + frDate(l.prog.date) + (l.prog.garage ? ", " + esc(l.prog.garage) : "") : "") + (l.report ? " · reportée au " + frDate(l.report.au) + " (" + esc(mntMotifLib(l.report.motif).toLowerCase()) + ")" : "") + '</div></div>';
+  var filH = fil.length ? '<div class="mnt-fil">' + fil.map(function (f) { return '<div><span>' + (f.vers ? "vers le " : "") + (f.le ? frDate(f.le) : "") + '</span><span>' + esc(f.texte) + '</span></div>'; }).join("") + '</div>' : '<div class="hint" style="margin-top:8px">Aucun geste encore sur cette maintenance.</div>';
+  var champ = function (labelTxt, inner) { return '<div class="field"><label>' + labelTxt + '</label>' + inner + '</div>'; }, form = "", bouton = "";
+  if (G === "programmer") {
+    form = champ("Date prévue", '<input type="date" id="mnt-date" value="' + esc((l.prog && l.prog.date) || "") + '">')
+      + champ("Garage", '<input id="mnt-garage" list="mnt-garages" value="' + esc((l.prog && l.prog.garage) || "") + '" placeholder="ex. Garage Central"><datalist id="mnt-garages">' + mntGarages(cid).map(function (g) { return '<option value="' + esc(g) + '"></option>'; }).join("") + '</datalist>')
+      + '<div class="hint">Programmée, la maintenance quitte sa bande pour « Programmées ». Sa date prévue passée sans intervention au carnet, elle revient en retard.</div>';
+    bouton = l.prog ? "Enregistrer" : "Programmer";
+  } else if (G === "reporter") {
+    form = champ("Nouvelle date", '<input type="date" id="mnt-date" value="' + esc((l.report && l.report.au) || "") + '">')
+      + champ("Motif du report", '<div class="mnt-ch" id="mnt-motifs">' + MNT_MOTIFS.map(function (m) { return '<button type="button" data-m="' + m[0] + '" class="' + (MNT_FEN.motif === m[0] ? "mnt-a" : "") + '" onclick="mntMotif(\'' + m[0] + '\')">' + esc(m[1]) + '</button>'; }).join("") + '</div>')
+      + champ("Précision", '<input id="mnt-precision" value="' + esc((l.report && l.report.precision) || "") + '" placeholder="une ligne">')
+      + '<div class="hint">L’échéance calculée ne bouge pas : la ligne se lit « reportée » jusqu’à cette date, avec son motif, puis revient en retard. Chaque report reste au fil du dossier.</div>';
+    bouton = "Reporter";
+  } else if (G === "sans-objet") {
+    form = champ("Motif", '<input id="mnt-motif-so" placeholder="ex. véhicule en cours de cession">')
+      + '<div class="hint">Ce cycle est classé avec son motif, et la suivante se calcule depuis aujourd’hui. Rien n’est supprimé : le classement reste au fil.</div>';
+    bouton = "Classer sans objet";
+  } else if (G === "fait") {
+    form = '<div class="hint">L’intervention s’inscrit au carnet : la maintenance se ferme et la suivante se calcule.</div>';
+    bouton = "Inscrire l’intervention";
+  } else {
+    form = '<div class="hint">La nouvelle date du document se renseigne sur la fiche de la machine : la ligne se ferme et la suivante suit cette date.</div>';
+    bouton = "Renseigner la date";
+  }
+  var spec = null; try { spec = a1SpecDeMachine(l.kind, l.m); } catch (e) { spec = null; }
+  var aussi = '<div class="mnt-pc"><span>Ouvrir aussi :</span><button class="cta ghost sm" onclick="openPrintable(a1FichePassageDoc(\'' + l.kind + '\',\'' + escJs(cid) + '\',\'' + escJs(l.m.id) + '\'))">Feuille de passage</button>'
+    + '<button class="cta ghost sm" onclick="openA1Diag(\'' + l.kind + '\',\'' + escJs(l.m.id) + '\')">Fiche de la machine</button>'
+    + (typeof dtOuvrirModele === "function" ? '<button class="cta ghost sm" onclick="closeModal();dtOuvrirModele(\'' + l.kind + '\',\'' + escJs((spec && spec.id) || "") + '\',\'' + escJs(l.m.id) + '\')">Fiche de périodicité du modèle</button>' : '') + '</div>';
+  return '<style>' + MNT_CSS + '</style><span class="close" onclick="mntFermer()">✕</span><h2 style="margin:0 0 4px">' + esc(l.label) + ' · ' + esc(l.nom) + '</h2>'
+    + '<div class="msub">' + esc([l.modele, l.m.site || ""].filter(Boolean).join(" · ")) + ' ' + bande + '</div>' + sait + filH
+    + '<div class="hint" style="margin-top:6px">Chaque geste s’ajoute au fil ; rien n’est effacé.</div>'
+    + '<div class="mnt-g4">' + gestes.map(function (g) { return '<button type="button" class="' + (g === G ? "mnt-a" : "") + '" onclick="mntGeste(\'' + g + '\')">' + esc(lib(g)) + '</button>'; }).join("") + '</div>' + form + aussi
+    + '<div class="modal-actions"><button class="cta ghost" onclick="mntFermer()">Fermer</button><button class="cta" onclick="mntEnregistrer()">' + esc(bouton) + '</button></div>';
+}
+/* Un clic sur une ligne. retour : « grand » quand la ligne vient de la fenêtre en grand, qui se rouvre à la fermeture. */
+function mntOuvrir(cid, cle, geste, retour) {
+  var l = mntLigne(cid, cle); if (!l) { toast("Cette maintenance n’est plus au planning."); return false; }
+  if (retour === "grand" && typeof lvGrandOuvert === "function" && lvGrandOuvert()) closeModal();
+  MNT_FEN = { cid: cid, cle: cle, geste: geste || "programmer", retour: retour || "", motif: (l.report && l.report.motif) || "" };
+  openModal(mntFenetreHtml(cid, l, MNT_FEN.geste), "compact");
+  return true;
+}
+function mntGeste(g) { var l = mntLigne(MNT_FEN.cid, MNT_FEN.cle); if (!l) return false; MNT_FEN.geste = g; openModal(mntFenetreHtml(MNT_FEN.cid, l, g), "compact"); return true; }
+function mntMotif(m) {
+  MNT_FEN.motif = m;
+  var h = (typeof document !== "undefined" && document.getElementById) ? document.getElementById("mnt-motifs") : null, k = (h && h.querySelectorAll) ? h.querySelectorAll("button") : [];
+  for (var i = 0; i < k.length; i++) k[i].classList.toggle("mnt-a", k[i].getAttribute("data-m") === m);
+  return m;
+}
+function mntFermer() { var cid = MNT_FEN.cid, grand = MNT_FEN.retour === "grand"; closeModal(); if (grand) mntGrandOuvrir(cid); return true; }
+function mntEnregistrer() {
+  var cid = MNT_FEN.cid, cle = MNT_FEN.cle, g = MNT_FEN.geste, l = mntLigne(cid, cle); if (!l) { toast("Cette maintenance n’est plus au planning."); return false; }
+  if (g === "fait") { closeModal(); openA1MaintForm(l.kind, l.m.id, ""); try { var s = document.getElementById("mt-type"); if (s && l.type) s.value = l.type; } catch (e) { } return true; }
+  if (g === "document") { closeModal(); openA1AdminForm(l.kind, l.m.id); return true; }
+  var d = { clientId: cid, cle: cle, geste: g, par: "bsm", date: val("mnt-date"), garage: val("mnt-garage"), motif: g === "reporter" ? MNT_FEN.motif : val("mnt-motif-so"), precision: val("mnt-precision") };
+  var r = mntDecider(d);
+  if (!r.ok) { toast("Non enregistré : " + r.refus + "."); return false; }
+  toast(g === "programmer" ? "Programmée le " + frDate(r.ot.datePrevue) + (r.ot.prestataire ? ", " + r.ot.prestataire : "") + "." : (g === "reporter" ? "Reportée au " + frDate(r.ot.report.au) + "." : "Cycle classé sans objet : la suivante se calcule depuis aujourd’hui."));
+  var apres = mntLigne(cid, cle);
+  if (apres) openModal(mntFenetreHtml(cid, apres, g === "sans-objet" ? "programmer" : g), "compact"); else mntFermer();
+  mntRafraichir();
+  return true;
+}
+
+/* ---------- la démonstration ---------- */
+/* La société fictive reçoit des périodicités, trois dates de documents, deux programmations et un report, pour que la vue se
+   montre en rendez-vous. Sans effet si le client a déjà des périodicités. Les dates suivent le jour où la démonstration est posée. */
+function mntDemoPoser(cid) {
+  if (!cid || a1PeriodicitesDe(cid).length) return false;
+  var V = (DB.a1vehicles || []).filter(function (v) { return v.clientId === cid; }), G = (DB.a1gensets || []).filter(function (g) { return g.clientId === cid; }); if (!V.length && !G.length) return false;
+  var auj = todayISO(); DB.a1periodicites = DB.a1periodicites || [];
+  var regle = function (kind, famille, km, mois, confirme, source, m) { var o = { id: uid(), clientId: cid, kind: kind, famille: famille, km: km, heures: 0, mois: mois, confirme: confirme, source: source, at: auj, by: "démonstration" }; if (m) { o.modele = a1ModeleCle(m); o.modeleLib = a1ModeleLib(m); } DB.a1periodicites.push(o); };
+  var veh = function (p) { return V.filter(function (v) { return v.plate === p; })[0] || null; };
+  regle("fleet", "vidange", 10000, 12, true, "confirmé par le client"); regle("fleet", "revision", 10000, 12, true, "confirmé par le client"); regle("gen", "vidange", 0, 6, true, "confirmé par le client");
+  if (veh("1221 TBE")) regle("fleet", "vidange", 10000, 6, false, "constructeur — fiche du modèle — à confirmer", veh("1221 TBE"));
+  var doc = function (p, cle, j) { var v = veh(p); if (!v) return; v.admin = Object.assign({}, v.admin || {}); v.admin[cle] = a1DateDecalee(auj, j); v.adminMaj = auj; };
+  doc("1229 TBG", "visite", -11); doc("1225 TBF", "visite", 17); doc("1223 TBE", "assurance", 27);
+  try { a1OtRafraichir(cid); } catch (e) { }
+  var L = mntLignes(cid), de = function (n, fam) { return L.filter(function (l) { return String(l.nom).indexOf(n) === 0 && l.famille === fam; })[0] || null; }, x;
+  x = de("G.E. SIEGE", "vidange"); if (x) mntDecider({ clientId: cid, cle: x.cle, geste: "programmer", par: "bsm", date: a1DateDecalee(auj, 7), garage: "Énergie Import (démo)", source: "démonstration" });
+  x = de("1225 TBF", "admin-visite"); if (x) mntDecider({ clientId: cid, cle: x.cle, geste: "programmer", par: "bsm", date: a1DateDecalee(auj, 14), garage: "Centre de visite technique (démo)", source: "démonstration" });
+  x = de("1231 TBH", "vidange"); if (x) mntDecider({ clientId: cid, cle: x.cle, geste: "reporter", par: "bsm", date: a1DateDecalee(auj, 19), motif: "mission", precision: "tournée de livraison en cours", source: "démonstration" });
+  try { save(); } catch (e) { }
   return true;
 }
 
@@ -26401,12 +26886,12 @@ function demoParcFeuilles(ref) {
 function demoParcPresent(cid) { return (DB.a1vehicles || []).some(function (v) { return v && v.clientId === cid; }); }
 async function demoParcPoser(cid) {
   cid = cid || (demoR5Client() || {}).id; if (!cid) return false;
-  if (demoParcPresent(cid)) return true;
+  if (demoParcPresent(cid)) { try { if (typeof mntDemoPoser === "function") mntDemoPoser(cid); } catch (e) { } return true; }   /* patch 236 */
   var sheets = demoParcFeuilles(), plan = null;
   try { plan = a1LirePlan(sheets); } catch (e) { plan = null; }
   try { await a1ImportClientWorkbook({ name: "PARC FICTIF - demonstration.xlsx", sheets: sheets }, cid, "MGA", false, plan); }
   catch (e) { toast("Parc de démonstration non posé : " + ((e && e.message) || e)); return false; }
-  return demoParcPresent(cid);
+  try { if (demoParcPresent(cid) && typeof mntDemoPoser === "function") mntDemoPoser(cid); } catch (e) { }   /* patch 236 */ return demoParcPresent(cid);
 }
 function demoParcRapportExistant(cid, kind) { return (DB.a1execreports || []).filter(function (r) { return r && r.clientId === cid && r.kind === kind; }).sort(function (a, b) { return String(b.ts || "").localeCompare(String(a.ts || "")); })[0] || null; }
 async function demoParcRapport(cid, kind) {
@@ -28141,7 +28626,7 @@ var NAV_RENVOIS = { dashboard: ["clients", "agenda", "courrier", "a1suivi", "mon
    le reste va dans « Autres ». `ensemble` : la page s'ouvre sur une vue d'ensemble générée. */
 var NAV_GROUPES = {
   clientfiche: { ensemble: true, groupes: [
-    { cle: "circuit", lbl: "Circuit", cartes: ["circuit", "programme-de-parc", "gouvernance-des-risques", "mise-en-route", "demarrage", "documents-du-client"] }, { cle: "parc", lbl: "Parc", cartes: ["chaine-de-suivi", "analyse", "ce-que-l-equipe-a-note", "entretien", "espace-client"] },
+    { cle: "circuit", lbl: "Circuit", cartes: ["circuit", "programme-de-parc", "gouvernance-des-risques", "mise-en-route", "demarrage", "documents-du-client"] }, { cle: "parc", lbl: "Parc", cartes: ["chaine-de-suivi", "analyse", "ce-que-l-equipe-a-note", "entretien", "maintenance", "espace-client"] },
     { cle: "echanges", lbl: "Échanges", cartes: ["courrier", "envois-a-suivre", "propositions-de-passage", "rapports", "fil-du-dossier", "prochains-rendez-vous"] },
     { cle: "r5", lbl: "Gouvernance des risques", cartes: ["demonstration", "carte-des-risques", "plan-de-continuite", "exercices-et-tests", "fiches-ouvertes", "suivi-progression", "documents-a-fournir", "missions", "risques", "recommandations"] },
     { cle: "administratif", lbl: "Documents", cartes: ["contrat", "devis", "facturation", "nda"] }] },
@@ -28992,9 +29477,9 @@ function a1MaintStatus(kind, machine){
   const unit=kind==="gen"?"h":"km";
   const due=[], upcoming=[];
   entries.forEach(e=>{
-    var _per=(e.nextDate||+e.nextEvery>0)?null:((typeof a1PeriodiciteEffective==="function")?a1PeriodiciteEffective:a1PeriodicitePour)(machine.clientId, kind, a1FamilleEntretien(e.type), machine); if(_per){ e=Object.assign({}, e, { nextEvery:(kind==="gen"?+_per.heures:+_per.km)||0, nextDate:(+_per.mois>0&&e.date)?a1PlusMois(e.date,+_per.mois):"", __perSource:_per.confirme?"confirmee":"a-confirmer", __perModele:!!_per.modele }); } if(!(e.nextDate||+e.nextEvery>0)) return;
+    var _per=(e.nextDate||+e.nextEvery>0)?null:((typeof a1PeriodiciteEffective==="function")?a1PeriodiciteEffective:a1PeriodicitePour)(machine.clientId, kind, a1FamilleEntretien(e.type), machine); if(_per){ e=Object.assign({}, e, { nextEvery:(kind==="gen"?+_per.heures:+_per.km)||0, nextDate:(+_per.mois>0&&e.date)?a1PlusMois(e.date,+_per.mois):"", __perSource:_per.confirme?"confirmee":"a-confirmer", __perModele:!!_per.modele }); } if(!(e.nextDate||+e.nextEvery>0)) return; if(typeof mntCycleClasse==="function"){ var _cl=mntCycleClasse(kind, machine, e); if(_cl) e=_cl; }   /* patch 236 */
     if(entries.some(o=>o!==e && a1MemeEntretien(o.type, e.type) && String(o.date||"")>String(e.date||""))) return;   // patch 64 : même famille, pas seulement même libellé // remplacée par un entretien plus récent du même type
-    const used=+e.nextEvery>0?a1UsageSince(kind, machine.id, e.date):0;
+    const used=+e.nextEvery>0?a1UsageSince(kind, machine.id, e.__depuis||e.date):0;
     if(e.nextDate && e.nextDate<=todayISO()) due.push({ e, why:"échéance du "+frDate(e.nextDate)+" atteinte" });
     else if(+e.nextEvery>0 && used>=+e.nextEvery) due.push({ e, why:Math.round(used).toLocaleString("fr-FR")+" "+unit+" depuis l'intervention (échéance : "+(+e.nextEvery).toLocaleString("fr-FR")+" "+unit+")" });
     else upcoming.push({ e, used });
@@ -29038,7 +29523,7 @@ function saveA1Maint(kind, machineId, id){
   const ex=id?(DB.a1maint||[]).find(x=>x.id===id):null;
   const _jum=ex?null:a1EntretienExiste(obj, id);
   const _ecrire=function(){ if(ex){ Object.assign(ex,obj); } else { obj.id=uid(); obj.createdAt=todayISO(); DB.a1maint.push(obj); } if(obj.depotId){ var _dp=(DB.a1depots||[]).find(x=>x.id===obj.depotId); if(_dp&&!_dp.traite){ _dp.traite=true; _dp.traiteLe=new Date().toISOString(); _dp.traitePar="intervention saisie"; } } _a1MaintDepot="";
-    save(); toast("🛠️ Carnet d'entretien mis à jour."); openA1Diag(kind, machineId); };
+    save(); try{ if(typeof mntRafraichir==="function") mntRafraichir(); }catch(_e){}   /* patch 236 */ toast("🛠️ Carnet d'entretien mis à jour."); openA1Diag(kind, machineId); };
   if(!_jum){ _ecrire(); return; }
   // Deux interventions identiques, c'est aussi deux échéances : le carnet réclame deux fois
   // la même révision, et le coût d'entretien double.
@@ -30523,6 +31008,7 @@ function a1ParcEtat(cid, mois) {
     ot: (DB.a1ot || []).filter(function (o) { return o.clientId === cid && (o.etat === "a-programmer" || o.etat === "programme"); }),
     pannes: (DB.a1pannes || []).filter(function (p) { return p.clientId === cid && !p.fin; })
   };
+  E.maintenance = null; try { if (typeof mntEtat === "function") E.maintenance = mntEtat(cid, kinds); } catch (e) { E.maintenance = null; }   /* patch 236 : le tableau de bord compte comme le volet « Entretien » */
   var F = null; try { F = a1FichesEtat(cid); } catch (e) { F = { gen: [], engin: [], fleet: [], connues: { gen: [], engin: [], fleet: [] } }; }
   E.fiches = { sans: F.fleet.length + F.gen.length + F.engin.length, connues: F.connues.fleet.length + F.connues.gen.length + F.connues.engin.length, detail: F, incertaines: M.filter(function (x) { return a1ParcFicheEtat(x) === "indicative"; }) };
   E.periodicites = kinds.map(function (k) { var p = null; try { p = a1PeriodicitesEtat(cid, k); } catch (e) { p = null; } return p ? Object.assign({ kind: k }, p) : null; }).filter(Boolean);
@@ -30556,7 +31042,7 @@ function a1ParcOngletBadge(E, cle) {
   var n = 0, cls = "b-grey";
   if (cle === "machines") { n = E.nMachines; cls = "b-grey"; }
   else if (cle === "analyse") { n = a1ParcAnalyseCompte(E); cls = "b-red"; }   /* patch 197 : anomalies et sous-charges */
-  else if (cle === "entretien") { n = E.entretien.dues.length; cls = "b-red"; }
+  else if (cle === "entretien") { n = E.maintenance ? E.maintenance.retard.length : E.entretien.dues.length; cls = "b-red"; }
   else if (cle === "donnees") { n = E.releves.sans.length + E.depots.aIntegrer.length; cls = "b-orange"; }
   else if (cle === "fiches") { n = E.fiches.sans; cls = "b-orange"; }
   else if (cle === "documents") { n = (E.rapport && E.rapport.rep && !E.rapport.rep.sentAt) ? 1 : 0; cls = "b-orange"; }
@@ -30592,13 +31078,13 @@ function renderA1Parc() {
 function a1ParcBordHtml(E) {
   var cid = E.cid, mois = E.mois, lib = a1MonthLabel(mois), kind = E.kinds[0], R = E.releves, nM = E.nMachines, T = E.entretien;
   var kpi = function (fam, v, l, onglet, cible, cls) { return '<div class="kpi a1p-kpi" onclick="a1ParcAller(\'' + onglet + '\',\'' + cible + '\')" title="Aller à cet endroit"><div class="fam">' + fam + '</div><div class="v' + (cls ? ' ' + cls : '') + '" style="font-size:24px">' + v + '</div><div class="l">' + l + '</div></div>'; };
-  var nd = T.dues.length;
+  var MT = E.maintenance, nd = MT ? MT.retard.length : T.dues.length, np = MT ? MT.proche.length : T.proches.length, npr = MT ? MT.prog.length : 0;   /* patch 236 */
   var rp = E.rapport, rep = rp && rp.rep ? rp.rep : null;
   var rTxt = rep ? (rep.sentAt ? "envoyé" : rp.etat === "valide" ? "validé, à envoyer" : "brouillon prêt") : (R.n ? "à produire" : "en attente");
   var kpis = '<div class="kpis">'
     + kpi("Relevés de " + esc(lib), R.avec.length + " / " + nM, R.dernier ? "dernier reçu le " + frDate(R.dernier) : "aucun relevé reçu", "donnees", "releves", nM && R.avec.length === nM ? "good" : (R.avec.length ? "warn" : "danger"))
     + kpi("Fiche des équipes", E.equipe.n ? "reçue" : "attendue", E.equipe.n ? "le " + frDate(E.equipe.dernier) + (E.equipe.charge ? " · charge saisie" : " · sans la charge") : "aucune saisie de l’espace des équipes ce mois", "donnees", "equipe", E.equipe.n ? "good" : "warn")
-    + kpi("Entretien", nd + " échéance" + (nd > 1 ? "s" : "") + " due" + (nd > 1 ? "s" : ""), T.ot.length ? T.ot.length + " ordre" + (T.ot.length > 1 ? "s" : "") + " de travail ouvert" + (T.ot.length > 1 ? "s" : "") : (T.proches.length ? T.proches.length + " à venir sous 30 jours" : "rien d’ouvert"), "entretien", "dues", nd ? "danger" : "good")
+    + kpi("Entretien", nd + " en retard", (np || npr) ? np + " sous 30 jours" + (npr ? " · " + npr + " programmée" + (npr > 1 ? "s" : "") : "") : "rien d’ouvert", "entretien", "dues", nd ? "danger" : "good")
     + kpi("Rapport de " + esc(lib), rTxt, rep ? (rep.sentAt ? "le " + frDate(rep.sentAt) + (rep.sentTo ? " à " + esc(rep.sentTo) : "") : "à relire, puis envoyer") : "📕 Rapport d’analyse, en haut à droite", "documents", "rapport", rep ? (rep.sentAt ? "good" : "warn") : "")
     + '</div>';
   var L = a1ParcLien;
@@ -30611,10 +31097,10 @@ function a1ParcBordHtml(E) {
   if (gTxt) donnees.push(a1ParcLi(g.g && g.g.statut === "close" ? "ok" : (g.g ? "att" : ""), L("donnees", "gps", "GPS : " + gTxt)));
   var manques = E.manques.length ? E.manques.map(function (m) { return a1ParcLi(m.ton, m.action ? '<a href="#" class="a1p-lien" onclick="event.preventDefault();' + m.action + '">' + m.txt + '</a>' : L(m.onglet, m.cible, m.txt)); }).join("") : a1ParcLi("ok", "Rien ne manque : l’analyse peut se faire sur des données complètes.");
   var ent = [];
-  if (nd) ent.push(a1ParcLi("ko", L("entretien", "dues", "Dû : " + T.dues.slice(0, 3).map(function (d) { return "<b>" + esc(d.x.nom) + "</b> · " + esc(d.e.type || "") + " — " + esc(d.why); }).join(" ; ") + (nd > 3 ? " ; et " + (nd - 3) + " autre" + (nd > 4 ? "s" : "") : ""))));
-  ent.push(a1ParcLi(T.proches.length ? "att" : "", L("entretien", "proches", "À venir sous 30 jours : <b>" + T.proches.length + "</b> échéance" + (T.proches.length > 1 ? "s" : ""))));
+  if (nd) ent.push(a1ParcLi("ko", L("entretien", "dues", "En retard : " + (MT ? MT.retard.slice(0, 3).map(function (l) { return "<b>" + esc(l.nom) + "</b> · " + esc(l.label) + " — " + esc(mntEcheanceTexte(l)); }) : T.dues.slice(0, 3).map(function (d) { return "<b>" + esc(d.x.nom) + "</b> · " + esc(d.e.type || "") + " — " + esc(d.why); })).join(" ; ") + (nd > 3 ? " ; et " + (nd - 3) + " autre" + (nd > 4 ? "s" : "") : ""))));
+  ent.push(a1ParcLi(np ? "att" : "", L("entretien", "proches", "Sous 30 jours : <b>" + np + "</b> échéance" + (np > 1 ? "s" : ""))));
   ent.push(a1ParcLi(T.interventionsMois.length ? "ok" : "", L("entretien", "interventions", "Interventions saisies en " + esc(lib) + " : <b>" + T.interventionsMois.length + "</b>")));
-  if (T.ot.length) ent.push(a1ParcLi("att", L("entretien", "ot", "Ordres de travail ouverts : <b>" + T.ot.length + "</b>")));
+  if (MT ? npr : T.ot.length) ent.push(a1ParcLi(MT ? "ok" : "att", L("entretien", "ot", MT ? "Programmées : <b>" + npr + "</b>" : "Ordres de travail ouverts : <b>" + T.ot.length + "</b>")));
   if (T.pannes.length) ent.push(a1ParcLi("ko", L("entretien", "pannes", "Pannes en cours : <b>" + T.pannes.length + "</b>")));
   var rap = [];
   if (rep) {
@@ -30662,21 +31148,12 @@ function a1ParcMachinesHtml(E) {
 }
 /* ---- 3 · Entretien (D1 : échéances, interventions du mois, ordres de travail, périodicités par client ; D2 ajoute les périodicités par modèle) ---- */
 function a1ParcEntretienHtml(E) {
-  var cid = E.cid, kind = E.kinds[0], T = E.entretien, lib = a1MonthLabel(E.mois), unite = function (x) { return x.unite; };
-  var regle = function (e, x) { var src = e.__perSource ? " (" + (e.__perModele ? "modèle" : "règle du client") + ", " + (e.__perSource === "confirmee" ? "confirmé" : "à confirmer") + ")" : "", parts = []; if (+e.nextEvery > 0) parts.push("tous les " + (+e.nextEvery).toLocaleString("fr-FR") + " " + unite(x)); if (e.nextDate) parts.push("échéance le " + frDate(e.nextDate)); return parts.length ? parts.join(" · ") + src : "—"; };   /* patch 193f */
-  var ligne = function (d, etat) { return '<tr id="a1p-machine-' + d.x.m.id + '"><td><b>' + esc(d.x.nom) + '</b>' + (d.x.modele ? '<div style="font-size:11px;color:var(--muted)">' + esc(d.x.modele) + '</div>' : '') + '</td><td>' + esc(d.e.type || "") + '</td><td>' + regle(d.e, d.x) + '</td><td>' + (d.why ? esc(d.why) : (d.used ? Math.round(d.used).toLocaleString("fr-FR") + " " + unite(d.x) + " depuis la dernière" : "—")) + '</td><td>' + etat + '</td><td class="a1-int" style="white-space:nowrap"><button class="cta ghost sm" onclick="openA1MaintForm(\'' + d.x.kind + '\',\'' + d.x.m.id + '\',\'\')">Saisir l’intervention</button></td></tr>'; };
-  var rows = T.dues.map(function (d) { return ligne(d, '<span class="badge b-red">due</span>'); }).join("") + T.proches.map(function (d) { return ligne(d, '<span class="badge b-orange">sous 30 jours</span>'); }).join("");
-  var aJour = E.machines.filter(function (x) { return x.entretien && x.entretien.entries.length && !x.entretien.due.length && !T.proches.some(function (p) { return p.x === x; }); }), sansCarnet = E.machines.filter(function (x) { return !x.entretien || !x.entretien.entries.length; });
-  var mach = '<select id="a1p-mach" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px">' + E.machines.map(function (x) { return '<option value="' + x.kind + '|' + x.m.id + '">' + esc(x.nom) + '</option>'; }).join("") + '</select>';
-  var interv = T.interventionsMois.length ? '<table><thead><tr><th>Date</th><th>Machine</th><th>Intervention</th><th style="text-align:right">Compteur</th><th style="text-align:right">Coût</th><th class="a1-int"></th></tr></thead><tbody>' + T.interventionsMois.map(function (i) { var x = E.machines.filter(function (y) { return y.m.id === i.machineId; })[0]; return '<tr><td>' + frDate(i.date) + '</td><td><b>' + esc(x ? x.nom : (i.machine || "")) + '</b></td><td>' + esc(i.type || "") + (i.pieceLien ? ' <a href="' + esc(i.pieceLien) + '" target="_blank" rel="noopener" title="' + esc(["Facture", i.factureNo ? "n° " + i.factureNo : "", i.prestataire ? "— " + i.prestataire : ""].filter(String).join(" ")) + '" style="text-decoration:none">🧾</a>' : '') /* patch 210b : la facture de la réparation déclarée par l'équipe */ + '</td><td style="text-align:right">' + (+i.at > 0 ? (+i.at).toLocaleString("fr-FR") + " " + (x ? x.unite : "") : "—") + '</td><td style="text-align:right">' + (+i.cost > 0 ? fmt(i.cost, i.currency || DB.meta.defaultCurrency) : "—") + '</td><td class="a1-int"><button class="cta ghost sm" onclick="openA1MaintForm(\'' + (i.kind || kind) + '\',\'' + i.machineId + '\',\'' + i.id + '\')">✎</button></td></tr>'; }).join("") + '</tbody></table>' : '<div class="hint">Aucune intervention saisie ce mois.</div>';
-  var ot = T.ot.length ? '<table><thead><tr><th>Machine</th><th>Travaux</th><th>État</th><th>Prévu</th><th class="a1-int"></th></tr></thead><tbody>' + T.ot.map(function (o) { return '<tr><td><b>' + esc(o.machine || "") + '</b></td><td>' + esc(o.type || a1FamilleLabel(o.famille)) + '</td><td>' + (o.etat === "programme" ? '<span class="badge b-green">programmé</span>' : '<span class="badge b-orange">à programmer</span>') + '</td><td>' + (o.datePrevue ? frDate(o.datePrevue) + (o.prestataire ? " · " + esc(o.prestataire) : "") : "—") + '</td><td class="a1-int"><button class="cta ghost sm" onclick="openA1OtForm(\'' + o.id + '\')">📅 Programmer</button></td></tr>'; }).join("") + '</tbody></table>' : '<div class="hint">Aucun ordre de travail ouvert : ils naissent des échéances dues (« Rafraîchir »).</div>';
-  /* patch 193 D2 : la carte des périodicités vit dans a1ParcPeriodicitesCardHtml (une règle par modèle). */
+  /* patch 236 : le volet montre la même vue que la ligne « Maintenance » de la fiche d'un client, sur le même code (mntVueHtml) :
+     compteurs, points de départ, échéances en trois bandes, programmées, faites. Les ancres du tableau de bord (a1p-dues,
+     a1p-proches, a1p-ot, a1p-interventions, a1p-machine-…) sont posées par la vue. */
+  var cid = E.cid, kind = E.kinds[0], T = E.entretien;
   var pannes = T.pannes.length ? T.pannes.map(function (p) { return a1ParcLi("ko", "<b>" + esc(p.machine || "") + "</b> · depuis le " + frDate(p.date) + (p.detail ? " · " + esc(p.detail) : "")); }).join("") : "";
-  return a1ParcVerifierCardHtml(E) + '<div class="card" id="a1p-dues"><h2>🛠️ Échéances — ' + T.dues.length + ' due' + (T.dues.length > 1 ? 's' : '') + ', ' + T.proches.length + ' sous 30 jours</h2><div class="hint">Les règles viennent du carnet et des périodicités ; une règle « à confirmer » reste interne tant que le client ne l’a pas confirmée.</div>'
-    + (rows ? '<div style="overflow-x:auto"><table class="clickrows"><thead><tr><th>Machine</th><th>Intervention</th><th>Règle</th><th>Depuis la dernière</th><th>État</th><th class="a1-int"></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="hint" style="margin-top:6px">Rien de dû ni de proche.</div>')
-    + '<div id="a1p-proches" style="margin-top:8px;font-size:12.5px;color:var(--muted)">À jour : <b>' + aJour.length + '</b> machine' + (aJour.length > 1 ? 's' : '') + (sansCarnet.length ? ' · sans carnet : <b>' + sansCarnet.length + '</b> (' + sansCarnet.slice(0, 5).map(function (x) { return esc(x.nom); }).join(", ") + (sansCarnet.length > 5 ? "…" : "") + ')' : '') + '</div></div>'
-    + '<div class="card" id="a1p-interventions"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Interventions de ' + esc(lib) + ' — ' + T.interventionsMois.length + '</h2><span class="a1-int" style="display:inline-flex;gap:6px;align-items:center">' + mach + '<button class="cta gold sm" onclick="a1ParcIntervention()">+ Intervention</button></span></div><div style="margin-top:8px">' + interv + '</div></div>'
-    + '<div class="card" id="a1p-ot"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Ordres de travail — ' + T.ot.length + ' ouvert' + (T.ot.length > 1 ? 's' : '') + '</h2><span class="a1-int"><button class="cta ghost sm" onclick="a1OtRafraichir(\'' + cid + '\');renderA1Parc()" title="Crée un ordre par échéance due, clôt ceux dont l’intervention est saisie">↻ Rafraîchir</button></span></div><div style="margin-top:8px">' + ot + '</div></div>'
+  return a1ParcVerifierCardHtml(E) + mntVueHtml(cid, { grand: true, ctx: "p", parc: true, kinds: E.kinds })
     + a1ParcPeriodicitesCardHtml(E)
     + (pannes ? '<div class="card" id="a1p-pannes" style="border-left:3px solid var(--red)"><h2>Pannes en cours — ' + T.pannes.length + '</h2>' + pannes + '</div>' : '')
     + a1ParcGestes([["🖨 Feuilles de passage à l’atelier", "a1FichePassage('" + kind + "')", "", "Tout ce qui est dû par machine, pour une seule immobilisation"], ["🔧 Périodicités par modèle", "openA1PeriodicitesModeles('" + cid + "','" + kind + "')"], ["📎 Documents du client", "openA1Docs('" + kind + "')", "", "Factures d’atelier, carnets, constats"]]);
