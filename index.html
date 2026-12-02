@@ -849,7 +849,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.49";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.50";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -13927,7 +13927,7 @@ function a1GmaoEtat(clientId) {
   var ots = (DB.a1ot || []).filter(function (o) { return o.clientId === clientId; });
   var mach = {}; ech.forEach(function (x) { mach[x.m.id] = 1; });
   return { echeances: ech.length, atteintes: ech.filter(function (x) { return x.etat === "atteinte"; }).length, bientot: ech.filter(function (x) { return x.etat === "bientot"; }).length,
-    machines: Object.keys(mach).length, nonConfirmees: ech.filter(function (x) { return !x.confirmee; }).length,
+    machines: Object.keys(mach).length, aTraiter: ech.filter(function (x) { return x.etat === "atteinte" && !(typeof mntTenue === "function" && mntTenue(x.ot)); }).length, nonConfirmees: ech.filter(function (x) { return !x.confirmee; }).length,
     aProgrammer: ots.filter(function (o) { return o.etat === "a-programmer"; }).length,
     programmes: ots.filter(function (o) { return o.etat === "programme"; }).length,
     enRetard: ots.filter(function (o) { return o.etat === "programme" && o.datePrevue && o.datePrevue < auj; }).length,
@@ -13943,7 +13943,7 @@ function a1GmaoAGerer() {
     if (!(DB.a1vehicles || []).some(function (v) { return v.clientId === c.id; }) && !(DB.a1gensets || []).some(function (g) { return g.clientId === c.id; })) return;
     a1OtRafraichir(c.id);
     var s = a1GmaoEtat(c.id); if (s.externe) return;   // patch 66 : le client tient sa GMAO
-    if (!s.atteintes && !s.enRetard) return;
+    if (!(s.aTraiter === undefined ? s.atteintes : s.aTraiter) && !s.enRetard) return;   /* patch 237 */
     var det = [];
     if (s.nonSignalees) det.push(s.nonSignalees + " non signalée(s) au client");
     if (s.enRetard) det.push(s.enRetard + " programmée(s) dépassée(s)");
@@ -13964,7 +13964,7 @@ function a1GmaoMailHtml(clientId) {
     var g = parM[k];
     return '<tr><td style="padding:6px 8px;border-bottom:1px solid #E5E7EB;vertical-align:top"><b>' + esc(g.m.plate || g.m.name || "") + '</b><br><span style="color:#6B7280;font-size:12px">' + esc([g.m.marque, g.m.modele].filter(Boolean).join(" ")) + '</span></td>'
       + '<td style="padding:6px 8px;border-bottom:1px solid #E5E7EB">' + g.l.map(function (x) {
-        var prog = x.ot && x.ot.etat === "programme" ? ' — <span style="color:#0F5132">programmé' + (x.ot.datePrevue ? ' le ' + frDate(x.ot.datePrevue) : '') + (x.ot.prestataire ? ' chez ' + esc(x.ot.prestataire) : '') + '</span>' : '';
+        var prog = x.ot && x.ot.etat === "programme" ? ' — <span style="color:#0F5132">programmé' + (x.ot.datePrevue ? ' le ' + frDate(x.ot.datePrevue) : '') + (x.ot.prestataire ? ' chez ' + esc(x.ot.prestataire) : '') + '</span>' : ((x.ot && x.ot.etat === "a-programmer" && x.ot.report && x.ot.report.au && x.ot.report.au >= todayISO()) ? ' — <span style="color:#1D4ED8">reportée au ' + frDate(x.ot.report.au) + '</span>' : '');   /* patch 237 */
         return '<div>' + (x.etat === "atteinte" ? '<b style="color:#8A3324">À programmer</b>' : '<b style="color:#B45309">À venir</b>') + ' — ' + esc(a1FamilleLabel(x.famille)) + ' : ' + esc(x.why) + prog + '</div>';
       }).join("") + '</td></tr>';
   }).join("");
@@ -14000,7 +14000,7 @@ function clientEcheancesParcLignes() {
   (DB.clients || []).forEach(function (c) {
     if (!clientParcAccesOuvert(c) || clientGmaoExterne(c)) return;   // patch 66
     a1EcheancesClient(c.id).filter(function (x) { return x.confirmee; }).forEach(function (x) {
-      var etat = (x.ot && x.ot.etat === "programme") ? "Programmé" + (x.ot.datePrevue ? " le " + frDate(x.ot.datePrevue) : "") : (x.etat === "atteinte" ? "À programmer" : "À venir");
+      var etat = (x.ot && x.ot.etat === "programme") ? "Programmé" + (x.ot.datePrevue ? " le " + frDate(x.ot.datePrevue) : "") : ((x.ot && x.ot.etat === "a-programmer" && x.ot.report && x.ot.report.au && x.ot.report.au >= todayISO()) ? "Reportée au " + frDate(x.ot.report.au) : (x.etat === "atteinte" ? "À programmer" : "À venir"));   /* patch 237 */
       rows.push([c.company || "", c.id || "", x.m.plate || x.m.name || "", a1FamilleLabel(x.famille), etat, x.why || "", (x.e && x.e.e && x.e.e.nextDate) ? frDate(x.e.e.nextDate) : "", frDate(todayISO()), x.m.id || "", x.famille || ""]);   // patch 102 : les équipes cochent par machine et famille
     });
   });
@@ -14340,7 +14340,7 @@ var A1_PARC_EVENEMENTS = [
 ];
 var A1_STATUTS = { actif: "En service", atelier: "À l'atelier", immobilise: "Immobilisée", cede: "Cédée" };
 function a1StatutLabel(s) { return A1_STATUTS[s || "actif"] || "En service"; }
-function a1EvenementLabel(cle) { var e = A1_PARC_EVENEMENTS.filter(function (x) { return x.cle === cle; })[0]; return e ? e.label : String(cle || ""); }
+function a1EvenementLabel(cle) { var e = A1_PARC_EVENEMENTS.filter(function (x) { return x.cle === cle; })[0]; return e ? e.label : ({ "maintenance-programmer": "Maintenance programmée", "maintenance-reporter": "Maintenance reportée", "maintenance-sans-objet": "Maintenance classée sans objet" }[cle] || String(cle || "")); }
 function a1MachineActive(m) { return !!m && m.statut !== "cede"; }
 function a1MachineParId(id) {
   var v = (DB.a1vehicles || []).find(function (x) { return x.id === id; }); if (v) return { kind: "fleet", m: v };
@@ -14384,7 +14384,7 @@ function a1ParcAppliquerEvenement(ev, source) {
     ["fleet", "gen"].forEach(function (kind) { if (trouve) return; try { var r = a1TrouverMachine(kind === "gen" ? "gen" : "veh", [ev.machine], c.id); if (r && r.statut === "trouvee" && r.machine) trouve = { kind: kind, m: r.machine }; } catch (e) { } });
   }
   var journal = { id: uid(), clientId: c.id, kind: trouve ? trouve.kind : "", machineId: trouve ? trouve.m.id : "", machine: trouve ? (trouve.m.plate || trouve.m.name || "") : String(ev.machine || ""),
-    evenement: evt, date: date, detail: detail, compteur: +ev.compteur || 0, cout: +ev.cout || 0, famille: String(ev.famille || ""), recu: new Date().toISOString(), source: source || "espace client", applique: true, auteur: String(ev.auteur || "").trim(), auteurEmail: String(ev.auteurEmail || "").trim(), piece: evTxt(ev.piece).slice(0, 80), pieceLien: evTxt(ev.pieceLien).slice(0, 300), prestataire: evTxt(ev.prestataire).slice(0, 60), pieceNo: evTxt(ev.pieceNo).slice(0, 24), origine: evTxt(ev.origine).slice(0, 160), controles: evTxt(ev.controles).slice(0, 300), lecture: evTxt(ev.lecture).slice(0, 40) };   // patch 99 : l'auteur (récepteur v28)
+    evenement: evt, date: date, detail: detail, compteur: +ev.compteur || 0, cout: +ev.cout || 0, famille: String(ev.famille || ""), recu: new Date().toISOString(), source: source || "espace client", applique: true, auteur: String(ev.auteur || "").trim(), auteurEmail: String(ev.auteurEmail || "").trim(), piece: evTxt(ev.piece).slice(0, 80), pieceLien: evTxt(ev.pieceLien).slice(0, 300), prestataire: evTxt(ev.prestataire).slice(0, 60), pieceNo: evTxt(ev.pieceNo).slice(0, 24), espace: evTxt(ev.espace).slice(0, 40), origine: evTxt(ev.origine).slice(0, 160), controles: evTxt(ev.controles).slice(0, 300), lecture: evTxt(ev.lecture).slice(0, 40) };   // patch 99 : l'auteur (récepteur v28)
   var otsMachine = function () { return DB.a1ot.filter(function (o) { return trouve && o.machineId === trouve.m.id && (o.etat === "a-programmer" || o.etat === "programme"); }); };
   var correctif = function (etat, type, why) {
     var o = otsMachine().filter(function (x) { return x.famille === "correctif"; })[0];
@@ -14392,7 +14392,7 @@ function a1ParcAppliquerEvenement(ev, source) {
     o = { id: uid(), clientId: c.id, kind: trouve.kind, machineId: trouve.m.id, machine: trouve.m.plate || trouve.m.name || "", famille: "correctif", type: type, why: why, confirmee: true, cree: new Date().toISOString(), etat: etat, datePrevue: etat === "programme" ? date : "", prestataire: "", notes: "" };
     DB.a1ot.push(o); return o;
   };
-  var besoinMachine = ["atelier-entree", "atelier-sortie", "immobilisee", "remise-en-service", "entretien-fait", "document", "cession"].indexOf(evt) >= 0;
+  var besoinMachine = ["atelier-entree", "atelier-sortie", "immobilisee", "remise-en-service", "entretien-fait", "document", "cession"].indexOf(evt) >= 0 || evt.indexOf("maintenance-") === 0;   /* patch 237 */
   if (besoinMachine && !trouve) { journal.applique = false; journal.motif = "machine introuvable"; DB.a1parcEvenements.push(journal); return { ok: false, motif: "machine introuvable : " + String(ev.machine || ev.machineId || "") }; }
   var m = trouve ? trouve.m : null;
   if (evt === "atelier-entree") {
@@ -14437,7 +14437,7 @@ function a1ParcAppliquerEvenement(ev, source) {
       try { if (typeof a1LienOffice === "function") a1LienOffice(kindN, neuve, { source: "déclaré par le client", cree: true }); } catch (e) { }   /* patch 233 : la machine déclarée par le client entre reliée à la fiche de son modèle */ journal.kind = kindN; journal.machineId = neuve.id; journal.machine = nom;
     } else { journal.kind = kindN; journal.machineId = deja.id; journal.machine = deja.plate || deja.name || nom; journal.motif = "déjà connue"; }
     DB.a1avenants.push({ id: uid(), clientId: c.id, type: "ajout", machineId: journal.machineId, machine: journal.machine, date: date, detail: detail, traite: false, recu: journal.recu });
-  } else { journal.applique = false; journal.motif = "événement inconnu"; DB.a1parcEvenements.push(journal); return { ok: false, motif: "événement inconnu : " + evt }; }
+  } else if (evt.indexOf("maintenance-") === 0) { var rmn = (typeof mntAppliquerDuClient === "function") ? mntAppliquerDuClient(c.id, trouve, ev) : { ok: false, refus: "décision de maintenance non gérée" }; if (!rmn.ok) { journal.applique = false; journal.motif = rmn.refus; DB.a1parcEvenements.push(journal); return { ok: false, motif: (m.plate || m.name || "") + " : " + rmn.refus }; } journal.par = rmn.trace.par;   /* patch 237 : programmer, reporter, sans objet, décidés dans un espace du client */ } else { journal.applique = false; journal.motif = "événement inconnu"; DB.a1parcEvenements.push(journal); return { ok: false, motif: "événement inconnu : " + evt }; }
   DB.a1parcEvenements.push(journal);
   if (DB.a1parcEvenements.length > 3000) DB.a1parcEvenements = DB.a1parcEvenements.slice(-3000);
   return { ok: true, journal: journal };
@@ -14448,7 +14448,7 @@ async function syncParcEvenementsFromSheet(silent) {
   var d = null; try { d = await googleCall("readTab", { tab: "PARC EVENEMENTS" }); } catch (e) { if (!silent) toast("Relecture du parc impossible : " + ((e && e.message) || e)); return 0; }
   var rows = (d && d.rows) || []; if (rows.length < 2) return 0;
   DB.meta.parcEvImported = Array.isArray(DB.meta.parcEvImported) ? DB.meta.parcEvImported : [];
-  var appliques = 0, refuses = [], parClient = {};
+  var appliques = 0, refuses = [], parClient = {}, mnts = {};   /* patch 237 */
   for (var i = 1; i < rows.length; i++) {
     var r = rows[i] || []; var when = String(r[0] || ""), client = String(r[1] || ""), cid = String(r[2] || ""), machineId = String(r[3] || ""), machine = String(r[4] || ""), evt = String(r[5] || "");
     if (!evt.trim()) continue;
@@ -14457,14 +14457,14 @@ async function syncParcEvenementsFromSheet(silent) {
     var c = (DB.clients || []).find(function (x) { return cid && x.id === cid; }) || (DB.clients || []).find(function (x) { return norm(x.company || "") === norm(client); });
     DB.meta.parcEvImported.push(key);
     if (!c) { refuses.push(client + " : client inconnu"); continue; }
-    var res = a1ParcAppliquerEvenement({ clientId: c.id, machineId: machineId, machine: machine, evenement: evt, date: r[6], detail: r[7], compteur: r[8], cout: r[9], famille: r[10], quand: when, auteur: r[11], auteurEmail: r[12], piece: r[13], pieceLien: r[14], prestataire: r[15], pieceNo: r[16], origine: r[17], controles: r[18], lecture: r[19] }, "espace client");   /* patch 210 : la réparation déclarée avec la photo de sa facture (récepteur v44) */
-    if (res.ok) { appliques++; parClient[c.id] = (parClient[c.id] || 0) + 1; } else refuses.push((c.company || "") + " : " + res.motif);
+    var res = a1ParcAppliquerEvenement({ clientId: c.id, machineId: machineId, machine: machine, evenement: evt, date: r[6], detail: r[7], compteur: r[8], cout: r[9], famille: r[10], quand: when, auteur: r[11], auteurEmail: r[12], piece: r[13], pieceLien: r[14], prestataire: r[15], pieceNo: r[16], origine: r[17], controles: r[18], lecture: r[19], espace: r[20] }, "espace client");   /* patch 210 : la réparation déclarée avec la photo de sa facture (récepteur v44) */
+    if (res.ok) { appliques++; parClient[c.id] = (parClient[c.id] || 0) + 1; if (String(evt).indexOf("maintenance-") === 0) mnts[c.id] = (mnts[c.id] || 0) + 1; } else refuses.push((c.company || "") + " : " + res.motif);
   }
   if (DB.meta.parcEvImported.length > 5000) DB.meta.parcEvImported = DB.meta.parcEvImported.slice(-5000);
   if (appliques || refuses.length) {
     Object.keys(parClient).forEach(function (id) { var c = (DB.clients || []).find(function (x) { return x.id === id; }) || {}; try { courrierEntrant("parc-declaration", id, c.company || "", parClient[id] + " déclaration(s) de parc appliquée(s)", ""); } catch (e) { } });
     try { if (appliques) notify("reco", "🚦 Déclarations de parc reçues", appliques + " appliquée(s)" + (refuses.length ? ", " + refuses.length + " à voir" : "")); } catch (e) { }
-    if (refuses.length) { try { courrierEntrant("parc-declaration", "", "", refuses.length + " déclaration(s) non appliquée(s)", refuses.join(" · ")); } catch (e) { } }
+    try { Object.keys(mnts).forEach(function (id) { notify("reco", "Maintenance : " + mnts[id] + " décision" + (mnts[id] > 1 ? "s" : "") + " du client", clientName(id) + " : appliquée" + (mnts[id] > 1 ? "s" : "") + " au planning, rien à valider"); }); } catch (e) { }   /* patch 237 */     if (refuses.length) { try { courrierEntrant("parc-declaration", "", "", refuses.length + " déclaration(s) non appliquée(s)", refuses.join(" · ")); } catch (e) { } }
     save();
     if (!silent) toast("🚦 " + appliques + " déclaration(s) appliquée(s)" + (refuses.length ? ", " + refuses.length + " non appliquée(s) (voir Courrier)" : "") + ".");
     if (typeof refreshAll === "function") { try { refreshAll(); } catch (e) { } }
@@ -17641,7 +17641,7 @@ function equipeSaisiesDe(cid, jours) {
   var depuis = jours ? Date.now() - jours * 86400000 : 0, out = [];
   var garder = function (x) { if (!x.ts) return; if (depuis && new Date(x.ts).getTime() < depuis) return; out.push(x); };
   (DB.incidents || []).forEach(function (i) { if (i.clientId !== cid) return; garder({ id: i.id, ts: equipeTs(i.when), type: "signalement", titre: (i.type || "Signalement") + (i.gravite ? " (" + i.gravite + ")" : ""), detail: String(i.desc || "").slice(0, 200), auteur: String(i.auteur || ""), auteurEmail: String(i.auteurEmail || ""), ref: i }); });
-  (DB.a1parcEvenements || []).forEach(function (j) { if (j.clientId !== cid || !/espace/.test(String(j.source || ""))) return; if (j.origine) { var vu = j.lecture && (DB.a1maint || []).some(function (e) { return e.lecture === j.lecture && e.verifie; }); garder({ id: j.id, ts: j.recu || "", type: "reparation", titre: (j.machine || "") + " — " + String(j.detail || j.famille || "réparation").slice(0, 120) + (+j.cout > 0 ? ", " + String(Math.round(+j.cout)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " Ar" : "") + (j.applique === false ? " · non appliquée" : ""), detail: [j.origine, j.piece ? "photo de la facture jointe" : ""].filter(String).join(", "), origine: j.origine, aVerifier: vu ? "" : (j.controles || ""), auteur: String(j.auteur || ""), auteurEmail: String(j.auteurEmail || ""), ref: j }); return; }   /* patch 210 : une fois la déclaration vérifiée par BSM (« C’est juste »), plus rien n’est « à vérifier » */ garder({ id: j.id, ts: j.recu || "", type: j.evenement === "entretien-fait" ? "entretien" : "declaration", titre: (j.machine || "") + " — " + (j.evenement || "") + (j.famille ? " (" + j.famille + ")" : "") + (j.applique === false ? " · non appliquée" : ""), detail: String(j.detail || "").slice(0, 200), auteur: String(j.auteur || ""), auteurEmail: String(j.auteurEmail || ""), ref: j }); });
+  (DB.a1parcEvenements || []).forEach(function (j) { if (j.clientId !== cid || !/espace/.test(String(j.source || "")) || String(j.evenement || "").indexOf("maintenance-") === 0) return;   /* patch 237 */ if (j.origine) { var vu = j.lecture && (DB.a1maint || []).some(function (e) { return e.lecture === j.lecture && e.verifie; }); garder({ id: j.id, ts: j.recu || "", type: "reparation", titre: (j.machine || "") + " — " + String(j.detail || j.famille || "réparation").slice(0, 120) + (+j.cout > 0 ? ", " + String(Math.round(+j.cout)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " Ar" : "") + (j.applique === false ? " · non appliquée" : ""), detail: [j.origine, j.piece ? "photo de la facture jointe" : ""].filter(String).join(", "), origine: j.origine, aVerifier: vu ? "" : (j.controles || ""), auteur: String(j.auteur || ""), auteurEmail: String(j.auteurEmail || ""), ref: j }); return; }   /* patch 210 : une fois la déclaration vérifiée par BSM (« C’est juste »), plus rien n’est « à vérifier » */ garder({ id: j.id, ts: j.recu || "", type: j.evenement === "entretien-fait" ? "entretien" : "declaration", titre: (j.machine || "") + " — " + (j.evenement || "") + (j.famille ? " (" + j.famille + ")" : "") + (j.applique === false ? " · non appliquée" : ""), detail: String(j.detail || "").slice(0, 200), auteur: String(j.auteur || ""), auteurEmail: String(j.auteurEmail || ""), ref: j }); });
   (DB.a1lectures || []).forEach(function (l) { if (l.clientId !== cid || !l.precisionLe) return; var ch = l.champs || {}; garder({ id: l.id, ts: equipeTs(l.precisionLe), type: "precision", titre: [ch.plaque, ch.marque, ch.modele].filter(String).join(" ") || "véhicule précisé", detail: "", auteur: String(l.precisionAuteur || ""), auteurEmail: String(l.precisionAuteurEmail || ""), ref: l }); });
   (DB.a1depots || []).forEach(function (d) { if (d.clientId !== cid) return; garder({ id: d.id, ts: d.ts || "", type: "depot", titre: (typeof MER_TYPES_DEPOT === "object" && MER_TYPES_DEPOT[d.type] ? MER_TYPES_DEPOT[d.type] : (d.type || "document")) + " — " + (d.nom || ""), detail: "", auteur: String(d.auteur || ""), auteurEmail: String(d.auteurEmail || ""), ref: d }); });
   [["a1logs", "vehicleId", "a1vehicles", "km"], ["a1genlogs", "gensetId", "a1gensets", "hours"]].forEach(function (q) { (DB[q[0]] || []).forEach(function (l) { if (l.source !== "espace équipe") return; var m = (DB[q[2]] || []).find(function (x) { return x.id === l[q[1]]; }); if (!m || m.clientId !== cid) return; var cpt = +l.__compteur || 0; garder({ id: l.id, ts: l.saisiLe || (l.date ? new Date(l.date + "T12:00:00").toISOString() : ""), type: "releve", titre: (m.plate || m.name || "") + " — " + [cpt ? "compteur " + cpt : "", l.liters ? l.liters + " L" : "", l.cost ? Math.round(l.cost) + " Ar" : ""].filter(String).join(", "), detail: [l.origine || "", l.ticket ? (l.origine ? "photo du ticket jointe" : "ticket joint") : "", l.compteurPhoto ? "photo du compteur jointe" : ""].filter(String).join(", "), origine: l.origine || "", aVerifier: l.controles || "", auteur: String(l.auteur || ""), auteurEmail: String(l.auteurEmail || ""), ref: l }); }); });   // patch 103
@@ -18509,7 +18509,7 @@ function a1BaremeParamLire() {
 function accesPushSignature() {
   var parts = [], auj = frDate(todayISO());
   try { (DB.clients || []).forEach(function (c) { var a = clientAccesLigne(c); parts.push([c.id, c.company, c.status, String(c.contactEmail || "").trim(), a.signalement, a.fiches, a.crise, a.cle, a.parc, a.etat, a.route, (typeof miseEnRouteActive === "function" && miseEnRouteActive(c.id)) ? 1 : 0, (typeof clientFichesEquipes === "function" && clientFichesEquipes(c)) ? 1 : 0].join("|")); }); } catch (e) { parts.push("acces?" + ((e && e.message) || e)); }
-  [clientRapportsParcLignes, clientEcheancesParcLignes, clientParcMachinesLignes, clientQuestionsParcLignes, clientPlanEntretienLignes, clientAPreciserLignes, clientPosesGpsLignes, clientMaintenancesLignes].forEach(function (f) { try { parts.push(JSON.stringify(f()).split(auj).join("")); } catch (e) { parts.push("?" + ((e && e.message) || e)); } });
+  [clientRapportsParcLignes, clientEcheancesParcLignes, clientParcMachinesLignes, clientQuestionsParcLignes, clientPlanEntretienLignes, clientAPreciserLignes, clientPosesGpsLignes, clientMaintenancesLignes, clientMntLignes].forEach(function (f) { try { parts.push(JSON.stringify(f()).split(auj).join("")); } catch (e) { parts.push("?" + ((e && e.message) || e)); } });
   return passHash(parts.join("\n"));
 }
 /* Service du serveur : repousse les onglets quand leur contenu a changé, quelle que soit la porte qui l'a changé. */
@@ -19110,6 +19110,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.50", le: "2026-12-02", quoi: "Maintenance : le client décide dans ses espaces (l’équipe programme, la direction reporte ou classe sans objet), le planning du Cockpit suit seul.", ou: "Clients · une fiche · onglet Parc · ligne « Maintenance » : « Décisions du client » ; espaces de l’équipe et de la direction (récepteur v50)", verif: "Une décision prise dans un espace paraît sous quinze minutes, signée « par l’équipe » ou « par la direction », « nouvelle » jusqu’à « Tout marquer vu ».", aller: "a1parc" },
   { v: "6.100.49", le: "2026-12-02", quoi: "Fiche d’un client, onglet Parc : « Entretien » devient « Maintenance », en trois bandes, avec date estimée, programmation, report et « sans objet ».", ou: "Clients · une fiche · onglet Parc · ligne « Maintenance » ; la même vue dans Parc · volet « Entretien »", verif: "Un clic sur une ligne ouvre la maintenance et son fil ; « Ouvrir en grand » montre tout le planning ; programmée, elle passe dans « Programmées ».", aller: "a1parc" },
   { v: "6.100.48", le: "2026-12-02", quoi: "Dans les documents, le nom d’un modèle garde son point : « Hilux 2.4 D-4D » ne s’écrit plus « Hilux 2,4 D-4D ».", ou: "Tous les documents : rapport de parc, dossier de machine, feuille de passage, fiche de mise en route", verif: "Société fictive, rapport de parc : « Toyota Hilux 2.4 D-4D » garde son point, « 8,4 L/100 km » sa virgule.", aller: "" },
   { v: "6.100.47", le: "2026-12-02", quoi: "Un écran « Documentation technique » : les fiches constructeur et les fiches de périodicité, classées par famille, marque et modèle.", ou: "Menu · Programme de parc · Documentation technique ; « Documentation » passe en tête de « Cabinet »", verif: "L’écran dit le nombre de fiches et qu’aucune ne porte encore de plan d’entretien ; une ligne du volet « Fiches constructeur » ouvre la page du modèle.", aller: "a1doc" },
@@ -20167,14 +20168,20 @@ function dtImprimer(cle, cid) {
      sans fin. Un document (assurance, visite technique) ne se classe pas : il se renouvelle ;
    - personne n'est nommé : le fil dit « l'équipe », « la direction », « BSM ».
    Une intervention faite s'inscrit au carnet, par la saisie qui existe : l'ordre se ferme et la suivante se calcule.
-   Banc : check_maintenance_vue.js. */
+   ÉTAPE 2 (patch 237) : LE CLIENT DÉCIDE. L'équipe programme et déclare fait dans son espace, la direction modifie, reporte,
+   classe sans objet dans le sien. Ces décisions arrivent par la porte du parc (PARC EVENEMENTS, a1ParcAppliquerEvenement) et
+   passent par mntDecider comme les gestes de BSM : elles s'appliquent seules, datées, avec leur auteur. JB est prévenu (la
+   cloche, le compte de la ligne « Maintenance », le bloc « Décisions du client ») et n'a rien à valider. Le Cockpit pousse
+   aux espaces l'onglet MAINTENANCE LIGNES (clientMntLignes) : les lignes dont le client a confirmé la règle, sans aucun
+   montant ; l'espace affiche et enregistre, il ne calcule pas.
+   Bancs : check_maintenance_vue.js, check_maintenance_client.js. */
 var MNT_PROCHE = 30;
 var MNT_HORIZON = 90;
 var MNT_MOTIFS = [["mission", "Véhicule en mission"], ["piece", "Pièce en attente"], ["garage", "Garage indisponible"], ["budget", "Budget du mois"], ["autre", "Autre"]];
 var MNT_ROLES = { equipe: "l’équipe", direction: "la direction", bsm: "BSM" };
 var MNT_GESTES = { programmer: { lbl: "Programmer", roles: ["equipe", "direction", "bsm"] }, reporter: { lbl: "Reporter", roles: ["direction", "bsm"] }, "sans-objet": { lbl: "Sans objet", roles: ["direction", "bsm"] }, fait: { lbl: "Intervention faite", roles: ["equipe", "direction", "bsm"] } };
 var MNT_FEN = { cid: "", cle: "", geste: "", retour: "", motif: "" };
-var MNT_CSS = '.mnt-bd td{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;padding:12px 10px 6px;border-bottom:1px solid var(--line);cursor:default}.mnt-bd.mnt-r td{color:var(--red)}.mnt-bd.mnt-o td{color:#B45309}.mnt-bd.mnt-g td{color:var(--muted)}.mnt-bd td small{font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted);font-size:11.5px;margin-left:8px}table.mnt-t{width:100%;border-collapse:collapse}table.mnt-t th{text-align:left;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:6px 10px}tr.mnt-l{cursor:pointer}tr.mnt-l td{vertical-align:top;padding:9px 10px;font-size:12.5px;border-bottom:1px solid var(--line)}tr.mnt-l td:first-child{border-left:3px solid transparent}tr.mnt-l.mnt-r td:first-child{border-left-color:var(--red)}tr.mnt-l.mnt-o td{background:#FFF5DC}tr.mnt-l.mnt-o td:first-child{border-left-color:#E0A21B}tr.mnt-l.mnt-g td:first-child{border-left-color:var(--line)}tr.mnt-l:hover td{box-shadow:inset 0 0 0 999px rgba(14,36,56,.035)}tr.mnt-fixe{cursor:default}tr.mnt-fixe:hover td{box-shadow:none}.mnt-s{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.35}.mnt-p{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;border:1px solid currentColor;border-radius:9px;padding:0 6px;margin-left:5px;vertical-align:1px;white-space:nowrap}.mnt-p.mnt-e{color:#8A6A1F;background:#FBF3DC}.mnt-p.mnt-i{color:var(--muted)}.mnt-p.mnt-v{color:var(--green)}.mnt-p.mnt-b{color:#1D4ED8}.mnt-bloc{margin-top:14px}.mnt-bloc h3{margin:0 0 6px;font-size:14px}.mnt-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin:8px 0 4px}.mnt-k > div{background:var(--cream);border-radius:10px;padding:8px 10px}.mnt-k b{display:block;font-size:20px;line-height:1.1;color:var(--navy)}.mnt-k b.mnt-r{color:var(--red)}.mnt-k span{font-size:11px;color:var(--muted)}.mnt-aussi{font-size:12.5px;line-height:1.9}.mnt-aussi span{color:var(--muted)}.mnt-f{display:grid;grid-template-columns:132px 1fr;gap:7px 14px;font-size:13px;margin:12px 0 4px;padding:12px 14px;background:var(--cream);border-radius:10px;line-height:1.45}.mnt-f > span{color:var(--muted);font-size:12px}.mnt-fil{margin:10px 0 4px;font-size:12.5px;line-height:1.5}.mnt-fil div{display:grid;grid-template-columns:132px 1fr;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)}.mnt-fil div > span{color:var(--muted);font-size:11.5px}.mnt-g4{display:flex;gap:6px;margin:16px 0 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}.mnt-g4 button{background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 12px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}.mnt-g4 button.mnt-a{color:var(--navy);font-weight:700;border-bottom-color:var(--gold)}.mnt-ch{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mnt-ch button{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:14px;padding:4px 11px;background:#fff;color:var(--ink);cursor:pointer}.mnt-ch button.mnt-a{background:var(--navy);border-color:var(--navy);color:#fff}.mnt-pc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--muted)}.mnt-gr td{vertical-align:top;font-size:12px;padding:7px 10px;border-bottom:1px solid var(--line)}.mnt-gr tr.mnt-d td{background:#FFF9EC}.mnt-cache{display:none}body.dark tr.mnt-l.mnt-o td{background:#3a3220}body.dark .mnt-gr tr.mnt-d td{background:#2e2a1f}body.dark .mnt-p.mnt-e{background:none;color:#E0C36A}body.dark .mnt-ch button{background:#1a2532;color:#e6e9ee}body.dark .mnt-ch button.mnt-a{background:#E3CD8F;border-color:#E3CD8F;color:#0E2438}body.dark .mnt-k b{color:#e6e9ee}';
+var MNT_CSS = '.mnt-bd td{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;padding:12px 10px 6px;border-bottom:1px solid var(--line);cursor:default}.mnt-bd.mnt-r td{color:var(--red)}.mnt-bd.mnt-o td{color:#B45309}.mnt-bd.mnt-g td{color:var(--muted)}.mnt-bd td small{font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted);font-size:11.5px;margin-left:8px}table.mnt-t{width:100%;border-collapse:collapse}table.mnt-t th{text-align:left;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:6px 10px}tr.mnt-l{cursor:pointer}tr.mnt-l td{vertical-align:top;padding:9px 10px;font-size:12.5px;border-bottom:1px solid var(--line)}tr.mnt-l td:first-child{border-left:3px solid transparent}tr.mnt-l.mnt-r td:first-child{border-left-color:var(--red)}tr.mnt-l.mnt-o td{background:#FFF5DC}tr.mnt-l.mnt-o td:first-child{border-left-color:#E0A21B}tr.mnt-l.mnt-g td:first-child{border-left-color:var(--line)}tr.mnt-l:hover td{box-shadow:inset 0 0 0 999px rgba(14,36,56,.035)}tr.mnt-fixe{cursor:default}tr.mnt-fixe:hover td{box-shadow:none}.mnt-s{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.35}.mnt-p{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;border:1px solid currentColor;border-radius:9px;padding:0 6px;margin-left:5px;vertical-align:1px;white-space:nowrap}.mnt-p.mnt-e{color:#8A6A1F;background:#FBF3DC}.mnt-p.mnt-i{color:var(--muted)}.mnt-p.mnt-v{color:var(--green)}.mnt-p.mnt-b{color:#1D4ED8}.mnt-bloc{margin-top:14px}.mnt-bloc h3{margin:0 0 6px;font-size:14px}.mnt-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin:8px 0 4px}.mnt-k > div{background:var(--cream);border-radius:10px;padding:8px 10px}.mnt-k b{display:block;font-size:20px;line-height:1.1;color:var(--navy)}.mnt-k b.mnt-r{color:var(--red)}.mnt-k span{font-size:11px;color:var(--muted)}.mnt-aussi{font-size:12.5px;line-height:1.9}.mnt-aussi span{color:var(--muted)}.mnt-f{display:grid;grid-template-columns:132px 1fr;gap:7px 14px;font-size:13px;margin:12px 0 4px;padding:12px 14px;background:var(--cream);border-radius:10px;line-height:1.45}.mnt-f > span{color:var(--muted);font-size:12px}.mnt-fil{margin:10px 0 4px;font-size:12.5px;line-height:1.5}.mnt-fil div{display:grid;grid-template-columns:132px 1fr;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)}.mnt-fil div > span{color:var(--muted);font-size:11.5px}.mnt-g4{display:flex;gap:6px;margin:16px 0 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}.mnt-g4 button{background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 12px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}.mnt-g4 button.mnt-a{color:var(--navy);font-weight:700;border-bottom-color:var(--gold)}.mnt-ch{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mnt-ch button{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:14px;padding:4px 11px;background:#fff;color:var(--ink);cursor:pointer}.mnt-ch button.mnt-a{background:var(--navy);border-color:var(--navy);color:#fff}.mnt-pc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--muted)}.mnt-gr td{vertical-align:top;font-size:12px;padding:7px 10px;border-bottom:1px solid var(--line)}.mnt-gr tr.mnt-d td{background:#FFF9EC}.mnt-dec{font-size:12.5px;line-height:1.5;margin-top:6px}.mnt-dec > div{display:grid;grid-template-columns:84px 1fr;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}.mnt-dec > div > span{color:var(--muted);font-size:11.5px}.mnt-dec > div.mnt-clic{cursor:pointer}.mnt-dec > div.mnt-clic:hover{background:rgba(14,36,56,.035)}.mnt-cache{display:none}body.dark tr.mnt-l.mnt-o td{background:#3a3220}body.dark .mnt-gr tr.mnt-d td{background:#2e2a1f}body.dark .mnt-p.mnt-e{background:none;color:#E0C36A}body.dark .mnt-ch button{background:#1a2532;color:#e6e9ee}body.dark .mnt-ch button.mnt-a{background:#E3CD8F;border-color:#E3CD8F;color:#0E2438}body.dark .mnt-k b{color:#e6e9ee}';
 function mntNb(n) { return Math.round(+n || 0).toLocaleString("fr-FR"); }
 function mntPl(n, un, des) { return mntNb(n) + " " + (Math.abs(Math.round(+n || 0)) > 1 ? des : un); }
 function mntCle(kind, mid, famille, type) { return kind + "|" + mid + "|" + famille + (famille === "autre" ? "|" + norm(String(type || "")).replace(/[^a-z0-9]+/g, "-") : ""); }
@@ -20263,6 +20270,7 @@ function mntEtat(cid, kinds) {
   E.suivies = E.retard.concat(E.proche, E.horizon);
   E.internes = E.suivies.filter(function (l) { return !l.confirmee; }).length;
   E.usage = (typeof a1ClientUsage === "function") ? a1ClientUsage(cid) : "normal";
+  E.decisions = kinds ? [] : mntDecisionsClient(cid); E.nouvelles = E.decisions.filter(function (x) { return x.nouvelle; }).length;
   return E;
 }
 /* Ce que la ligne de la liste et le titre de la carte disent : ce qui presse, en chiffres. */
@@ -20273,6 +20281,7 @@ function mntResume(E) {
   if (!p.length && E.horizon.length) p.push(E.horizon.length + " de 30 à 90 jours");
   if (!p.length && E.prog.length) p.push(mntPl(E.prog.length, "programmée", "programmées"));
   if (!p.length && E.sdMachines) p.push(mntPl(E.sdMachines, "machine", "machines") + " sans point de départ");
+  if (E.nouvelles) p.push(mntPl(E.nouvelles, "décision du client", "décisions du client"));
   return p.length ? p.join(" · ") : "à jour";
 }
 
@@ -20281,7 +20290,8 @@ function mntResume(E) {
    motif, precision, note, le, auteur, source, id }. Rend { ok, refus }. Refusée, rien n'est écrit. Appliquée, l'ordre de
    travail porte la décision et son fil la garde. Une intervention faite ne passe pas ici : elle s'inscrit au carnet. */
 function mntDecider(d) {
-  d = d || {}; var cid = d.clientId || "", par = MNT_ROLES[d.par] ? d.par : "", g = MNT_GESTES[d.geste], auj = todayISO();
+  d = d || {}; var cid = d.clientId || "", par = MNT_ROLES[d.par] ? d.par : "", g = MNT_GESTES[d.geste], auj = todayISO(), le = d.le || new Date().toISOString();
+  var jd = (mntDateOk(String(le).slice(0, 10)) && String(le).slice(0, 10) <= auj) ? String(le).slice(0, 10) : auj;   /* le jour de la décision : celui où le client l'a prise, pas celui où elle arrive */
   var refus = function (motif) { return { ok: false, refus: motif }; };
   if (!par) return refus("auteur inconnu");
   if (!g || d.geste === "fait") return refus(d.geste === "fait" ? "une intervention faite s’inscrit au carnet" : "geste inconnu");
@@ -20289,29 +20299,30 @@ function mntDecider(d) {
   var l = mntLignes(cid).filter(function (x) { return x.cle === d.cle; })[0];
   if (!l) return refus("maintenance introuvable : elle a pu être faite entre-temps");
   var date = String(d.date || "").slice(0, 10), garage = String(d.garage || "").trim(), motif = String(d.motif || "").trim(), precision = String(d.precision || "").trim();
-  if (d.geste === "programmer") { if (!mntDateOk(date)) return refus("date prévue manquante"); if (date < auj) return refus("la date prévue est passée"); }
+  if (d.geste === "programmer") { if (!mntDateOk(date)) return refus("date prévue manquante"); if (date < jd) return refus("la date prévue est passée"); }
   if (d.geste === "reporter") {
-    if (!mntDateOk(date)) return refus("nouvelle date manquante"); if (date <= auj) return refus("la nouvelle date doit être à venir");
+    if (!mntDateOk(date)) return refus("nouvelle date manquante"); if (date <= jd) return refus("la nouvelle date doit être à venir");
     if (!mntMotifLib(motif)) return refus("motif du report manquant"); if (motif === "autre" && !precision) return refus("motif « Autre » : une précision est attendue");
   }
   if (d.geste === "sans-objet") { if (l.admin) return refus("un document se renouvelle, il ne se classe pas"); if (!motif) return refus("motif manquant"); }
   DB.a1ot = Array.isArray(DB.a1ot) ? DB.a1ot : [];
-  var o = l.ot, le = d.le || new Date().toISOString();
+  var o = l.ot;
   if (!o) { o = { id: uid(), clientId: cid, kind: l.kind, machineId: l.m.id, machine: l.nom, famille: l.famille, type: l.type, why: l.why || mntEcheanceTexte(l), confirmee: l.confirmee, cree: le, etat: "a-programmer", datePrevue: "", prestataire: "", notes: "", anticipe: !l.due }; if (l.admin) o.docDate = l.date; DB.a1ot.push(o); }
   var t = { le: le, par: par, geste: d.geste, source: d.source || (par === "bsm" ? "Cockpit" : "espace du client") };
   if (par === "bsm") t.qui = (typeof currentUser !== "undefined" && currentUser && (currentUser.login || currentUser.name)) || "";
   if (d.auteur) t.auteur = String(d.auteur); if (d.id) t.id = String(d.id); if (d.note) t.note = String(d.note).trim();
+  if (par !== "bsm") t.recu = new Date().toISOString();   /* l'heure d'arrivée : « nouvelle » tant que JB n'a pas tout marqué vu */
   if (d.geste === "programmer") {
     if (o.etat === "programme" && o.datePrevue) t.avant = { date: o.datePrevue, garage: o.prestataire || "" };
     if (o.report && o.report.au) t.apresReport = o.report.au;
-    o.etat = "programme"; o.datePrevue = date; o.prestataire = garage; o.programmeLe = auj; o.par = par; o.report = null; if (d.note) o.notes = String(d.note).trim();
+    o.etat = "programme"; o.datePrevue = date; o.prestataire = garage; o.programmeLe = jd; o.par = par; o.report = null; if (d.note) o.notes = String(d.note).trim();
     t.date = date; t.garage = garage;
   } else if (d.geste === "reporter") {
     if (o.etat === "programme" && o.datePrevue) { var p = mntDernierGeste(o, "programmer"); t.avant = { date: o.datePrevue, garage: o.prestataire || "", par: (p && p.par) || "bsm" }; }
-    o.etat = "a-programmer"; o.datePrevue = ""; o.report = { au: date, motif: motif, precision: precision, le: auj, par: par };
+    o.etat = "a-programmer"; o.datePrevue = ""; o.report = { au: date, motif: motif, precision: precision, le: jd, par: par };
     t.date = date; t.motif = motif; t.precision = precision;
   } else {
-    o.etat = "sans-objet"; o.classeLe = auj; o.classePar = par; o.motif = motif; o.report = null; o.datePrevue = "";
+    o.etat = "sans-objet"; o.classeLe = jd; o.classePar = par; o.motif = motif; o.report = null; o.datePrevue = "";
     t.motif = motif;
   }
   (o.fil = Array.isArray(o.fil) ? o.fil : []).push(t);
@@ -20348,6 +20359,99 @@ function mntFilTraces(cid, push) {
     (o.fil || []).forEach(function (t) { push({ ts: t.le, famille: "travaux", type: t.geste, titre: "Maintenance : " + (o.machine || "") + " — " + ((o.famille === "autre" || !o.famille) ? (o.type || "") : a1FamilleLabel(o.famille)), detail: mntFilTexte(t), auteur: MNT_ROLES[t.par] || "", preuve: { type: "journal", ref: "ot " + (o.id || "") } }); });
   });
 }
+
+/* ---------- les décisions du client ---------- */
+/* « 30/11/2026 14:05 » (l'heure du récepteur, celle d'Antananarivo) → « 2026-11-30T14:05:00 » ; illisible, l'instant présent. */
+function mntInstant(quand) {
+  var m = /^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/.exec(String(quand || "").trim());
+  if (m) return m[3] + "-" + m[2] + "-" + m[1] + "T" + (m[4] || "12") + ":" + (m[5] || "00") + ":00";
+  var d = new Date(String(quand || "")); return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+/* Une décision prise dans un espace du client, arrivée par la porte du parc. ev.evenement : maintenance-programmer,
+   maintenance-reporter, maintenance-sans-objet. Le rôle vient de l'espace d'où elle part (ev.espace : équipe, direction ;
+   la colonne « Origine » de la feuille dit autre chose : d'où vient une réparation lue par photo). Rend ce que rend
+   mntDecider : refusée, rien n'est écrit, et la porte du parc journalise le motif. */
+function mntAppliquerDuClient(cid, trouve, ev) {
+  var geste = String(ev.evenement || "").replace(/^maintenance-/, ""), par = /direction/i.test(String(ev.espace || "")) ? "direction" : "equipe";
+  var fam = String(ev.famille || "").trim(), detail = String(ev.detail == null ? "" : ev.detail).replace(/^'/, "").trim(), jour = "";
+  try { jour = String(a1DateCell(releveEquipeJour(ev.date)) || ""); } catch (e) { jour = ""; }
+  if (!trouve) return { ok: false, refus: "machine introuvable" };
+  if (!fam) return { ok: false, refus: "famille manquante" };
+  var d = { clientId: cid, cle: mntCle(trouve.kind, trouve.m.id, fam), geste: geste, par: par, date: mntDateOk(jour) ? jour : "", auteur: String(ev.auteur || "").trim(), source: par === "direction" ? "espace de la direction" : "espace de l’équipe", le: mntInstant(ev.quand) };
+  if (geste === "programmer") d.garage = String(ev.prestataire || detail || "").replace(/^'/, "").trim();
+  else if (geste === "reporter") { var p = detail.split(" — "), lib = norm(p[0] || ""), m = MNT_MOTIFS.filter(function (x) { return norm(x[1]) === lib || x[0] === lib; })[0]; d.motif = m ? m[0] : ""; d.precision = p.slice(1).join(" — ").trim(); }
+  else if (geste === "sans-objet") d.motif = detail;
+  return mntDecider(d);
+}
+function mntDecisionTexte(t) {
+  if (t.geste === "programmer") return (t.avant ? "programmation modifiée : le " : "programmée le ") + frDate(t.date);
+  if (t.geste === "reporter") return "reportée au " + frDate(t.date);
+  if (t.geste === "sans-objet") return "classée sans objet";
+  return String(t.geste || "");
+}
+function mntDecisionDetail(t) {
+  if (t.geste === "programmer") return [t.garage || "", t.avant ? "avant : le " + frDate(t.avant.date) : ""].filter(Boolean).join(" · ");
+  if (t.geste === "reporter") return mntMotifLib(t.motif).toLowerCase() + (t.precision ? " : " + t.precision : "") + (t.avant ? " · " + (MNT_ROLES[t.avant.par] || "BSM") + " l’avait programmée le " + frDate(t.avant.date) : "");
+  if (t.geste === "sans-objet") return t.motif || "";
+  return "";
+}
+/* Ce que le client a décidé dans ses espaces, sur trente jours : les décisions du fil (programmer, reporter, sans objet) et
+   ce qu'il a déclaré fait ou renouvelé. « nouvelle » tant que JB n'a pas tout marqué vu (DB.meta.mntVu, par client). */
+function mntDecisionsClient(cid) {
+  var vu = String((DB.meta && DB.meta.mntVu && DB.meta.mntVu[cid]) || ""), du = a1DateDecalee(todayISO(), -30), out = [];
+  (DB.a1ot || []).forEach(function (o) {
+    if (o.clientId !== cid) return;
+    (o.fil || []).forEach(function (t) {
+      if (t.par === "bsm" || !MNT_ROLES[t.par] || String(t.le || "").slice(0, 10) < du) return;
+      out.push({ le: String(t.le || ""), recu: String(t.recu || t.le || ""), par: t.par, machine: o.machine || "", label: (o.famille === "autre" || !o.famille) ? (o.type || "") : a1FamilleLabel(o.famille), geste: t.geste, texte: mntDecisionTexte(t), detail: mntDecisionDetail(t), cle: mntCle(o.kind, o.machineId, o.famille, o.type) });
+    });
+  });
+  (DB.a1parcEvenements || []).forEach(function (j) {
+    if (j.clientId !== cid || !j.applique || (j.evenement !== "entretien-fait" && j.evenement !== "document") || !/espace/.test(String(j.source || "")) || String(j.recu || "").slice(0, 10) < du) return;
+    var doc = j.evenement === "document", fam = String(j.famille || ""), lab = doc ? ((A1_ADMIN_TYPES.filter(function (x) { return x.cle === fam.replace(/^admin-/, ""); })[0] || {}).label || "Document") : ((fam && fam !== "autre" && a1FamilleLabel(fam) !== "Autre") ? a1FamilleLabel(fam) : (j.detail || "Entretien"));
+    out.push({ le: String(j.date || ""), recu: String(j.recu || ""), par: /direction/i.test(String(j.espace || "")) ? "direction" : "equipe", machine: j.machine || "", label: lab, geste: "fait", texte: doc ? "renouvelée jusqu’au " + frDate(j.date) : "déclarée faite le " + frDate(j.date), detail: (!doc && +j.compteur > 0) ? mntNb(j.compteur) + " " + (j.kind === "gen" ? "h" : "km") : "", cle: "" });
+  });
+  out.forEach(function (x) { x.nouvelle = !vu || String(x.recu) > vu; });
+  return out.sort(function (a, b) { return String(b.recu).slice(0, 10).localeCompare(String(a.recu).slice(0, 10)) || String(b.le).localeCompare(String(a.le)); });
+}
+function mntMarquerVu(cid) { DB.meta.mntVu = DB.meta.mntVu || {}; DB.meta.mntVu[cid] = new Date().toISOString(); try { save(); } catch (e) { } mntRafraichir(); return true; }
+function mntDecisionsHtml(cid, D, grand) {
+  if (!D || !D.length) return "";
+  var n = D.filter(function (x) { return x.nouvelle; }).length, vues = D.slice(0, grand ? 20 : 6);
+  return '<div class="mnt-dec">' + vues.map(function (x) {
+    return '<div' + (x.cle ? ' class="mnt-clic" onclick="mntOuvrir(\'' + escJs(cid) + '\',\'' + escJs(x.cle) + '\',\'\',\'' + (grand ? "grand" : "") + '\')"' : '') + '><span>' + frDate(x.le) + '</span><div><b>' + esc(x.machine) + '</b> · ' + esc(x.label) + ' : <b>' + esc(x.texte) + '</b>' + mntPastille("mnt-b", "par " + (MNT_ROLES[x.par] || "")) + (x.nouvelle ? mntPastille("mnt-e", "nouvelle") : "") + (x.detail ? '<span class="mnt-s">' + esc(x.detail) + '</span>' : '') + '</div></div>';
+  }).join("") + '</div>' + (D.length > vues.length ? '<div class="hint">et ' + (D.length - vues.length) + ' de plus, sur trente jours.</div>' : '')
+    + '<div class="mnt-pc"><span>Le client décide dans ses espaces ; le planning suit seul. Tu es prévenu ici.</span><button class="cta ghost sm a1-int" onclick="syncParcEvenementsFromSheet(false)" title="Relire tout de suite les décisions prises dans les espaces du client">Relire maintenant</button>' + (n ? '<button class="cta ghost sm a1-int" onclick="mntMarquerVu(\'' + escJs(cid) + '\')">Tout marquer vu</button>' : '') + '</div>';
+}
+/* L'échéance d'une ligne, dite au client : une phrase, sans rien d'interne. */
+function mntEcheanceClient(l) {
+  if (l.admin) return (l.due ? "expirée depuis le " : "valable jusqu’au ") + frDate(l.date);
+  if (l.due && l.parDate) return "dépassée depuis le " + frDate(l.dernier.nextDate);
+  if (l.due) return "dépassée de " + mntNb(l.used - l.every) + " " + l.unite;
+  if (l.estimee) return "vers le " + frDate(l.date) + ", date estimée";
+  if (l.date) return "le " + frDate(l.date);
+  return l.reste !== null ? "reste " + mntNb(l.reste) + " " + l.unite : "";
+}
+/* L'onglet MAINTENANCE LIGNES, poussé avec les accès : ce que les espaces du client montrent. Seules les lignes dont le client
+   a confirmé la règle ; aucun montant, personne de nommé. L'espace affiche et enregistre, il ne calcule pas. */
+function clientMntLignes() {
+  var rows = [["Client", "Id", "Clé", "MachineId", "Machine", "Modèle", "Famille", "Maintenance", "Bande", "Échéance", "Suivi", "Date prévue", "Garage", "Reportée au", "Motif", "Par", "Le", "Document", "Mis à jour"]];
+  var BANDES = { retard: "En retard", proche: "Sous 30 jours", horizon: "De 30 à 90 jours", prog: "Programmée" }, RANG = { retard: 0, proche: 1, horizon: 2, prog: 3 }, QUI = { equipe: "équipe", direction: "direction", bsm: "BSM" };
+  (DB.clients || []).forEach(function (c) {
+    if (!clientParcAccesOuvert(c) || clientGmaoExterne(c)) return;
+    var L = []; try { L = mntLignes(c.id); } catch (e) { L = []; }
+    L.filter(function (l) { return l.confirmee && l.famille !== "autre" && BANDES[l.bande]; })
+      .sort(function (a, b) { return (RANG[a.bande] - RANG[b.bande]) || String(a.ref || "9999").localeCompare(String(b.ref || "9999")) || String(a.nom).localeCompare(String(b.nom)); })
+      .forEach(function (l) {
+        var qui = l.prog || l.report || null, motif = l.report ? mntMotifLib(l.report.motif).toLowerCase() + (l.report.precision ? " : " + l.report.precision : "") : "";
+        var suivi = l.prog ? "programmée le " + frDate(l.prog.date) + (l.depasse === "prog" ? ", date dépassée" : "") + (l.prog.garage ? " · " + l.prog.garage : "") : (l.report ? (l.depasse === "report" ? "report au " + frDate(l.report.au) + " dépassé" : "reportée au " + frDate(l.report.au)) + (motif ? " : " + motif : "") : "à programmer");
+        rows.push([c.company || "", c.id || "", l.cle, l.m.id || "", l.nom, l.modele, l.famille, l.label, BANDES[l.bande], mntEcheanceClient(l), suivi, (l.prog && l.prog.date) ? frDate(l.prog.date) : "", (l.prog && l.prog.garage) || "", l.report ? frDate(l.report.au) : "", motif, qui ? (QUI[qui.par] || "") : "", (qui && qui.le) ? frDate(qui.le) : "", l.admin ? "oui" : "", frDate(todayISO())]);
+      });
+  });
+  return rows;
+}
+/* Une échéance atteinte dont la programmation ou le report tient encore n'est plus « à programmer ». */
+function mntTenue(ot) { var auj = todayISO(); return !!ot && ((ot.etat === "programme" && !!ot.datePrevue && ot.datePrevue >= auj) || (ot.etat === "a-programmer" && !!ot.report && !!ot.report.au && ot.report.au >= auj)); }
 
 /* ---------- ce que la vue écrit ---------- */
 function mntPastille(cls, texte, titre) { return '<span class="mnt-p ' + cls + '"' + (titre ? ' title="' + esc(titre) + '"' : '') + '>' + esc(texte) + '</span>'; }
@@ -20482,12 +20586,14 @@ function mntVueHtml(cid, o) {
   try { a1OtRafraichir(cid); } catch (e) { }
   var E = mntEtat(cid, o.kinds), h = o.parc ? "h2" : "h3";
   var carte = function (id, titre, corps, tete) { return corps ? '<div class="card"' + (id ? ' id="' + id + '"' : '') + '>' + (tete ? '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><' + h + ' style="margin:0">' + titre + '</' + h + '>' + tete + '</div>' : '<' + h + ' style="margin:0 0 6px">' + titre + '</' + h + '>') + corps + '</div>' : ""; };
+  var D = o.parc ? mntDecisionsClient(cid) : E.decisions;
   return '<style>' + MNT_CSS + '</style>'
+    + (o.parc ? "" : carte("", "Décisions du client (" + D.length + ")", mntDecisionsHtml(cid, D, true)))
     + (o.parc ? carte("a1p-dues", "Échéances (" + E.suivies.length + ")", mntCompteursHtml(E, true) + mntUsageHtml(E) + mntEcheancesHtml(E, o), mntGestesHtml(cid, E, o)) + carte("a1p-departs", "Points de départ à poser (" + E.sdMachines + ")", mntDepartsHtml(E, o))
       : carte("", "Maintenance", mntCompteursHtml(E, true) + mntUsageHtml(E), mntGestesHtml(cid, E, o)) + carte("", "Points de départ à poser (" + E.sdMachines + ")", mntDepartsHtml(E, o)) + carte("", "Échéances (" + E.suivies.length + ")", mntEcheancesHtml(E, o)))
     + carte(o.parc ? "a1p-ot" : "", "Programmées (" + E.prog.length + ")", mntProgHtml(E, o))
     + carte(o.parc ? "a1p-interventions" : "", "Faites récemment (" + E.faites.length + ")", mntFaitesHtml(E))
-    + (o.parc ? "" : carte("", "Parc et suivi", mntResteHtml(cid)));
+    + (o.parc ? carte("a1p-decisions", "Décisions du client (" + D.length + ")", mntDecisionsHtml(cid, D, false)) : carte("", "Parc et suivi", mntResteHtml(cid)));
 }
 /* La carte de la fiche d'un client, onglet « Parc », ligne « Maintenance ». */
 function mntCarteHtml(cid) {
@@ -20500,6 +20606,7 @@ function mntCarteHtml(cid) {
     + '<div><b>Faites, 30 derniers jours · ' + E.faites.length + '</b></div></div>'
     + '<div class="mnt-pc"><button class="cta sm" onclick="mntGrandOuvrir(\'' + escJs(cid) + '\')">Ouvrir en grand</button><span>Le planning entier, la grille des points de départ, la règle de chaque ligne.</span></div>';
   return '<div class="card" style="border-left:3px solid ' + couleur + '"><style>' + MNT_CSS + '</style><h2 style="margin:0">🛠️ Maintenance — ' + esc(mntResume(E)) + '</h2>'
+    + (E.decisions.length ? '<div class="mnt-bloc"><h3>Décisions du client (' + E.decisions.length + ')</h3>' + mntDecisionsHtml(cid, E.decisions, false) + '</div>' : '')
     + '<div class="mnt-bloc"><h3>Échéances (' + E.suivies.length + ')</h3>' + mntCompteursHtml(E, false) + mntEcheancesHtml(E, o) + (E.internes ? '<div class="hint" style="margin-top:4px">' + mntPl(E.internes, "échéance repose", "échéances reposent") + ' sur une règle que le client n’a pas confirmée : marquée « interne », elle ne part dans aucun mail ni dans son espace.</div>' : '') + '</div>'
     + '<div class="mnt-bloc"><h3>Aussi dans le planning</h3>' + aussi + '</div>'
     + '<div class="mnt-bloc">' + mntResteHtml(cid) + '</div></div>';
@@ -20508,7 +20615,7 @@ function mntCarteHtml(cid) {
 /* ---------- la fenêtre « Ouvrir en grand » ---------- */
 function mntGrandOuvrir(cid) {
   if (typeof lvGrandOuvrir !== "function") return false;
-  var rendre = function () { return { titre: "Maintenance · " + clientName(cid), ligne: "Tout le planning du client : les points de départ à poser, les échéances, ce qui est programmé, ce qui vient d’être fait.", corps: mntVueHtml(cid, { grand: true, ctx: "g" }), boutons: [] }; };
+  var rendre = function () { return { titre: "Maintenance · " + clientName(cid), ligne: "Tout le planning du client : ses décisions, les points de départ à poser, les échéances, ce qui est programmé, ce qui vient d’être fait.", corps: mntVueHtml(cid, { grand: true, ctx: "g" }), boutons: [] }; };
   return lvGrandOuvrir("maintenance:" + cid, rendre, function (ouvre) {
     if (ouvre) { if (typeof document !== "undefined" && document.querySelector && document.querySelector('#fp-volet .lv-hote > .card[data-som^="maintenance"]')) lvPanneauCeder("fp-volet", "Le planning est ouvert en grand."); }
     else mntRafraichir(true);
@@ -20543,7 +20650,8 @@ function mntFenetreHtml(cid, l, geste) {
     + '<span>Règle</span><div>' + esc(mntRegleTexte(l)) + (mntRegleOrigine(l) ? " · " + esc(mntRegleOrigine(l)) : "") + (l.confirmee ? "" : mntPastille("mnt-i", "interne")) + '</div>'
     + (l.admin || !l.every ? '' : '<span>Rythme</span><div>' + (l.rythme ? mntNb(l.rythme) + " " + l.unite + " par mois, " + (l.rythmeFenetre === 180 ? "sur les six derniers mois de relevés" : (l.rythmeFenetre === 365 ? "sur les douze derniers mois de relevés" : "sur tous les relevés connus")) : "aucun relevé : pas de rythme") + '</div>')
     + '<span>Suivi</span><div>' + (o ? "ordre de travail ouvert le " + frDate(o.cree) : "aucun ordre de travail : l’échéance n’est pas atteinte") + (l.prog ? " · programmée le " + frDate(l.prog.date) + (l.prog.garage ? ", " + esc(l.prog.garage) : "") : "") + (l.report ? " · reportée au " + frDate(l.report.au) + " (" + esc(mntMotifLib(l.report.motif).toLowerCase()) + ")" : "") + '</div></div>';
-  var filH = fil.length ? '<div class="mnt-fil">' + fil.map(function (f) { return '<div><span>' + (f.vers ? "vers le " : "") + (f.le ? frDate(f.le) : "") + '</span><span>' + esc(f.texte) + '</span></div>'; }).join("") + '</div>' : '<div class="hint" style="margin-top:8px">Aucun geste encore sur cette maintenance.</div>';
+  var vuLe = String((DB.meta && DB.meta.mntVu && DB.meta.mntVu[cid]) || "");
+  var filH = fil.length ? '<div class="mnt-fil">' + fil.map(function (f) { var neuve = !!(f.trace && f.trace.par !== "bsm" && f.trace.recu && (!vuLe || String(f.trace.recu) > vuLe)); return '<div><span>' + (f.vers ? "vers le " : "") + (f.le ? frDate(f.le) : "") + '</span><span>' + esc(f.texte) + (neuve ? mntPastille("mnt-e", "nouvelle") : "") + '</span></div>'; }).join("") + '</div>' : '<div class="hint" style="margin-top:8px">Aucun geste encore sur cette maintenance.</div>';
   var champ = function (labelTxt, inner) { return '<div class="field"><label>' + labelTxt + '</label>' + inner + '</div>'; }, form = "", bouton = "";
   if (G === "programmer") {
     form = champ("Date prévue", '<input type="date" id="mnt-date" value="' + esc((l.prog && l.prog.date) || "") + '">')
@@ -20573,7 +20681,7 @@ function mntFenetreHtml(cid, l, geste) {
     + (typeof dtOuvrirModele === "function" ? '<button class="cta ghost sm" onclick="closeModal();dtOuvrirModele(\'' + l.kind + '\',\'' + escJs((spec && spec.id) || "") + '\',\'' + escJs(l.m.id) + '\')">Fiche de périodicité du modèle</button>' : '') + '</div>';
   return '<style>' + MNT_CSS + '</style><span class="close" onclick="mntFermer()">✕</span><h2 style="margin:0 0 4px">' + esc(l.label) + ' · ' + esc(l.nom) + '</h2>'
     + '<div class="msub">' + esc([l.modele, l.m.site || ""].filter(Boolean).join(" · ")) + ' ' + bande + '</div>' + sait + filH
-    + '<div class="hint" style="margin-top:6px">Chaque geste s’ajoute au fil ; rien n’est effacé.</div>'
+    + '<div class="hint" style="margin-top:6px">Le client décide, le Cockpit suit. Si tu interviens sur la ligne, ton geste s’ajoute au fil et le client le voit dans ses espaces ; rien n’est effacé.</div>'
     + '<div class="mnt-g4">' + gestes.map(function (g) { return '<button type="button" class="' + (g === G ? "mnt-a" : "") + '" onclick="mntGeste(\'' + g + '\')">' + esc(lib(g)) + '</button>'; }).join("") + '</div>' + form + aussi
     + '<div class="modal-actions"><button class="cta ghost" onclick="mntFermer()">Fermer</button><button class="cta" onclick="mntEnregistrer()">' + esc(bouton) + '</button></div>';
 }
@@ -20622,9 +20730,12 @@ function mntDemoPoser(cid) {
   doc("1229 TBG", "visite", -11); doc("1225 TBF", "visite", 17); doc("1223 TBE", "assurance", 27);
   try { a1OtRafraichir(cid); } catch (e) { }
   var L = mntLignes(cid), de = function (n, fam) { return L.filter(function (l) { return String(l.nom).indexOf(n) === 0 && l.famille === fam; })[0] || null; }, x;
-  x = de("G.E. SIEGE", "vidange"); if (x) mntDecider({ clientId: cid, cle: x.cle, geste: "programmer", par: "bsm", date: a1DateDecalee(auj, 7), garage: "Énergie Import (démo)", source: "démonstration" });
-  x = de("1225 TBF", "admin-visite"); if (x) mntDecider({ clientId: cid, cle: x.cle, geste: "programmer", par: "bsm", date: a1DateDecalee(auj, 14), garage: "Centre de visite technique (démo)", source: "démonstration" });
-  x = de("1231 TBH", "vidange"); if (x) mntDecider({ clientId: cid, cle: x.cle, geste: "reporter", par: "bsm", date: a1DateDecalee(auj, 19), motif: "mission", precision: "tournée de livraison en cours", source: "démonstration" });
+  /* patch 237 : comme chez un vrai client, les décisions arrivent par la porte du parc, depuis ses deux espaces */
+  var porte = function (jours, n, fam, evt, date, detail, garage, origine) { x = de(n, fam); if (!x) return; var j = a1DateDecalee(auj, jours).split("-"); try { a1ParcAppliquerEvenement({ clientId: cid, machineId: x.m.id, machine: x.nom, evenement: evt, date: date, detail: detail, prestataire: garage, famille: fam, quand: j[2] + "/" + j[1] + "/" + j[0] + " 10:00", auteur: "", espace: origine }, "espace client"); } catch (e) { } };
+  porte(-4, "1231 TBH", "vidange", "maintenance-programmer", a1DateDecalee(auj, 1), "Garage Central (démo)", "Garage Central (démo)", "équipe");
+  porte(-3, "1225 TBF", "admin-visite", "maintenance-programmer", a1DateDecalee(auj, 14), "Centre de visite technique (démo)", "Centre de visite technique (démo)", "équipe");
+  porte(-2, "G.E. SIEGE", "vidange", "maintenance-programmer", a1DateDecalee(auj, 7), "Énergie Import (démo)", "Énergie Import (démo)", "équipe");
+  porte(-1, "1231 TBH", "vidange", "maintenance-reporter", a1DateDecalee(auj, 19), "Véhicule en mission — tournée de livraison en cours", "", "direction");
   try { save(); } catch (e) { }
   return true;
 }
@@ -43220,7 +43331,7 @@ async function pushAccessTab(){
     const fiches=c.fichesAccess==="ALL"?"TOUTES":(Array.isArray(c.fichesAccess)?c.fichesAccess.join(","):"");
     const _acc=clientAccesLigne(c); rows.push([c.company||"", _acc.signalement, _acc.fiches, _acc.crise, _acc.cle, (c.contactEmail||"").trim(), frDate(todayISO()), _acc.parc, _acc.etat, _acc.route, c.id||"", (typeof miseEnRouteActive === "function" && miseEnRouteActive(c.id) && _acc.etat !== "SUSPENDU") ? "OUI" : "NON", (typeof clientFichesEquipes === "function" && clientFichesEquipes(c) && _acc.etat !== "SUSPENDU" && c.status !== "archive") ? "OUI" : "NON"]);
   });
-  const _res=await googleCall("sheetOps",{ops:[{a:"write",name:"ACCES CLIENTS",rows:rows},{a:"write",name:"RAPPORTS PARC",rows:clientRapportsParcLignes()},{a:"write",name:"ECHEANCES PARC",rows:clientEcheancesParcLignes()},{a:"write",name:"PARC MACHINES",rows:clientParcMachinesLignes()},{a:"write",name:"QUESTIONS PARC",rows:clientQuestionsParcLignes()},{a:"write",name:"PLAN ENTRETIEN",rows:clientPlanEntretienLignes()},{a:"write",name:"A PRECISER",rows:clientAPreciserLignes()},{a:"write",name:"POSES GPS ATTENDUES",rows:clientPosesGpsLignes()},{a:"write",name:"MAINTENANCES",rows:clientMaintenancesLignes()}]}); const _ko=((_res&&_res.done)||[]).filter(d=>/^ERREUR/.test(String(d))); if(_ko.length) throw new Error("le pont n'a pas pu écrire — "+_ko.join(" ; ")); if(typeof accesPushSignature==="function") DB.meta.accesPushSig=accesPushSignature();
+  const _res=await googleCall("sheetOps",{ops:[{a:"write",name:"ACCES CLIENTS",rows:rows},{a:"write",name:"RAPPORTS PARC",rows:clientRapportsParcLignes()},{a:"write",name:"ECHEANCES PARC",rows:clientEcheancesParcLignes()},{a:"write",name:"PARC MACHINES",rows:clientParcMachinesLignes()},{a:"write",name:"QUESTIONS PARC",rows:clientQuestionsParcLignes()},{a:"write",name:"PLAN ENTRETIEN",rows:clientPlanEntretienLignes()},{a:"write",name:"A PRECISER",rows:clientAPreciserLignes()},{a:"write",name:"POSES GPS ATTENDUES",rows:clientPosesGpsLignes()},{a:"write",name:"MAINTENANCES",rows:clientMaintenancesLignes()},{a:"write",name:"MAINTENANCE LIGNES",rows:clientMntLignes()}]}); const _ko=((_res&&_res.done)||[]).filter(d=>/^ERREUR/.test(String(d))); if(_ko.length) throw new Error("le pont n'a pas pu écrire — "+_ko.join(" ; ")); if(typeof accesPushSignature==="function") DB.meta.accesPushSig=accesPushSignature();
 }
 /* ================= 📋 PUBLICATION DE LA FEUILLE DE ROUTE =================
    Une ligne par action, dans l'onglet « FEUILLE DE ROUTE » que le récepteur sert
