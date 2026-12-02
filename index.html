@@ -697,6 +697,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
     <div class="navgroup">PROGRAMME DE PARC</div>
     <div class="navitem" data-scr="a1parc" onclick="setScreen('a1parc')"><span class="ic">🚗</span><span class="lbl">Parc</span></div>
     <div class="navitem" data-scr="a1suivi" onclick="setScreen('a1suivi')"><span class="ic">📬</span><span class="lbl">Suivi du mois</span></div>
+    <div class="navitem" data-scr="a1doc" onclick="setScreen('a1doc')"><span class="ic">📚</span><span class="lbl">Documentation technique</span></div>
     <div class="navitem" data-scr="gpspresta" onclick="setScreen('gpspresta')"><span class="ic">📡</span><span class="lbl">Prestataire GPS</span></div>
     <div class="navitem" data-scr="a1aero" onclick="setScreen('a1aero')"><span class="ic">✈️</span><span class="lbl">Flotte aérienne</span><span class="badge-nav" style="background:var(--muted)">à venir</span></div>
     <div class="navgroup">MÉTHODE R5</div>
@@ -712,10 +713,9 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
     <div class="navgroup">FINANCES</div>
     <div class="navitem" data-scr="budget" onclick="setScreen('budget')"><span class="ic">💶</span><span class="lbl">Trésorerie</span></div>
     <div class="navitem" data-scr="pilotage" onclick="window.open(PILOTAGE_URL,'_blank','noopener')" title="Chiffre d'affaires, compte de résultat, point mort, investissements et indicateurs : dans le dashboard BSM A&C Pilotage"><span class="ic">🧭</span><span class="lbl">Pilotage de la société ↗</span></div>
-    <div class="navgroup">COMMERCIAL</div>
+    <div class="navgroup">CABINET</div>
     <!-- patch 166 : le simulateur de prix a quitté le menu — le barème par type (Paramètres) et le barème R5 font foi -->
     <div class="navitem" data-scr="documentation" onclick="setScreen('documentation')"><span class="ic">🗂️</span><span class="lbl">Documentation</span></div>
-    <div class="navgroup">CABINET</div>
     <div class="navitem" data-scr="rh" onclick="setScreen('rh')"><span class="ic">🧑‍💼</span><span class="lbl">Équipe du cabinet</span></div>
     <div class="navitem" data-scr="glossaire" onclick="setScreen('glossaire')"><span class="ic">📖</span><span class="lbl">Glossaire R5</span></div>
     <div class="navitem" data-scr="aireport" onclick="setScreen('aireport')"><span class="ic">📊</span><span class="lbl">Coûts de l'assistant</span></div>
@@ -742,6 +742,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
     <div class="screen" id="scr-courrier"></div>
     <div class="screen" id="scr-a1parc"></div>
     <div class="screen" id="scr-a1suivi"></div>
+    <div class="screen" id="scr-a1doc"></div>
     <div class="screen" id="scr-a1aero">
       <div class="pagetitle"><div><h1>✈️ Flotte aérienne</h1><div class="sub">Espace réservé — aucune donnée n'y entre tant que les conditions ci-dessous ne sont pas remplies</div></div></div>
       <div class="card" style="border-left:3px solid var(--gold)">
@@ -848,12 +849,12 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.45";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.48";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
                                             //   Remettre à false avant toute publication : build.js REFUSE de publier tant que c'est true.
-const APP_VERSION_DATE = "25 novembre 2026";
+const APP_VERSION_DATE = "2 décembre 2026";
 const STORE_KEY = "bsm_cockpit_v1";
 /* ===================== STOCKAGE COMPRESSÉ (patch 62, 23/09/2026) =====================
    Le navigateur n'accorde qu'environ 5 Mo à l'application ; la base réelle en pesait 2,5 le 23/09/2026, et un
@@ -1074,7 +1075,7 @@ function load(){
   // silence. On contrôle donc la présence d'une fiche introduite avec la dernière version.
   const catalogueAJour=(DB.a1specs||[]).some(s=>s.kind==="fleet" && /s\-?presso/i.test(s.model||""));
   if((DB.meta.a1SpecsVersion||0) < 5 || !catalogueAJour){
-    const isSeed=s=>s.builtin || /Référence standard|Valeur indicative/.test(s.source||"");
+    const isSeed=s=>!s.enrichie && (s.builtin || /Référence standard|Valeur indicative/.test(s.source||""));   /* patch 234 : une fiche qui a reçu un plan ou une pièce est gardée */
     const userSpecs=DB.a1specs.filter(s=>!isSeed(s));           // fiches perso (manuelles / importées) : conservées
     const merged=userSpecs.concat(defaultA1Specs());            // l'utilisateur l'emporte en cas de doublon
     const seen={}; DB.a1specs=merged.filter(s=>{ const k=s.kind+"|"+norm(s.brand)+"|"+norm(s.model); if(seen[k]) return false; seen[k]=1; return true; });
@@ -3202,7 +3203,7 @@ function setScreen(name){
 function renderScreen(name){
   ({dashboard:renderDashboard, clients:renderClients, agenda:renderAgenda,
     budget:renderBudget, ca:renderCA, resultat:renderResultat, pointmort:renderPointMort, roi:renderROI, aireport:renderAireport, aiassist:renderAiassist, reports:renderReports, monitoring:renderMonitoring, missions:renderMissions, revues:renderRevues, risks:renderRisks,
-    courrier:renderCourrier, carto:renderCarto, recos:renderRecos, rh:renderRH, audit:renderAudit, "a1parc":renderA1Parc, "a1fleet":renderA1Fleet, "a1genset":renderA1Genset, "a1suivi":renderA1Suivi, "gpspresta":renderGpsPrestataire,
+    courrier:renderCourrier, carto:renderCarto, recos:renderRecos, rh:renderRH, audit:renderAudit, "a1parc":renderA1Parc, "a1fleet":renderA1Fleet, "a1genset":renderA1Genset, "a1suivi":renderA1Suivi, "a1doc":renderA1Doc, "gpspresta":renderGpsPrestataire,
     documentation:renderDocumentation, fiches:renderFiches, glossaire:renderGlossaire, clientfiche:renderClientFiche, analyses:renderAnalyses,
     "admin-users":renderAdminUsers, "admin-log":renderAdminLog, "admin-sante":renderAdminSante, "admin-secaudit":renderSecAudit}[name]||(()=>{}))();
   if(typeof navBarresPoser==="function") navBarresPoser(name);   // patch 90 : barre « Voir aussi » et sommaire des longues pages
@@ -5034,10 +5035,44 @@ function docBodyToHtml(txt){
 /* Enveloppe imprimable UNIFORME (identique au devis du simulateur : en-tête, coordonnées, NIF/STAT, blocs signature, pied). */
 /* patch 178 : dans ce qui part au client, 13.8 L/h s'écrit 13,8 L/h. Texte seulement : jamais une balise, un attribut, un script
    ou un style ; jamais une version (v1.0, version 1.2), un numéro d'article (7.1.) ni une suite 1.2.3. */
-function docVirgules(html){
+/* patch 235 : le nom d'un modèle n'est pas une mesure. « Hilux 2.4 D-4D », « Duster 1.5 dCi », « Fighter 7.5t » restent tels quels : un
+   nombre n'est pas touché quand le mot qui le précède dans le texte est celui qui le précède dans le libellé d'une machine du
+   parc, d'une ligne de mise en route ou d'un modèle de la bibliothèque des fiches (docNomsModeles). Rien n'est deviné : un
+   modèle que la base ne connaît pas s'écrit comme avant. Les règles du patch 178 ne changent pas. */
+function docVirgulesMot(t) { return String(t == null ? "" : t).replace(/&(amp|lt|gt|quot|#39);/g, function (x, e) { return { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" }[e]; }).toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").replace(/^.*['’]/, ""); }
+function docNomsModeles() {
+  var D = (typeof DB !== "undefined" && DB) ? DB : {}, out = [], vu = Object.create(null);
+  var prendre = function (t) { if (typeof t !== "string" || vu[t] || !/\d\.\d/.test(t)) return; vu[t] = 1; out.push(t); };
+  var machine = function (m) { if (!m) return; prendre(m.name); prendre(m.marque); prendre(m.modele); };
+  (Array.isArray(D.a1vehicles) ? D.a1vehicles : []).forEach(machine); (Array.isArray(D.a1gensets) ? D.a1gensets : []).forEach(machine);
+  (Array.isArray(D.a1merSite) ? D.a1merSite : []).forEach(function (f) { ((f && Array.isArray(f.lignes)) ? f.lignes : []).forEach(machine); });
+  (Array.isArray(D.a1specs) ? D.a1specs : []).forEach(function (s) { if (s) { prendre(s.brand); prendre(s.model); } });
+  (Array.isArray(D.a1periodicites) ? D.a1periodicites : []).forEach(function (p) { if (p) prendre(p.modeleLib); });
+  return out;
+}
+function docVirgulesCles(noms) {
+  var cles = Object.create(null), re = /(?<![A-Za-z0-9_.])\d+\.\d+/g;
+  (noms || []).forEach(function (nom) {
+    var t = String(nom == null ? "" : nom), m; re.lastIndex = 0;
+    while ((m = re.exec(t))) {
+      var av = /(\S+)\s+$/.exec(t.slice(0, m.index)), mot = av ? docVirgulesMot(av[1]) : "";
+      var ap = /^\s+(\S+)/.exec(t.slice(m.index + m[0].length)), suite = ap ? docVirgulesMot(ap[1]) : "";
+      if (mot) cles["av|" + mot + "|" + m[0]] = 1; else if (suite) cles["ap|" + m[0] + "|" + suite] = 1;
+    }
+  });
+  return cles;
+}
+function docVirgules(html, noms){
   var s = String(html == null ? "" : html); if (s.indexOf(".") < 0) return s;
   var re = /(?<![A-Za-z0-9_.])(?<!(?:[Aa]rticle|[Aa]rt\.|[Vv]ersion|[Cc]harte|§)\s{0,2})(\d+)\.(\d+)(?![.\d]*\.\d)(?!\d*\.)/g;
-  return s.split(/(<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]*>)/i).map(function (p, i) { return (i % 2) ? p : p.replace(re, "$1,$2"); }).join("");
+  var cles = docVirgulesCles(Array.isArray(noms) ? noms : docNomsModeles());
+  var poser = function (m, a, b, i, t) {
+    var av = /(\S+)\s+$/.exec(t.slice(Math.max(0, i - 80), i)), mot = av ? docVirgulesMot(av[1]) : "";
+    if (mot && cles["av|" + mot + "|" + m]) return m;
+    var ap = /^\s+(\S+)/.exec(t.slice(i + m.length, i + m.length + 80)), suite = ap ? docVirgulesMot(ap[1]) : "";
+    return (suite && cles["ap|" + m + "|" + suite]) ? m : a + "," + b;
+  };
+  return s.split(/(<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]*>)/i).map(function (p, i) { return (i % 2) ? p : p.replace(re, poser); }).join("");
 }
 /* patch 205 : la validité d'un document. Une durée se dit « Valable 30 jours », une date « Valable jusqu'au … » : le cadre écrivait
    « Valable jusqu'au 30 jours » sur le devis de parc, la proposition d'étude et le devis Gouvernance des risques. */
@@ -13553,8 +13588,8 @@ function a1ParcFicheModeleLigne(E, g) {
   var badge = g.etat === "complete" ? '<span class="badge b-green">fiche complète</span>' : g.etat === "indicative" ? '<span class="badge b-orange">repère indicatif, à confirmer</span>' : g.etat === "partielle" ? '<span class="badge b-orange">fiche partielle</span>' : '<span class="badge b-red">fiche manquante</span>';
   var ficheTxt = s ? '📘 Fiche : <b>' + esc(a1SpecLabel(s)) + '</b>' + (s.builtin ? ' (bibliothèque BSM)' : (s.sources && s.sources.length ? ' (recherche, ' + s.sources.length + ' source' + (s.sources.length > 1 ? 's' : '') + ')' : '')) + (plan ? ' · plan d’entretien : ' + plan + ' famille' + (plan > 1 ? 's' : '') : ' · sans plan d’entretien') + ' · rattachée à <b>' + ratt + '</b> / ' + n : 'aucune fiche connue pour ce modèle';
   var gestes = s
-    ? '<button class="cta ghost sm" onclick="openA1SpecForm(\'' + s.id + '\',\'' + kind + '\')" title="La fiche du modèle : référence, sources, plan d’entretien">Ouvrir la fiche</button>' + (sansRef ? ' <button class="cta gold sm" onclick="a1FicheRattacherModele(\'' + cid + '\',\'' + kind + '\',\'' + g.cle + '\')" title="La référence de la fiche posée sur les machines qui n’en ont pas">Poser la référence sur ' + sansRef + ' machine' + (sansRef > 1 ? 's' : '') + '</button>' : '')
-    : '<button class="cta gold sm" onclick="openA1SpecFormPrefilled({kind:\'' + kind + '\',brand:\'' + esc(x0.m.marque || "") + '\',model:\'' + esc(x0.m.modele || "") + '\'})">+ Fiche pour ce modèle</button>' + (typeof rechercheToutesManquantesLancer === "function" && kind !== "gen" ? ' <button class="cta ghost sm" onclick="rechercheToutesManquantesLancer(\'' + cid + '\')">🔎 Chercher</button>' : '');
+    ? '<button class="cta ghost sm" onclick="dtOuvrirModele(\'' + kind + '\',\'' + s.id + '\',\'' + x0.m.id + '\')" title="La page du modèle dans la documentation technique : fiche constructeur, fiche de périodicité, machines qui s’en servent">Ouvrir la fiche</button>' + (sansRef ? ' <button class="cta gold sm" onclick="a1FicheRattacherModele(\'' + cid + '\',\'' + kind + '\',\'' + g.cle + '\')" title="La référence de la fiche posée sur les machines qui n’en ont pas">Poser la référence sur ' + sansRef + ' machine' + (sansRef > 1 ? 's' : '') + '</button>' : '')
+    : '<button class="cta ghost sm" onclick="dtOuvrirModele(\'' + kind + '\',\'\',\'' + x0.m.id + '\')" title="La page du modèle dans la documentation technique">Page du modèle</button> <button class="cta gold sm" onclick="openA1SpecFormPrefilled({kind:\'' + kind + '\',brand:\'' + esc(x0.m.marque || "") + '\',model:\'' + esc(x0.m.modele || "") + '\'})">+ Fiche pour ce modèle</button>' + (typeof rechercheToutesManquantesLancer === "function" && kind !== "gen" ? ' <button class="cta ghost sm" onclick="rechercheToutesManquantesLancer(\'' + cid + '\')">🔎 Chercher</button>' : '');
   return '<div id="a1p-modele-' + g.cle + '" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--line)"><div style="min-width:0"><b>' + (g.modele ? esc(g.modele) : "Modèle non renseigné") + '</b> <span style="color:var(--muted)">' + n + ' ' + (kind === "gen" ? (g.engin ? "engin" : "groupe") : "véhicule") + (n > 1 ? "s" : "") + '</span><div style="font-size:12px;color:var(--muted)">' + (g.reference ? esc(g.reference) : "consommation de référence à définir") + ' · ' + g.machines.slice(0, 4).map(function (x) { return esc(x.nom); }).join(", ") + (n > 4 ? "…" : "") + '</div><div style="font-size:12px;margin-top:2px">' + ficheTxt + '</div></div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' + badge + '<span class="a1-int" style="display:inline-flex;gap:6px">' + gestes + '</span></div></div>';
 }
 /* ---- pièces par machine ---- */
@@ -14399,7 +14434,7 @@ function a1ParcAppliquerEvenement(ev, source) {
     if (!deja) {
       var neuve = { id: uid(), clientId: c.id, name: nom, marque: mots[0] || "", modele: mots.slice(1).join(" "), statut: "actif", statutDepuis: date, source: "déclaré par le client", createdAt: todayISO() };
       if (kindN === "gen") { DB.a1gensets.push(neuve); } else { neuve.plate = nom; neuve.type = "Autre"; DB.a1vehicles.push(neuve); }
-      journal.kind = kindN; journal.machineId = neuve.id; journal.machine = nom;
+      try { if (typeof a1LienOffice === "function") a1LienOffice(kindN, neuve, { source: "déclaré par le client", cree: true }); } catch (e) { }   /* patch 233 : la machine déclarée par le client entre reliée à la fiche de son modèle */ journal.kind = kindN; journal.machineId = neuve.id; journal.machine = nom;
     } else { journal.kind = kindN; journal.machineId = deja.id; journal.machine = deja.plate || deja.name || nom; journal.motif = "déjà connue"; }
     DB.a1avenants.push({ id: uid(), clientId: c.id, type: "ajout", machineId: journal.machineId, machine: journal.machine, date: date, detail: detail, traite: false, recu: journal.recu });
   } else { journal.applique = false; journal.motif = "événement inconnu"; DB.a1parcEvenements.push(journal); return { ok: false, motif: "événement inconnu : " + evt }; }
@@ -16972,6 +17007,7 @@ function lectureAppliquerVehicule(cid, l) {
   }
   l.vehicleId = v.id; l.modifs = modifs;
   try { if (typeof a1AutoSpecApply === "function" && a1AutoSpecApply(v, "fleet")) l.constructeur = "bibliothèque"; } catch (e) {}
+  try { if (typeof a1LienOffice === "function") a1LienOffice("fleet", v, { source: "carte grise", cree: l.etat === "creee" }); } catch (e) {}   /* patch 233 : le véhicule lu sur une carte grise est relié à la fiche de son modèle */
   return v;
 }
 function lectureAssistantDisponible() { try { return !!(typeof serverEnabled !== "undefined" && serverEnabled && aiResolve("a1").model); } catch (e) { return false; } }
@@ -17702,6 +17738,7 @@ var NAV_AIDE = {
   monitoring: "La santé du système : services, serveur, envois. Vert : rien à faire.",
   a1parc: "Le parc d’un client en sept volets, du tableau de bord aux documents ; chaque chiffre mène à l’endroit où agir.",
   a1suivi: "Le mois de chaque client suivi : relevés reçus, écarts à examiner, rapport à produire.",
+  a1doc: "Les fiches constructeur et les fiches de périodicité, modèle par modèle : ce qui est en service, ce qui reste à chercher, toute la bibliothèque.",
   a1fleet: "Les véhicules suivis et leurs relevés : importe un relevé, corrige une fiche machine.",
   a1genset: "Les groupes électrogènes et les engins de chantier, jugés à l’heure de marche ; même logique que la flotte.",
   a1aero: "Espace réservé à la flotte aérienne : rien n’y entre tant que les conditions affichées ne sont pas réunies.",
@@ -19072,6 +19109,9 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.48", le: "2026-12-02", quoi: "Dans les documents, le nom d’un modèle garde son point : « Hilux 2.4 D-4D » ne s’écrit plus « Hilux 2,4 D-4D ».", ou: "Tous les documents : rapport de parc, dossier de machine, feuille de passage, fiche de mise en route", verif: "Société fictive, rapport de parc : « Toyota Hilux 2.4 D-4D » garde son point, « 8,4 L/100 km » sa virgule.", aller: "" },
+  { v: "6.100.47", le: "2026-12-02", quoi: "Un écran « Documentation technique » : les fiches constructeur et les fiches de périodicité, classées par famille, marque et modèle.", ou: "Menu · Programme de parc · Documentation technique ; « Documentation » passe en tête de « Cabinet »", verif: "L’écran dit le nombre de fiches et qu’aucune ne porte encore de plan d’entretien ; une ligne du volet « Fiches constructeur » ouvre la page du modèle.", aller: "a1doc" },
+  { v: "6.100.46", le: "2026-12-02", quoi: "Toute machine qui entre au parc est reliée d’office à la fiche de son modèle, quelle que soit la porte ; un modèle inconnu attend sa fiche.", ou: "Parc · toutes les portes d’entrée d’une machine ; volet « Entretien » · points de départ à poser", verif: "Une machine déclarée par le client porte la fiche de son modèle dès l’arrivée ; un point de départ n’est plus compté deux fois.", aller: "a1parc" },
   { v: "6.100.45", le: "2026-11-25", quoi: "Depuis l’écran Parc, un enregistrement (objectif, fiche d’une machine, relevé, facture, import) redessine l’écran Parc lui-même.", ou: "Parc · tous les volets", verif: "Parc, volet « Machines » : change le conducteur d’un véhicule et enregistre ; le tableau le montre aussitôt.", aller: "a1parc" },
   { v: "6.100.44", le: "2026-11-25", quoi: "Sur la fiche d’un client, l’onglet « Parc » se lit en liste : les cartes du suivi et les analyses du parc à gauche, la ligne choisie à droite.", ou: "Clients · la fiche d’un client · onglet « Parc »", verif: "Société fictive : vingt et une lignes ; « Chaîne de suivi » est choisie à l’ouverture ; une analyse s’ouvre en grand.", aller: "clients" },
   { v: "6.100.43", le: "2026-11-25", quoi: "Un client peut être dit « pas en gouvernance des risques » : le circuit et l’onglet de la gouvernance quittent sa fiche, rien n’est supprimé.", ou: "Clients · la fiche d’un client · onglet Circuit, sous le circuit de la gouvernance des risques", verif: "Une recommandation ou un risque du parc ne fait plus paraître le circuit de la gouvernance sur la fiche d’un client du parc seul.", aller: "clients" },
@@ -19589,6 +19629,519 @@ function fpAvantRenduParc(id) {
   }
   fpRendreCarte();
   return false;
+}
+
+/* ===== LE LIEN D'OFFICE : TOUTE MACHINE QUI ENTRE AU PARC EST RELIÉE À LA FICHE DE SON MODÈLE (patch 233, 01/12/2026) =====
+   Demande de JB du 01/12/2026 : « automatise moi les liaisons dès qu'un véhicule rentre dans le suivi de parc d'un client, idem
+   pour les fiches constructeurs ». Avant ce patch une quinzaine de portes posaient la référence du modèle une à une, aucune ne
+   posait le lien (specId), et la machine déclarée par le client depuis son espace entrait sans rien.
+   La règle tient ici, à un endroit : a1LienOffice(kind, machine, { source, cree }).
+     - à la création : le jour et la porte de l'entrée (entreeLe, entreePar), puis la référence du modèle là où elle manque
+       (a1AutoSpecApply : une valeur donnée par le client n'est jamais remplacée) ;
+     - à la création comme à la mise à jour : le lien à la fiche du modèle (specId) quand la bibliothèque le connaît.
+   Qui l'appelle : la porte unique d'écriture (a1EcrireMachine, à ses trois sorties ; à la mise à jour seulement quand
+   l'écriture apporte une marque ou un modèle, pour ne pas chercher une fiche à chaque ligne d'un relevé), et les deux
+   écritures qui ne passent pas par elle : la machine déclarée par le client (a1ParcAppliquerEvenement) et la carte grise lue
+   par photo (lectureAppliquerVehicule). Une restauration n'est pas une entrée au parc : elle remet la machine telle quelle.
+   Relier n'est pas confirmer : le lien ne crée aucune règle d'entretien. Le plan de la fiche reste « plan constructeur, à
+   confirmer », interne, tant que le client ne l'a pas confirmé (a1PeriodicitePour ne lit que les règles du client).
+   Un modèle nommé que la bibliothèque ne connaît pas entre dans la file des fiches à chercher (a1FichesAChercher). La file
+   se calcule, elle ne s'enregistre pas : la fiche ajoutée, le modèle en sort seul. Rien n'est inventé pour lui.
+   Banc : check_lien_office.js. */
+var A1_LIEN_HORS = ["restauration"];
+function a1LienModeleNomme(m) { return !!(m && String(m.marque || "").trim() && String(m.modele || "").trim()); }
+/* Rend { pose, relie, specId, etat } : pose, la référence vient d'être posée ; relie, le lien vient d'être posé ;
+   etat : "reliee", "a-chercher" (modèle nommé, inconnu de la bibliothèque) ou "sans-modele". */
+function a1LienOffice(kind, m, o) {
+  o = o || {}; if (!m) return null;
+  var k = kind === "gen" ? "gen" : "fleet", src = String(o.source || ""), r = { pose: false, relie: false, specId: "", etat: "" };
+  if (A1_LIEN_HORS.indexOf(src) >= 0) return r;
+  if (o.cree) {
+    if (!m.entreeLe) m.entreeLe = todayISO();
+    if (!m.entreePar && src) m.entreePar = src;
+    try { r.pose = !!a1AutoSpecApply(m, k); } catch (e) { r.pose = false; }
+  }
+  var s = null;
+  try { s = a1SpecDeMachine(k, m); } catch (e) { s = null; }
+  if (s && s.id) { if (m.specId !== s.id) { m.specId = s.id; r.relie = true; } r.specId = s.id; r.etat = "reliee"; }
+  else r.etat = a1LienModeleNomme(m) ? "a-chercher" : "sans-modele";
+  return r;
+}
+/* La file des fiches à chercher : les modèles nommés, en service chez un client non archivé, sans fiche dans la bibliothèque.
+   Un groupe par modèle : { kind, cle, lib, marque, modele, machines, clients, depuis }. La liste porte aussi « sansModele »,
+   le nombre de machines qui n'ont ni marque ni modèle : elles ne peuvent pas être reliées, et le disent. */
+function a1FichesAChercher(cid) {
+  var G = {}, ordre = [], sans = 0, actifs = {};
+  (DB.clients || []).forEach(function (c) { if (c && c.status !== "archive") actifs[c.id] = 1; });
+  ["fleet", "gen"].forEach(function (kind) {
+    (DB[kind === "gen" ? "a1gensets" : "a1vehicles"] || []).forEach(function (m) {
+      if (!m || m.statut === "cede" || !m.clientId || !actifs[m.clientId] || (cid && m.clientId !== cid)) return;
+      var s = null; try { s = a1SpecDeMachine(kind, m); } catch (e) { s = null; }
+      if (s) return;
+      if (!a1LienModeleNomme(m)) { sans++; return; }
+      var lib = a1ModeleLib(m), cle = a1NameKey(lib), k = kind + "|" + cle;
+      if (!G[k]) { G[k] = { kind: kind, cle: cle, lib: lib, marque: String(m.marque).trim(), modele: String(m.modele).trim(), machines: [], clients: [], depuis: "" }; ordre.push(k); }
+      var g = G[k], d = String(m.entreeLe || m.createdAt || "").slice(0, 10);
+      g.machines.push(m); if (g.clients.indexOf(m.clientId) < 0) g.clients.push(m.clientId);
+      if (d && (!g.depuis || d < g.depuis)) g.depuis = d;
+    });
+  });
+  var l = ordre.map(function (k) { return G[k]; }).sort(function (a, b) { return b.machines.length - a.machines.length || a.lib.localeCompare(b.lib, "fr"); });
+  l.sansModele = sans;
+  return l;
+}
+/* Les entrées au parc, la plus récente d'abord (le même jour, la dernière écrite d'abord) : la machine, son client, le jour, la porte, et ce que le lien a donné
+   ("reliee", "connue" quand la fiche existe sans que le lien soit posé, "a-chercher", "sans-modele"). Une machine d'avant
+   ce patch, sans date d'entrée, n'y est pas. */
+function a1EntreesAuParc(cid, max) {
+  var out = [], rang = 0;
+  ["fleet", "gen"].forEach(function (kind) {
+    (DB[kind === "gen" ? "a1gensets" : "a1vehicles"] || []).forEach(function (m) {
+      if (!m || !m.clientId || (cid && m.clientId !== cid)) return;
+      var le = String(m.entreeLe || m.createdAt || "").slice(0, 10); if (!le) return;
+      var s = null; try { s = a1SpecDeMachine(kind, m); } catch (e) { s = null; }
+      out.push({ kind: kind, m: m, clientId: m.clientId, le: le, par: String(m.entreePar || m.source || ""), spec: s || null, rang: rang++, etat: s ? (m.specId === s.id ? "reliee" : "connue") : (a1LienModeleNomme(m) ? "a-chercher" : "sans-modele") });
+    });
+  });
+  out.sort(function (a, b) { return b.le.localeCompare(a.le) || (b.kind === a.kind ? b.rang - a.rang : (a.kind === "gen" ? 1 : -1)); });   /* le même jour : la dernière écrite d'abord */
+  return max ? out.slice(0, max) : out;
+}
+
+/* ===== L'ÉCRAN « DOCUMENTATION TECHNIQUE » DU PROGRAMME DE PARC (patch 234, 01/12/2026) =================================
+   Demande de JB du 01/12/2026 : « un espace documentation pour les fiches de périodicité des véhicules », « idem pour les
+   fiches constructeurs », « classe les documentations par ordre ». Planche validée le même jour (maquettes/
+   maintenance_documentation/2_espace_documentation) : un écran du Programme de parc, interne, qui remplace la fenêtre
+   « Bibliothèque des fiches » ; à gauche la recherche, trois filtres et la liste classée par famille, marque et modèle ; à
+   droite la page du modèle : fiche constructeur, fiche de périodicité en deux colonnes (usage normal, usage sévère) avec la
+   source de chaque ligne, machines qui s'en servent avec leur client et son usage, impression.
+   Règles tenues ici :
+     - rien n'est inventé : une valeur absente se dit absente ; la bibliothèque ne porte aucun plan d'entretien au 01/12/2026,
+       l'écran le dit et propose de joindre le carnet du constructeur, de chercher par l'assistant ou de saisir le plan ;
+     - aucune fiche n'est reclassée : cinq familles en premier niveau, la catégorie d'origine reste écrite sous le modèle ;
+     - relier n'est pas confirmer : le plan de la fiche reste « à confirmer » ; il ne devient la règle d'un client que par
+       ses périodicités (openA1PeriodicitesModeles) ; la feuille imprimée porte « projet, à confirmer » tant qu'il ne l'a pas fait ;
+     - l'usage (normal ou sévère) se choisit par client (c.parcUsage) et se lit dans le calcul des échéances
+       (a1PeriodiciteEffective, appelée par a1MaintStatus et a1EcheancesSansDepart) : en usage sévère, l'intervalle sévère
+       remplace l'intervalle normal là où il est renseigné (sur la règle du client, sinon, pour une règle reprise du
+       constructeur, sur le plan de la fiche du modèle) ; ailleurs l'intervalle normal reste. Son réglage par la direction du
+       client, dans son espace, vient avec le lot de la maintenance ;
+     - une fiche du catalogue à laquelle on a ajouté un plan ou une pièce est marquée « enrichie » : le rechargement du
+       catalogue ne la remplace plus ;
+     - l'écran est interne : il n'est pas dans les écrans du mode présentation, aucun espace de client ne le lit.
+   Les titres des cartes sont des h3 : la navigation du Cockpit range en onglets les cartes titrées par un h2, ce qui ne doit
+   pas arriver dans le panneau. La liste et le panneau sont la mise en page commune (lvDuoHtml, lvPanneauHtml).
+   Banc : check_doc_technique.js. */
+var DT_FAMILLES = [["vl", "Véhicules légers", "véhicule léger", ["Berline / Citadine", "SUV / 4x4", "Pick-up", "Utilitaire / Fourgon"]], ["pl", "Camions et bus", "camion ou bus", ["Camion / PL", "Bus / Minibus"]], ["moto", "Motos et tricycles", "moto ou tricycle", ["Moto", "Tricycle / Tuk-tuk"]], ["engin", "Engins", "engin", ["Engin / TP"]], ["ge", "Groupes électrogènes", "groupe électrogène", []]];
+var DT_ETATS = { complete: ["dt-ok", "complète"], "a-confirmer": ["dt-ac", "à confirmer"], partielle: ["dt-pa", "partielle"], manquante: ["dt-ma", "manquante"] };
+var DT_ETAT = { filtre: "service", q: "", choix: "" };
+var DT_SEVERE = "pistes, poussière, charges lourdes, trajets courts répétés";
+var DT_PORTES = { "classeur client": "classeur du client", "déclaré par le client": "déclaré par le client depuis son espace", "saisie": "saisie dans le Cockpit", "mise en route sur site": "mise en route sur site", "export GPS": "export de géolocalisation", "carte grise": "carte grise lue par photo", "carte-grise": "carte grise lue par photo", "collage": "tableau collé", "CSV collé": "tableau collé", "import journal quotidien": "journal quotidien des groupes", "import tableau de bord": "tableau de bord importé", "collage tableau de bord": "tableau de bord collé" };
+var DT_CSS = '.dt-rech{display:flex;gap:8px;align-items:center;margin-bottom:8px}.dt-rech input{flex:1;min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}.dt-fil{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.dt-fil button{font:inherit;font-size:11.5px;border:1px solid var(--line);border-radius:14px;padding:3px 10px;background:#fff;color:var(--ink);white-space:nowrap;cursor:pointer}.dt-fil button.dt-a{background:var(--navy);border-color:var(--navy);color:#fff}.dt-fil button b{font-weight:700;margin-left:4px}.lv-bib tr.dt-mq td{padding:7px 10px 1px;font-size:11px;font-weight:700;color:var(--navy);cursor:default;border-bottom:none}table.clickrows.lv-bib tbody tr.dt-mq:hover{background:none;box-shadow:none}.lv-bib tr.dt-md td{padding-top:5px;padding-bottom:7px}.lv-bib tr.dt-md td:first-child{padding-left:22px}.lv-bib tr.lv-gr td small{font-weight:500;letter-spacing:0;text-transform:none;margin-left:6px;font-size:11px}.dt-e{font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}.dt-e.dt-ok{color:var(--green)}.dt-e.dt-ac{color:#B45309}.dt-e.dt-pa{color:#5B6B7A}.dt-e.dt-ma{color:#B91C1C}.dt-t{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.dt-t h3,h3.dt-h{font-size:14.5px;color:var(--navy);margin:0;letter-spacing:.005em;font-weight:700}.dt-v{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}.dt-v div{background:var(--cream);border-radius:9px;padding:9px 10px;min-width:0}.dt-v b{display:block;font-size:17px;color:var(--navy);line-height:1.15}.dt-v span{display:block;font-size:10.5px;color:var(--muted);margin-top:3px}.dt-s{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.45}.dt-pj{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding:7px 10px;border:1px dashed var(--line);border-radius:9px;font-size:12px}.dt-cl td{background:var(--cream);font-size:12px}.dt-n{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;border:1px solid currentColor;border-radius:9px;padding:0 6px;margin-left:5px;vertical-align:1px;white-space:nowrap}.dt-n.dt-i{color:var(--muted)}.dt-n.dt-j{color:#8A6A1F;background:#FBF3DC}.dt-en{display:grid;grid-template-columns:86px 1fr;gap:4px 12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:12.5px;line-height:1.45}.dt-en:last-child{border-bottom:none}.dt-en .dt-d{color:var(--muted);font-size:11.5px}.dt-en .dt-q{color:var(--muted);font-size:12px}#scr-a1doc .lv-hote > .card{margin:0 0 10px}#scr-a1doc .lv-hote > .card:last-child{margin-bottom:0}.dt-pl input{width:78px;padding:6px 7px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12.5px}.dt-pl input.dt-src{width:150px}@media(max-width:700px){.dt-v{grid-template-columns:repeat(2,minmax(0,1fr))}}body.dark .dt-rech input,body.dark .dt-fil button{background:#1a2532;color:#e6e9ee;border-color:#2b3a4d}body.dark .dt-fil button.dt-a{background:#e6e9ee;border-color:#e6e9ee;color:#0E2438}body.dark .dt-v div,body.dark .dt-cl td{background:#1a2532}body.dark .dt-v b,body.dark .dt-t h3,body.dark h3.dt-h,body.dark .lv-bib tr.dt-mq td{color:#e6e9ee}body.dark .dt-n.dt-j{background:#3a3116;color:#E3CD8F}';
+
+/* ---------- l'usage du parc d'un client, et la règle qui en découle ---------- */
+function a1ClientUsage(cid) { var c = (DB.clients || []).find(function (x) { return x.id === cid; }); return c && c.parcUsage === "severe" ? "severe" : "normal"; }
+/* L'intervalle sévère d'une règle : celui que porte la règle elle-même, sinon, pour une règle reprise du constructeur, celui
+   du plan de la fiche du modèle. Rend { u, mois } ou null ; u est en km pour un véhicule, en heures pour un groupe. */
+function a1PeriodiciteSevere(p, kind, machine) {
+  var lire = function (x) { if (!x) return null; var u = kind === "gen" ? (+x.heures || +x.h || 0) : (+x.km || 0), m = +x.mois || 0; return (u || m) ? { u: u, mois: m } : null; };
+  var s = lire(p && p.severe); if (s) return s;
+  if (!p || !machine || typeof machine === "string" || !a1PeriodiciteEstConstructeur(p)) return null;
+  var f = null; try { f = a1SpecDeMachine(kind, machine); } catch (e) { f = null; }
+  var x = f && f.entretien && f.entretien[p.famille];
+  return lire(x && x.severe);
+}
+/* La règle qui vaut pour une machine, selon l'usage de son client. En usage normal, c'est la règle elle-même. */
+function a1PeriodiciteEffective(clientId, kind, famille, machine) {
+  var p = a1PeriodicitePour(clientId, kind, famille, machine); if (!p) return null;
+  if (a1ClientUsage(clientId) !== "severe") return p;
+  var s = a1PeriodiciteSevere(p, kind, machine); if (!s) return p;
+  var o = Object.assign({}, p, { usage: "severe", base: p });
+  if (s.u) { if (kind === "gen") o.heures = s.u; else o.km = s.u; }
+  if (s.mois) o.mois = s.mois;
+  return o;
+}
+function dtUsagePoser(cid, usage) {
+  var c = (DB.clients || []).find(function (x) { return x.id === cid; }); if (!c) return false;
+  var u = usage === "severe" ? "severe" : "normal"; if (a1ClientUsage(cid) === u) return false;
+  c.parcUsage = u; c.parcUsageLe = todayISO(); c.parcUsagePar = "BSM";
+  try { if (typeof a1OtRafraichir === "function") a1OtRafraichir(cid); } catch (e) { }
+  save(); dtRendre();
+  toast((u === "severe" ? "Usage sévère" : "Usage normal") + " pour " + (c.company || "ce client") + " : ses échéances se recalculent" + (u === "severe" ? " là où un intervalle sévère est renseigné." : "."));
+  return true;
+}
+
+/* ---------- les données de l'écran ---------- */
+function dtNombre(v, unite) { var n = +v; if (!(n > 0)) return ""; return String(Math.round(n * 10) / 10).replace(".", ",") + (unite ? " " + unite : ""); }
+function dtPl(n, un, pls) { return n + " " + (n > 1 ? pls : un); }
+function dtFamille(cle) { for (var i = 0; i < DT_FAMILLES.length; i++) if (DT_FAMILLES[i][0] === cle) return DT_FAMILLES[i]; return DT_FAMILLES[0]; }
+/* La famille d'un modèle : celle de la catégorie de sa fiche ; sans fiche, celle que dit le type de la machine. */
+function dtFamilleDe(kind, s, m) {
+  if (kind === "gen") return ((s && s.engin) || (m && typeof a1EstEngin === "function" && a1EstEngin(m))) ? "engin" : "ge";
+  var cat = (s && s.category) || "";
+  for (var i = 0; i < DT_FAMILLES.length; i++) if (cat && DT_FAMILLES[i][3].indexOf(cat) >= 0) return DT_FAMILLES[i][0];
+  var t = norm(String((m && (m.type || m.genre)) || ""));
+  if (/camion|poids lourd|bus|minibus|autocar/.test(t)) return "pl";
+  if (/moto|tricycle|tuk|scooter/.test(t)) return "moto";
+  if (/engin|chantier/.test(t)) return "engin";
+  return "vl";
+}
+/* Les opérations d'un plan d'entretien qui portent une valeur, dans l'ordre des familles du Cockpit. */
+function dtPlanFamilles(s) {
+  var p = (s && s.entretien) || {};
+  return A1_FAMILLES.map(function (f) { return f.cle; }).filter(function (k) { var x = p[k], v = x && x.severe; return !!x && !!(+x.km || +x.h || +x.heures || +x.mois || (v && (+v.km || +v.h || +v.heures || +v.mois))); });
+}
+function dtPer(x, kind) {
+  if (!x) return "";
+  var u = kind === "gen" ? (+x.heures || +x.h || 0) : (+x.km || 0), m = +x.mois || 0;
+  return [u ? u.toLocaleString("fr-FR") + (kind === "gen" ? " h" : " km") : "", m ? m + " mois" : ""].filter(Boolean).join(" ou ");
+}
+/* Les clients qui se servent d'un modèle : leurs machines, leur usage, et l'état de leurs périodicités pour ce modèle. */
+function dtClients(e) {
+  var G = {}, ordre = [];
+  e.machines.forEach(function (m) { if (!G[m.clientId]) { G[m.clientId] = { cid: m.clientId, machines: [] }; ordre.push(m.clientId); } G[m.clientId].machines.push(m); });
+  return ordre.map(function (cid) {
+    var g = G[cid], cles = [], etats = [];
+    g.machines.forEach(function (m) { var k = a1ModeleCle(m); if (k && cles.indexOf(k) < 0) cles.push(k); });
+    cles.forEach(function (k) { var pe = null; try { pe = a1ModelePeriodicitesEtat(cid, e.kind, k, g.machines.filter(function (m) { return a1ModeleCle(m) === k; })); } catch (x) { pe = null; } if (pe) etats.push(pe); });
+    var tous = function (v) { return etats.length > 0 && etats.every(function (p) { return p.etat === v; }); }, autres = etats.filter(function (p) { return p.etat !== "confirme" && p.etat !== "aucun"; });
+    g.nom = clientName(cid); g.usage = a1ClientUsage(cid); g.cle = cles[0] || "";
+    g.etat = (!etats.length || tous("aucun")) ? "aucun" : (tous("confirme") ? "confirme" : (autres.length ? autres[0].etat : "a-confirmer"));
+    g.libelle = A1_PER_ETATS[g.etat] || g.etat;
+    return g;
+  }).sort(function (a, b) { return String(a.nom).localeCompare(String(b.nom), "fr"); });
+}
+/* L'état d'un modèle : manquante (aucune fiche), partielle (une fiche, aucun plan ni règle), à confirmer, complète (fiche
+   non indicative, et chaque client qui s'en sert a confirmé ses périodicités). */
+function dtEtat(e) {
+  if (!e.spec) return "manquante";
+  var plan = dtPlanFamilles(e.spec).length, etats = e.clients.map(function (c) { return c.etat; });
+  if (!plan && etats.every(function (x) { return x === "aucun"; })) return "partielle";
+  if (!e.spec.provisional && etats.every(function (x) { return x === "confirme"; })) return "complete";
+  return "a-confirmer";
+}
+/* Toutes les lignes de l'écran : une par fiche de la bibliothèque, une par modèle en service que la bibliothèque ne connaît
+   pas. Une machine se range sous la fiche à laquelle elle est reliée. */
+function dtDonnees() {
+  var S = DB.a1specs || [], E = {}, ordre = [], actifs = {}, sans = 0;
+  (DB.clients || []).forEach(function (c) { if (c && c.status !== "archive") actifs[c.id] = 1; });
+  var poser = function (cle, o) { if (!E[cle]) { o.cle = cle; o.machines = []; E[cle] = o; ordre.push(cle); } return E[cle]; };
+  S.forEach(function (s) { if (!s || !s.id) return; poser("s:" + s.id, { kind: s.kind === "gen" ? "gen" : "fleet", spec: s, marque: String(s.brand || "").trim(), modele: String(s.model || "").trim(), cat: s.kind === "gen" ? "" : String(s.category || "") }); });
+  ["fleet", "gen"].forEach(function (kind) {
+    (DB[kind === "gen" ? "a1gensets" : "a1vehicles"] || []).forEach(function (m) {
+      if (!m || m.statut === "cede" || !m.clientId || !actifs[m.clientId]) return;
+      var s = null, e = null; try { s = a1SpecDeMachine(kind, m); } catch (x) { s = null; }
+      if (s && s.id && E["s:" + s.id]) e = E["s:" + s.id];
+      else if (a1LienModeleNomme(m)) e = poser("m:" + kind + ":" + a1ModeleCle(m), { kind: kind, spec: null, marque: String(m.marque).trim(), modele: String(m.modele).trim(), cat: "" });
+      else { sans++; return; }
+      e.machines.push(m);
+    });
+  });
+  var liste = ordre.map(function (k) { var e = E[k]; e.lib = (e.marque + " " + e.modele).trim(); e.fam = dtFamilleDe(e.kind, e.spec, e.machines[0]); e.clients = dtClients(e); e.etat = dtEtat(e); return e; });
+  return { liste: liste, par: E, specs: S.length, sansModele: sans };
+}
+function dtFiltree(D) {
+  var f = DT_ETAT.filtre, q = norm(String(DT_ETAT.q || "")), qc = a1NameKey(q);
+  return D.liste.filter(function (e) {
+    if (f === "service" ? !e.machines.length : (f === "chercher" ? e.etat !== "manquante" : !e.spec)) return false;
+    if (!q) return true;
+    var t = norm(e.lib + " " + e.cat + " " + dtFamille(e.fam)[1] + " " + e.machines.map(function (m) { return (m.plate || "") + " " + (m.name || ""); }).join(" "));
+    return q.split(/\s+/).every(function (mot) { return t.indexOf(mot) >= 0; }) || (qc.length > 2 && a1NameKey(t).indexOf(qc) >= 0);
+  });
+}
+
+/* ---------- la liste ---------- */
+function dtPastille(etat) { var x = DT_ETATS[etat] || DT_ETATS.partielle; return '<span class="dt-e ' + x[0] + '">' + x[1] + '</span>'; }
+function dtTableHtml(D) {
+  var L = dtFiltree(D), f = DT_ETAT.filtre, h = "";
+  h += '<tr class="dt-vue' + (!DT_ETAT.choix ? ' lv-sel' : '') + '" onclick="dtChoisir(\'\')"><td colspan="2"><b>Vue d’ensemble</b><span class="lv-di">la bibliothèque, les entrées au parc, ce qui reste à chercher</span></td></tr>';
+  DT_FAMILLES.forEach(function (F) {
+    var tous = D.liste.filter(function (e) { return e.fam === F[0]; }), nS = tous.filter(function (e) { return e.machines.length; }).length, nF = tous.filter(function (e) { return e.spec; }).length, nC = tous.filter(function (e) { return e.etat === "manquante"; }).length;
+    var compte = f === "chercher" ? (nC ? dtPl(nC, "modèle à chercher", "modèles à chercher") : "rien à chercher") : (f === "tout" ? dtPl(nF, "fiche", "fiches") : ((nS ? dtPl(nS, "modèle", "modèles") + " en service" : "aucun en service") + " · " + dtPl(nF, "fiche", "fiches")));
+    h += '<tr class="lv-gr"><td colspan="2">' + esc(F[1]) + '<small>' + compte + '</small></td></tr>';
+    var marque = null;
+    L.filter(function (e) { return e.fam === F[0]; }).sort(function (a, b) { return a.marque.localeCompare(b.marque, "fr") || a.modele.localeCompare(b.modele, "fr"); }).forEach(function (e) {
+      if (e.marque !== marque) { marque = e.marque; h += '<tr class="dt-mq"><td colspan="2">' + esc(marque || "Marque non renseignée") + '</td></tr>'; }
+      var n = e.machines.length, sous = (n ? dtPl(n, "machine", "machines") : "aucune machine en service") + (e.cat ? " · " + esc(e.cat.toLowerCase()) : (e.kind === "gen" && e.spec && +e.spec.kva > 0 ? " · " + dtNombre(e.spec.kva, "kVA") : ""));
+      h += '<tr class="dt-md' + (e.cle === DT_ETAT.choix ? ' lv-sel' : '') + '" onclick="dtChoisir(\'' + escJs(e.cle) + '\')"><td><b>' + esc(e.modele || e.lib) + '</b><span class="lv-di">' + sous + '</span></td><td class="t">' + dtPastille(e.etat) + '</td></tr>';
+    });
+  });
+  if (!L.length && DT_ETAT.q) h += '<tr class="dt-mq"><td colspan="2" style="font-weight:400;padding-bottom:9px">Aucun modèle ne correspond à « ' + esc(DT_ETAT.q) + ' » dans cette vue.' + (f !== "tout" ? ' <button class="cta ghost sm" onclick="dtFiltrer(\'tout\')">Chercher dans toute la bibliothèque</button>' : '') + '</td></tr>';
+  return '<div class="card lv-carte"><table class="clickrows lv-bib"><thead><tr><th>Famille, marque, modèle</th><th></th></tr></thead><tbody data-paged="1">' + h + '</tbody></table></div>';
+}
+function dtGaucheHtml(D) {
+  var nE = D.liste.filter(function (e) { return e.machines.length; }).length, nC = D.liste.filter(function (e) { return e.etat === "manquante"; }).length;
+  var puce = function (cle, lib, n) { return '<button type="button" class="' + (DT_ETAT.filtre === cle ? 'dt-a' : '') + '" onclick="dtFiltrer(\'' + cle + '\')">' + lib + '<b>' + n + '</b></button>'; };
+  return '<div class="dt-rech"><input id="dt-q" type="search" placeholder="Chercher une marque, un modèle, une plaque…" value="' + esc(DT_ETAT.q || "") + '" oninput="dtChercher(this.value)"></div>'
+    + '<div class="dt-fil">' + puce("service", "En service", nE) + puce("chercher", "À chercher", nC) + puce("tout", "Toute la bibliothèque", D.specs) + '</div>'
+    + '<div id="dt-table">' + dtTableHtml(D) + '</div>'
+    + '<div class="lv-pied">Classé par famille, puis par marque, puis par modèle. La catégorie d’origine reste écrite sous le modèle.</div>';
+}
+
+/* ---------- la vue d'ensemble ---------- */
+function dtPorte(par) { var p = String(par || ""); return DT_PORTES[p] || p || "porte non notée"; }
+function dtEntreesHtml() {
+  var L = (typeof a1EntreesAuParc === "function") ? a1EntreesAuParc("") : [], G = {}, ordre = [];
+  L.forEach(function (x) { var k = x.le + "|" + x.par + "|" + x.clientId; if (!G[k]) { G[k] = []; ordre.push(k); } G[k].push(x); });
+  var bloc = function (date, quoi, d, tag, suite) { return '<div class="dt-en"><span class="dt-d">' + date + '</span><div><b>' + quoi + '</b> <span class="dt-q">' + d + '</span><br>' + tag + ' ' + suite + '</div></div>'; };
+  var tagDe = function (x) { return x.etat === "reliee" ? '<span class="badge b-green">reliée d’office</span>' : (x.etat === "a-chercher" ? '<span class="badge b-orange">fiche à chercher</span>' : (x.etat === "connue" ? '<span class="badge b-orange">fiche connue, lien à poser</span>' : '<span class="badge">modèle à préciser</span>')); };
+  var suiteDe = function (x) {
+    if (x.etat === "reliee" || x.etat === "connue") { var ref = x.kind === "gen" ? dtNombre(x.m.consoTheoLh, "L/h") : dtNombre(x.m.consoTheo, "L/100 km"); return "à la fiche " + esc(a1SpecLabel(x.spec)) + (ref ? " : référence " + ref + ((x.spec && x.spec.provisional) ? ", indicative" : "") : "") + "."; }
+    if (x.etat === "a-chercher") return "modèle inconnu de la bibliothèque : il entre dans la file des fiches à chercher.";
+    return "ni marque ni modèle : elle ne peut pas être reliée tant qu’ils manquent.";
+  };
+  var h = "", n = 0;
+  ordre.forEach(function (k) {
+    if (n >= 8) return; var g = G[k], x0 = g[0];
+    if (g.length >= 4) {
+      var nr = g.filter(function (x) { return x.etat === "reliee"; }).length, nc = g.filter(function (x) { return x.etat === "a-chercher"; }).length, ns = g.length - nr - nc;
+      h += bloc(frDate(x0.le), dtPl(g.length, "machine", "machines"), esc(dtPorte(x0.par)) + " · " + esc(clientName(x0.clientId)), '<span class="badge b-green">' + nr + ' reliée' + (nr > 1 ? 's' : '') + ' d’office</span>', "chacune à la fiche de son modèle" + (nc ? " ; " + nc + " d’un modèle à chercher" : "") + (ns ? " ; " + ns + " sans marque ni modèle, ou à relier" : "") + "."); n++;
+    } else g.forEach(function (x) { if (n >= 8) return; h += bloc(frDate(x.le), esc(x.m.plate || x.m.name || "") + (a1ModeleLib(x.m) ? " · " + esc(a1ModeleLib(x.m)) : ""), esc(dtPorte(x.par)) + " · " + esc(clientName(x.clientId)), tagDe(x), suiteDe(x)); n++; });
+  });
+  if (!h) h = '<div class="dt-s">Aucune entrée datée pour l’instant. Les machines entrées avant cette version n’ont pas de date d’entrée ; elles sont reliées à la fiche de leur modèle quand même.</div>';
+  return '<div class="card"><div class="dt-t"><h3>Entrées au parc</h3><span style="font-size:12px;color:var(--muted)">les plus récentes</span></div>' + h
+    + '<div class="hint" style="margin-top:8px">Le lien se pose à l’entrée de la machine, quelle que soit la porte : import, déclaration du client, mise en route sur site, GPS, saisie.</div></div>';
+}
+function dtVueHtml(D) {
+  var S = DB.a1specs || [], nInd = S.filter(function (s) { return s.provisional; }).length, nPlan = S.filter(function (s) { return dtPlanFamilles(s).length; }).length;
+  var parFam = DT_FAMILLES.map(function (F) { return [F, D.liste.filter(function (e) { return e.fam === F[0] && e.spec; }).length]; });
+  var service = D.liste.filter(function (e) { return e.machines.length; }), nMach = service.reduce(function (s, e) { return s + e.machines.length; }, 0), nRel = service.reduce(function (s, e) { return s + (e.spec ? e.machines.filter(function (m) { return m.specId === e.spec.id; }).length : 0); }, 0), chercher = D.liste.filter(function (e) { return e.etat === "manquante"; });
+  var bib = '<div class="card"><div class="dt-t"><h3>La bibliothèque</h3><span class="badge' + (nPlan ? ' b-orange' : '') + '">' + (nPlan ? dtPl(nPlan, "plan d’entretien", "plans d’entretien") : "aucun plan d’entretien") + '</span></div>'
+    + '<div class="dt-v"><div><b>' + D.specs + '</b><span>' + (D.specs > 1 ? "fiches" : "fiche") + '</span></div><div><b>' + nInd + '</b><span>repères indicatifs, à confirmer</span></div><div><b>' + nPlan + '</b><span>avec un plan d’entretien</span></div><div><b>' + S.filter(function (s) { return s.piece; }).length + '</b><span>avec la pièce d’origine jointe</span></div></div>'
+    + '<div class="dt-s">' + parFam.map(function (x) { return x[1] + " " + x[0][1].toLowerCase(); }).join(" · ") + '.</div>'
+    + '<div class="dt-s" style="color:var(--ink)">' + (nPlan ? dtPl(nPlan, "fiche porte", "fiches portent") + " un plan d’entretien ; les autres attendent le leur." : "Aucune fiche ne porte encore de plan d’entretien : la fiche de périodicité de chaque modèle reste à remplir.") + ' Le plan se joint (carnet du constructeur), se cherche par l’assistant ou se saisit, modèle par modèle. Rien n’est deviné.</div></div>';
+  var svc = '<div class="card"><div class="dt-t"><h3>En service</h3></div>'
+    + '<div class="dt-v"><div><b>' + service.length + '</b><span>' + (service.length > 1 ? "modèles en service" : "modèle en service") + '</span></div><div><b>' + nRel + ' / ' + nMach + '</b><span>machines reliées à leur fiche</span></div><div><b>' + chercher.length + '</b><span>' + (chercher.length > 1 ? "modèles à chercher" : "modèle à chercher") + '</span></div><div><b>' + D.sansModele + '</b><span>' + (D.sansModele > 1 ? "machines" : "machine") + ' sans marque ni modèle</span></div></div>'
+    + (chercher.length ? '<div class="dt-s" style="color:var(--ink)">À chercher : ' + chercher.slice(0, 6).map(function (e) { return '<a href="#" onclick="dtChoisir(\'' + escJs(e.cle) + '\');return false" style="color:var(--navy);font-weight:600">' + esc(e.lib) + '</a> (' + e.machines.length + ')'; }).join(", ") + (chercher.length > 6 ? "…" : "") + '.</div>' : '')
+    + (D.sansModele ? '<div class="dt-s">Une machine sans marque ni modèle ne peut pas être reliée : complète sa fiche depuis l’écran Parc.</div>' : '') + '</div>';
+  return lvPanneauHtml({ id: "dt-volet", titre: "Vue d’ensemble", sous: "", boutons: [], ligne: "La bibliothèque des fiches, ce qui est en service, ce qui est entré au parc.", corps: bib + svc + dtEntreesHtml() });
+}
+
+/* ---------- la page d'un modèle ---------- */
+function dtSousTitre(e) {
+  var F = dtFamille(e.fam), s = e.spec;
+  return [F[2], e.cat ? e.cat.toLowerCase() : "", s && s.kind !== "gen" && s.motorisation ? String(s.motorisation).toLowerCase() : ""].filter(Boolean).join(", ");
+}
+function dtSourceTexte(s) { var t = String(s.source || "").replace(/\s+—\s+/g, ", ").replace(/\s+/g, " ").trim().replace(/\.$/, ""); return /^(Valeur|Référence) /.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
+function dtConstructeurHtml(e) {
+  var s = e.spec, gen = e.kind === "gen", tuile = function (v, lib) { return '<div><b>' + (v || "—") + '</b><span>' + lib + (v ? "" : " : non renseigné") + '</span></div>'; };
+  var tuiles = gen
+    ? tuile(dtNombre(s.kva, "kVA"), "puissance") + tuile(dtNombre(s.kw, "kW"), "puissance active") + tuile(dtNombre(s.consoTheoLh, "L/h"), "consommation à pleine charge") + tuile(dtNombre(s.cosPhi, ""), "cos φ")
+    : tuile(dtNombre(s.consoTheo, "L/100 km"), "consommation de référence") + tuile(dtNombre(s.reservoir, "L"), "réservoir") + tuile(dtNombre(s.puissance, "ch"), "puissance") + tuile(esc(s.motorisation || ""), "motorisation");
+  var src = dtSourceTexte(s), liens = (Array.isArray(s.sources) && s.sources.length && typeof rechercheSourcesHtml === "function") ? rechercheSourcesHtml(s.sources) : "";
+  var piece = s.piece
+    ? '<span><b>Pièce d’origine</b> : ' + esc(s.piece.nom || "fichier") + ', jointe le ' + frDate(s.piece.le) + '.</span><button class="cta ghost sm" onclick="a1FileOpen(\'spec_' + escJs(s.id) + '\')">Ouvrir</button><button class="cta ghost sm" onclick="document.getElementById(\'dt-piece\').click()">Remplacer</button>'
+    : '<span style="color:var(--muted)">Pièce d’origine : aucune.</span><button class="cta ghost sm" onclick="document.getElementById(\'dt-piece\').click()">Joindre la fiche du constructeur</button>';
+  return '<div class="card"><div class="dt-t"><h3>Fiche constructeur</h3>' + (s.provisional ? '<span class="badge b-orange">repère indicatif, à confirmer</span>' : '<span class="badge b-green">fiche du constructeur</span>') + '</div>'
+    + '<div class="dt-v">' + tuiles + '</div>'
+    + '<div class="dt-s">Source : ' + (src ? esc(src) + '.' : 'non précisée.') + (liens ? ' ' + liens : '') + '</div>'
+    + '<div class="dt-pj">' + piece + '<input type="file" id="dt-piece" style="display:none" accept=".pdf,image/*,.xlsx,.xls,.csv" onchange="dtPieceJoindre(\'' + escJs(s.id) + '\',this)">' + dtChercherBouton(e) + '</div></div>';
+}
+/* Le bouton de la recherche par l'assistant, quand elle peut partir de ce modèle (une machine en service le porte). */
+function dtChercherBouton(e) {
+  var m = e.machines.filter(function (x) { return a1LienModeleNomme(x); })[0]; if (!m) return "";
+  var engin = e.kind === "gen" && typeof a1EstEngin === "function" && a1EstEngin(m);   /* pas d'évaluation de texte : la politique de sécurité de la page l'interdit */
+  var dispo = e.kind !== "gen" ? typeof rechercheConstructeurPour === "function" : (engin ? typeof rechercheConstructeurEngin === "function" : typeof rechercheConstructeurGroupe === "function");
+  if (!dispo) return "";
+  return '<button class="cta ghost sm" onclick="dtChercherAssistant(\'' + escJs(e.cle) + '\')" title="L’assistant cherche la fiche et le plan d’entretien du constructeur, avec leurs sources ; ce qu’il trouve reste à confirmer">Chercher par l’assistant</button>';
+}
+function dtLigneSource(s, x) { var d = (Array.isArray(s.sources) && s.sources[0]) ? (s.sources[0].domaine || (typeof rechercheDomaine === "function" ? rechercheDomaine(s.sources[0].url) : "")) : ""; return (x && x.source) ? String(x.source) : (d ? "constructeur (" + d + ")" : "source non précisée"); }
+function dtPeriodiciteHtml(e) {
+  var s = e.spec, fams = dtPlanFamilles(s), n = e.clients.length, conf = e.clients.filter(function (c) { return c.etat === "confirme"; }).length;
+  var badge = !fams.length ? '<span class="badge">aucun plan</span>' : (n && conf === n ? '<span class="badge b-green">confirmé par ' + (n > 1 ? "les " + n + " clients" : "le client") + '</span>' : '<span class="badge b-orange">plan constructeur, à confirmer</span>');
+  if (!fams.length) return '<div class="card"><div class="dt-t"><h3>Fiche de périodicité</h3>' + badge + '</div>'
+    + '<div class="dt-s" style="font-size:12.5px;color:var(--ink)">Aucun plan d’entretien sur cette fiche. La bibliothèque n’en porte pas encore : il se joint, se cherche ou se saisit. Tant qu’il manque, les échéances de ce modèle suivent les périodicités du client, s’il en a.</div>'
+    + '<div class="dt-pj"><button class="cta sm" onclick="dtPlanOuvrir(\'' + escJs(s.id) + '\')">Saisir le plan</button>' + dtChercherBouton(e) + '<span style="color:var(--muted)">Deux colonnes : usage normal, usage sévère.</span></div></div>';
+  var lignes = fams.map(function (k) { var x = s.entretien[k]; return '<tr><td><b>' + esc(a1FamilleLabel(k)) + '</b></td><td>' + (dtPer(x, e.kind) || "—") + '</td><td>' + (dtPer(x.severe, e.kind) || '<span style="color:var(--muted)">non renseigné</span>') + '</td><td style="font-size:11.5px;color:var(--muted)">' + esc(dtLigneSource(s, x)) + '</td></tr>'; }).join("");
+  return '<div class="card"><div class="dt-t"><h3>Fiche de périodicité</h3>' + badge + '</div>'
+    + '<div style="overflow-x:auto;margin-top:8px"><table style="font-size:12.5px"><thead><tr><th>Opération</th><th>Usage normal</th><th>Usage sévère</th><th>Source</th></tr></thead><tbody>' + lignes + '</tbody></table></div>'
+    + '<div class="dt-s">Usage sévère : ' + DT_SEVERE + '. La colonne se choisit par client, pour tout son parc.</div>'
+    + '<div class="dt-pj"><button class="cta ghost sm" onclick="dtPlanOuvrir(\'' + escJs(s.id) + '\')">Modifier le plan</button>' + (s.planLe ? '<span style="color:var(--muted)">Plan saisi le ' + frDate(s.planLe) + '.</span>' : '') + '</div></div>';
+}
+function dtMachineLigne(m, c) {
+  var recent = m.entreeLe && typeof a1GmaoJours === "function" && a1GmaoJours(m.entreeLe) !== null && a1GmaoJours(m.entreeLe) >= -30;
+  return '<tr><td><b>' + esc(m.plate || m.name || "") + '</b>' + (recent ? '<span class="dt-n dt-j">entrée le ' + frDate(m.entreeLe) + '</span>' : '') + '</td><td>' + esc(m.site || "") + '</td><td style="font-size:12px;color:var(--muted)">' + (m.entreePar ? "reliée d’office · " + esc(dtPorte(m.entreePar)) : "reliée à la fiche") + '</td></tr>';
+}
+function dtMachinesHtml(e) {
+  var s = e.spec, n = e.machines.length, corps = "";
+  e.clients.forEach(function (c) {
+    var sev = c.usage === "severe", sevDispo = dtPlanFamilles(s).some(function (k) { var v = s.entretien[k].severe; return v && (+v.km || +v.h || +v.heures || +v.mois); });
+    var etat = c.etat === "confirme" ? "périodicités confirmées par le client" : (c.etat === "aucun" ? "aucune périodicité pour ce modèle" : (c.etat === "plan-constructeur" ? "plan relié, à confirmer avec le client" : "périodicités à confirmer avec le client"));
+    corps += '<tr class="dt-cl"><td colspan="3"><b>' + esc(c.nom) + '</b> · usage <b>' + (sev ? "sévère" : "normal") + '</b> · ' + etat + (c.etat === "confirme" ? '' : '<span class="dt-n dt-i">interne</span>')
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="cta ghost sm" onclick="dtUsagePoser(\'' + escJs(c.cid) + '\',\'' + (sev ? "normal" : "severe") + '\')" title="L’usage vaut pour tout le parc de ce client">' + (sev ? "Repasser en usage normal" : "Passer en usage sévère") + '</button>'
+      + (c.cle ? '<button class="cta ghost sm" onclick="openA1PeriodicitesModeles(\'' + escJs(c.cid) + '\',\'' + e.kind + '\',\'' + escJs(c.cle) + '\')" title="Les périodicités que ce client applique à ce modèle, et la case « confirmé par le client »">Confirmer avec le client</button>' : '')
+      + '<button class="cta ghost sm" onclick="dtImprimer(\'' + escJs(e.cle) + '\',\'' + escJs(c.cid) + '\')">Imprimer pour ce client</button></div>'
+      + (sev && !sevDispo ? '<div style="font-size:11.5px;color:#B45309;margin-top:5px">Usage sévère choisi, mais aucun intervalle sévère n’est renseigné pour ce modèle : l’usage normal s’applique.</div>' : '') + '</td></tr>';
+    corps += c.machines.map(function (m) { return dtMachineLigne(m, c); }).join("");
+  });
+  return '<div class="card"><div class="dt-t"><h3>Machines qui s’en servent (' + n + ')</h3><button class="cta ghost sm" onclick="a1ApplySpecPrompt(\'' + escJs(s.id) + '\')" title="Poser cette fiche sur une machine choisie">Appliquer à une machine</button></div>'
+    + (n ? '<div style="overflow-x:auto;margin-top:8px"><table style="font-size:12.5px"><thead><tr><th>Machine</th><th>Site</th><th>Lien</th></tr></thead><tbody>' + corps + '</tbody></table></div>' : '<div class="dt-s">Aucune machine en service ne se sert de cette fiche.</div>')
+    + '<div class="dt-s">Relier n’est pas confirmer : le plan sert au suivi interne dès qu’il est relié ; il ne devient la règle du client, et ne part dans ses documents, qu’une fois confirmé avec lui.</div></div>';
+}
+function dtPageHtml(e) {
+  var n = e.machines.length;
+  return lvPanneauHtml({ id: "dt-volet", titre: e.lib, sous: dtSousTitre(e), boutons: [["Imprimer la fiche", "dtImprimer('" + escJs(e.cle) + "')"], ["Modifier", "openA1SpecForm('" + escJs(e.spec.id) + "','" + e.kind + "')"], ["Supprimer", "deleteA1Spec('" + escJs(e.spec.id) + "')"]],
+    ligne: (n ? dtPl(n, "machine s’en sert", "machines s’en servent") : "aucune machine en service") + " · fiche du modèle : " + DT_ETATS[e.etat][1], corps: dtConstructeurHtml(e) + dtPeriodiciteHtml(e) + dtMachinesHtml(e) });
+}
+/* La page d'un modèle que la bibliothèque ne connaît pas : rien n'est inventé, ses machines attendent leur fiche. */
+function dtInconnuHtml(e) {
+  var n = e.machines.length, m0 = e.machines[0] || {}, echec = e.machines.map(function (m) { return String(m.rechercheEchecLe || ""); }).sort().pop();
+  var corps = '<div class="card" style="border-left:3px solid var(--red)"><div class="dt-t"><h3>Aucune fiche pour ce modèle</h3><span class="badge b-red">fiche manquante</span></div>'
+    + '<div class="dt-s" style="font-size:12.5px;color:var(--ink)">La bibliothèque ne connaît pas ce modèle. La recherche par l’assistant part seule à l’arrivée des données, quelques modèles à la fois ; ce qu’elle trouve entre ici avec ses sources et reste à confirmer. Rien n’est inventé en attendant.' + (echec ? ' Dernière recherche, le ' + frDate(echec) + ' : rien de sûr trouvé.' : '') + '</div>'
+    + '<div class="dt-pj">' + dtChercherBouton(e) + '<button class="cta ghost sm" onclick="openA1SpecImport(\'' + e.kind + '\')">Importer un PDF ou un Excel</button><button class="cta ghost sm" onclick="openA1SpecFormPrefilled({kind:\'' + e.kind + '\',brand:\'' + escJs(e.marque) + '\',model:\'' + escJs(e.modele) + '\'})">Saisir à la main</button></div></div>'
+    + '<div class="card"><div class="dt-t"><h3>' + (n > 1 ? "Machines qui attendent" : "Machine qui attend") + ' (' + n + ')</h3></div><div style="overflow-x:auto;margin-top:8px"><table style="font-size:12.5px"><tbody>'
+    + e.machines.map(function (m) { return '<tr><td><b>' + esc(m.plate || m.name || "") + '</b>' + (m.entreeLe ? '<span class="dt-n dt-j">entrée le ' + frDate(m.entreeLe) + '</span>' : '') + '</td><td>' + esc(clientName(m.clientId)) + (m.site ? ' · ' + esc(m.site) : '') + '</td></tr>'; }).join("") + '</tbody></table></div>'
+    + '<div class="dt-s">En attendant : sa consommation se mesure, elle ne se juge pas ; ses échéances suivent la règle générale du client, si elle existe.</div></div>';
+  return lvPanneauHtml({ id: "dt-volet", titre: e.lib, sous: "modèle inconnu de la bibliothèque", boutons: [], ligne: dtPl(n, "machine attend sa fiche", "machines attendent leur fiche"), corps: corps });
+}
+function dtDroiteHtml(D) {
+  var e = DT_ETAT.choix ? D.par[DT_ETAT.choix] : null;
+  if (DT_ETAT.choix && !e) DT_ETAT.choix = "";
+  return !e ? dtVueHtml(D) : (e.spec ? dtPageHtml(e) : dtInconnuHtml(e));
+}
+
+/* ---------- l'écran ---------- */
+function dtActif() { var el = (typeof document !== "undefined" && document.getElementById) ? document.getElementById("scr-a1doc") : null; return (el && el.classList && el.classList.contains("active")) ? el : null; }
+function dtEcranHtml(D) {
+  return '<style>' + DT_CSS + '</style><div class="pagetitle"><div><h1>📚 Documentation technique</h1><div class="sub">Programme de parc · les fiches constructeur et les fiches de périodicité, par modèle.</div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta gold" onclick="dtNouvelle(\'fiche\')">+ Fiche</button><button class="cta ghost" onclick="dtNouvelle(\'import\')">Importer un PDF ou un Excel</button></div></div>'
+    + '<div id="dt-corps">' + lvDuoHtml(dtGaucheHtml(D), dtDroiteHtml(D), "lv-etroite") + '</div>';
+}
+function dtRendre() {
+  var el = (typeof document !== "undefined" && document.getElementById) ? document.getElementById("scr-a1doc") : null; if (!el) return false;
+  try { a1SpecsRattacher(""); } catch (e) { }   /* une machine d'avant le lien d'office, dont le modèle a une fiche, est reliée ici */
+  var q = document.getElementById("dt-q"), focus = !!(q && document.activeElement === q);
+  el.innerHTML = dtEcranHtml(dtDonnees());
+  if (focus) { var q2 = document.getElementById("dt-q"); if (q2 && q2.focus) { q2.focus(); try { q2.setSelectionRange(q2.value.length, q2.value.length); } catch (e) { } } }
+  if (typeof navBarresPoser === "function") { try { navBarresPoser("a1doc"); } catch (e) { } }
+  if (typeof lvSuivreInstaller === "function") lvSuivreInstaller();
+  return true;
+}
+function renderA1Doc() { return dtRendre(); }
+/* Un choix ou une recherche ne redessinent que la liste et le panneau : le champ de recherche garde la main. */
+function dtPartiel(liste) {
+  if (typeof document === "undefined" || !document.getElementById) return false;
+  var D = dtDonnees(), t = document.getElementById("dt-table"), v = document.getElementById("dt-volet");
+  if (!t || !v) return dtRendre();
+  t.innerHTML = dtTableHtml(D);
+  if (!liste) { v.outerHTML = dtDroiteHtml(D); if (typeof lvSuivreInstaller === "function") lvSuivreInstaller(); }
+  return true;
+}
+function dtChoisir(cle) { DT_ETAT.choix = String(cle || ""); dtPartiel(false); if (typeof lvEtroit === "function" && lvEtroit() && typeof lvDescendre === "function") lvDescendre("dt-volet"); return false; }
+function dtChercher(q) { DT_ETAT.q = String(q || ""); return dtPartiel(true); }
+function dtFiltrer(f) { DT_ETAT.filtre = (f === "chercher" || f === "tout") ? f : "service"; return dtRendre(); }
+/* Ouvrir l'écran, sur une vue ou un modèle. Hors de l'écran (mode présentation), rien ne s'ouvre. */
+function dtOuvrir(o) {
+  if (o) { if (o.filtre) DT_ETAT.filtre = o.filtre; if (o.choix !== undefined) DT_ETAT.choix = o.choix; if (o.q !== undefined) DT_ETAT.q = o.q; }
+  try { if (typeof closeModal === "function") closeModal(); } catch (e) { }
+  if (typeof currentScreen !== "undefined" && currentScreen === "a1doc" && dtActif()) return dtRendre();
+  if (typeof setScreen === "function") setScreen("a1doc");
+  return !!dtActif();
+}
+/* La page d'un modèle, depuis une ligne du volet « Fiches constructeur » de l'écran Parc : par sa fiche, sinon par une de ses machines. */
+function dtOuvrirModele(kind, specId, machineId) {
+  var D = dtDonnees(), e = specId ? D.par["s:" + specId] : null;
+  if (!e && machineId) e = D.liste.filter(function (x) { return x.machines.some(function (m) { return m.id === machineId; }); })[0] || null;
+  return dtOuvrir({ filtre: e && !e.machines.length ? "tout" : "service", choix: e ? e.cle : "", q: "" });
+}
+function dtNouvelle(quoi) {
+  var e = DT_ETAT.choix ? dtDonnees().par[DT_ETAT.choix] : null, aller = function (kind) { if (quoi === "import") openA1SpecImport(kind); else openA1SpecForm("", kind); };
+  if (e) return aller(e.kind);
+  a1ChoixModal(quoi === "import" ? "Importer une fiche" : "Nouvelle fiche", "Pour quel type de machine ?", [{ txt: "Véhicule, camion, moto", cls: "", fn: function () { aller("fleet"); } }, { txt: "Groupe électrogène", fn: function () { aller("gen"); } }]);
+}
+/* La recherche par l'assistant, depuis la page d'un modèle : elle part d'une machine en service de ce modèle. */
+async function dtChercherAssistant(cle) {
+  var e = dtDonnees().par[cle], m = e ? e.machines.filter(function (x) { return a1LienModeleNomme(x); })[0] : null; if (!m) return false;
+  var r = null;
+  try { r = e.kind === "gen" ? ((typeof a1EstEngin === "function" && a1EstEngin(m)) ? await rechercheConstructeurEngin(m.id) : await rechercheConstructeurGroupe(m.id)) : await rechercheConstructeurPour(m.id); } catch (x) { r = null; }
+  try { a1SpecsRattacher(""); } catch (x) { }
+  var s = null; try { s = a1SpecDeMachine(e.kind, m); } catch (x) { s = null; }
+  if (s && s.id) DT_ETAT.choix = "s:" + s.id;
+  if (dtActif()) dtRendre();
+  return !!r;
+}
+
+/* ---------- la pièce d'origine et le plan d'entretien d'une fiche ---------- */
+/* Une fiche à laquelle on ajoute un plan ou une pièce n'est plus une simple fiche du catalogue : son rechargement la garde. */
+function dtEnrichir(s) { if (s && !s.enrichie) s.enrichie = todayISO(); return s; }
+async function dtPieceJoindre(specId, input) {
+  var s = (DB.a1specs || []).find(function (x) { return x.id === specId; }), f = input && input.files && input.files[0]; if (!s || !f) return false;
+  try { await a1FilePut("spec_" + s.id, f); } catch (e) { toast("⚠️ Pièce non enregistrée (" + ((e && e.message) || e) + ")."); return false; }
+  s.piece = { nom: String(f.name || "fichier"), type: String(f.type || ""), taille: +f.size || 0, le: todayISO() }; dtEnrichir(s);
+  save(); if (dtActif()) dtRendre(); toast("Pièce d’origine jointe à la fiche " + a1SpecLabel(s) + ".");
+  return true;
+}
+function dtPlanOuvrir(specId) {
+  var s = (DB.a1specs || []).find(function (x) { return x.id === specId; }); if (!s) return false;
+  var gen = s.kind === "gen", u = gen ? "h" : "km", plan = s.entretien || {};
+  var champ = function (id, v, cls) { return '<input id="' + id + '" type="' + (cls ? "text" : "number") + '"' + (cls ? ' class="' + cls + '"' : ' min="0"') + ' value="' + esc(v || "") + '">'; };
+  var lignes = A1_FAMILLES.filter(function (f) { return f.cle !== "autre" && (gen || f.cle !== "hydraulique"); }).map(function (f) {
+    var x = plan[f.cle] || {}, v = x.severe || {};
+    return '<tr><td style="padding:5px 8px"><b>' + esc(f.label) + '</b></td><td>' + champ("dp-" + f.cle + "-u", gen ? (+x.h || +x.heures || "") : (+x.km || "")) + '</td><td>' + champ("dp-" + f.cle + "-m", +x.mois || "") + '</td><td>' + champ("dp-" + f.cle + "-su", gen ? (+v.h || +v.heures || "") : (+v.km || "")) + '</td><td>' + champ("dp-" + f.cle + "-sm", +v.mois || "") + '</td><td>' + champ("dp-" + f.cle + "-src", x.source || "", "dt-src") + '</td></tr>';
+  }).join("");
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Fiche de périodicité — ' + esc(a1SpecLabel(s)) + '</h2>'
+    + '<div class="msub">Le plan d’entretien du constructeur pour ce modèle, opération par opération, en usage normal et en usage sévère (' + DT_SEVERE + '). Laisse vide ce que tu ne sais pas : rien n’est deviné. Le plan reste « à confirmer » : il ne devient la règle d’un client qu’une fois confirmé avec lui.</div>'
+    + '<style>' + DT_CSS + '</style><div style="max-height:52vh;overflow:auto"><table class="dt-pl" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;border-bottom:1px solid var(--line)"><th style="padding:6px 8px">Opération</th><th>Normal, tous les (' + u + ')</th><th>ou (mois)</th><th>Sévère, tous les (' + u + ')</th><th>ou (mois)</th><th>Source de la ligne</th></tr></thead><tbody>' + lignes + '</tbody></table></div>'
+    + '<div class="hint" style="margin-top:8px">La source se dit ligne par ligne : « constructeur, carnet p. 12 », « référence d’atelier »… Une ligne sans source s’affiche « source non précisée ».</div>'
+    + '<div class="modal-actions"><button class="cta" onclick="dtPlanEnregistrer(\'' + escJs(s.id) + '\')">Enregistrer le plan</button><button class="cta ghost" onclick="closeModal()">Annuler</button></div>');
+  return true;
+}
+function dtPlanEnregistrer(specId) {
+  var s = (DB.a1specs || []).find(function (x) { return x.id === specId; }); if (!s) return false;
+  var gen = s.kind === "gen", plan = Object.assign({}, s.entretien || {}), n = 0, lire = function (id) { var v = parseFloat(String(val(id) || "").replace(/\s/g, "").replace(",", ".")); return v > 0 ? v : 0; };
+  A1_FAMILLES.forEach(function (f) {
+    if (!document.getElementById("dp-" + f.cle + "-u")) return;
+    var u = lire("dp-" + f.cle + "-u"), m = lire("dp-" + f.cle + "-m"), su = lire("dp-" + f.cle + "-su"), sm = lire("dp-" + f.cle + "-sm"), src = String(val("dp-" + f.cle + "-src") || "").trim();
+    if (!u && !m && !su && !sm) { delete plan[f.cle]; return; }
+    var o = Object.assign({}, plan[f.cle] || {}); delete o.km; delete o.h; delete o.heures; delete o.severe; delete o.source;
+    if (gen) o.h = u; else o.km = u; o.mois = m;
+    if (su || sm) o.severe = gen ? { h: su, mois: sm } : { km: su, mois: sm };
+    if (src) o.source = src;
+    plan[f.cle] = o; n++;
+  });
+  s.entretien = plan; s.planLe = todayISO(); s.planPar = (currentUser && currentUser.login) || ""; dtEnrichir(s);
+  save(); closeModal(); if (dtActif()) dtRendre();
+  toast("Fiche de périodicité de " + a1SpecLabel(s) + " : " + dtPl(n, "opération enregistrée", "opérations enregistrées") + ". Elle reste à confirmer avec chaque client.");
+  return true;
+}
+
+/* ---------- la feuille imprimée ---------- */
+/* Sans client : la fiche du modèle, document interne, toujours « projet, à confirmer ». Pour un client : ses périodicités
+   confirmées quand il les a confirmées, sinon le plan de la fiche avec la mention « projet, à confirmer ». */
+/* Le nom d'un modèle n'est pas un nombre : le cadre des documents écrit 13.8 « 13,8 » (docVirgules), et ferait d'un
+   « Hilux 2.4 » un « Hilux 2,4 ». Une balise vide entre le point et le chiffre l'en empêche, sans rien changer à l'œil. */
+function dtNomDoc(t) { return esc(t).replace(/(\d)\.(\d)/g, "$1.<span></span>$2"); }
+function dtFeuilleHtml(e, cid) {
+  var s = e.spec, gen = e.kind === "gen", c = cid ? e.clients.filter(function (x) { return x.cid === cid; })[0] : null, confirme = !!(c && c.etat === "confirme");
+  var th = function (l) { return '<th style="text-align:left;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:#6B7280;border-bottom:1.5px solid #111827;padding:6px 8px">' + l + '</th>'; }, td = function (x, gras) { return '<td style="padding:7px 8px;border-bottom:1px solid #E5E7EB;font-size:12px' + (gras ? ';font-weight:600' : '') + '">' + x + '</td>'; };
+  var h2 = function (n, t) { return '<h2 style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin:20px 0 6px;color:#111827"><span style="display:inline-block;width:17px;height:17px;border-radius:50%;background:#111827;color:#fff;text-align:center;line-height:17px;font-size:10px;margin-right:7px">' + n + '</span>' + t + '</h2>'; };
+  var vide = "non renseigné";
+  var constr = gen
+    ? '<tr>' + th("Puissance") + th("Puissance active") + th("Consommation à pleine charge") + th("cos φ") + '</tr></thead><tbody><tr>' + td(dtNombre(s.kva, "kVA") || vide, true) + td(dtNombre(s.kw, "kW") || vide) + td(dtNombre(s.consoTheoLh, "L/h") || vide) + td(dtNombre(s.cosPhi, "") || vide) + '</tr>'
+    : '<tr>' + th("Consommation de référence") + th("Réservoir") + th("Puissance") + th("Motorisation") + '</tr></thead><tbody><tr>' + td(dtNombre(s.consoTheo, "L/100 km") || vide, true) + td(dtNombre(s.reservoir, "L") || vide) + td(dtNombre(s.puissance, "ch") || vide) + td(esc(s.motorisation || vide)) + '</tr>';
+  var lignes = "";
+  if (confirme) {
+    var cles = []; c.machines.forEach(function (m) { var k = a1ModeleCle(m); if (k && cles.indexOf(k) < 0) cles.push(k); });
+    a1PeriodicitesDe(cid).filter(function (p) { return (!p.kind || p.kind === e.kind) && cles.indexOf(p.modele) >= 0 && p.confirme; }).forEach(function (p) { var sev = a1PeriodiciteSevere(p, e.kind, c.machines[0]); lignes += '<tr>' + td(esc(a1FamilleLabel(p.famille)), true) + td(dtPer(p, e.kind) || "—") + td(sev ? dtPer(gen ? { heures: sev.u, mois: sev.mois } : { km: sev.u, mois: sev.mois }, e.kind) : vide) + td("confirmé par le client") + '</tr>'; });
+  } else dtPlanFamilles(s).forEach(function (k) { var x = s.entretien[k]; lignes += '<tr>' + td(esc(a1FamilleLabel(k)), true) + td(dtPer(x, e.kind) || "—") + td(dtPer(x.severe, e.kind) || vide) + td(esc(dtLigneSource(s, x))) + '</tr>'; });
+  var perio = lignes ? '<table style="width:100%;border-collapse:collapse"><thead><tr>' + th("Opération") + th("Usage normal") + th("Usage sévère") + th("Source") + '</tr></thead><tbody>' + lignes + '</tbody></table>' : '<p style="font-size:12px;color:#6B7280;margin:6px 0">Aucun plan d’entretien n’est connu pour ce modèle.</p>';
+  var mention = confirme
+    ? '<div style="margin-top:14px;padding:9px 12px;border-left:3px solid #2F855A;background:#F0FDF4;font-size:11.5px"><b>Périodicités confirmées par ' + esc(c.nom) + '.</b> Usage retenu pour son parc : ' + (c.usage === "severe" ? "sévère" : "normal") + '.</div>'
+    : '<div style="margin-top:14px;padding:9px 12px;border-left:3px solid #B5923A;background:#F7F3EA;font-size:11.5px"><b>Projet, à confirmer.</b> Ce plan n’a pas encore été confirmé avec le client : il ne vaut pas règle d’entretien.' + (s.provisional ? ' La référence de consommation est un repère indicatif.' : '') + '</div>';
+  return '<div style="font-size:10.5px;color:#6B7280;text-align:right;margin-bottom:10px">Programme de parc · documentation technique<br>Fiche du modèle · édition du ' + frDate(todayISO()) + (c ? '<br>' + esc(c.nom) : '') + '</div>'
+    + '<h1 style="font-family:\'Cormorant Garamond\',serif;font-size:26px;margin:0 0 3px">' + dtNomDoc(e.lib) + '</h1>'
+    + '<div style="font-size:10.5px;letter-spacing:.08em;font-weight:700;margin-bottom:4px">FICHE CONSTRUCTEUR ET FICHE DE PÉRIODICITÉ</div>'
+    + '<div style="font-size:11.5px;color:#6B7280;margin-bottom:6px">' + esc(dtSousTitre(e).replace(/^./, function (x) { return x.toUpperCase(); })) + '.</div>'
+    + h2(1, "Fiche constructeur") + '<table style="width:100%;border-collapse:collapse"><thead>' + constr + '</tbody></table>'
+    + '<div style="font-size:10.5px;color:#6B7280;margin-top:5px">Source : ' + (dtSourceTexte(s) ? dtNomDoc(dtSourceTexte(s)) + '.' : 'non précisée.') + '</div>'
+    + h2(2, "Périodicité d’entretien") + perio + mention
+    + '<div style="display:flex;justify-content:space-between;gap:12px;margin-top:22px;padding-top:8px;border-top:1px solid #E5E7EB;font-size:9.5px;color:#6B7280"><span>' + (confirme ? "Document établi pour " + esc(c.nom) : "Document interne") + '</span><span>Usage sévère : ' + DT_SEVERE + '</span></div>';
+}
+/* Le document : le cadre des documents du cabinet, sans le bloc « Client / Objet » (la feuille dit elle-même pour qui elle est). */
+function dtFeuilleDoc(e, cid) { return docChrome(dtFeuilleHtml(e, cid || ""), { title: "Fiche du modèle — " + e.lib, typeLabel: "Fiche du modèle", clientName: false }); }
+function dtImprimer(cle, cid) {
+  var e = dtDonnees().par[cle]; if (!e || !e.spec) { toast("Aucune fiche à imprimer pour ce modèle."); return false; }
+  openPrintable(dtFeuilleDoc(e, cid), { titre: "Fiche du modèle — " + e.lib });
+  return true;
 }
 
 /* ===== « A1 » EST DEVENU « PROGRAMME DE PARC » : LES RÉFÉRENCES ET LES MOTS DÉJÀ EN BASE (patch 223, 24/11/2026) ==========
@@ -21837,13 +22390,16 @@ function a1PremierReleve(kind, mid) {
 function a1EcheancesSansDepart(clientId) {
   var out = [], auj = todayISO();
   ["fleet", "gen"].forEach(function (kind) {
-    var pers = a1PeriodicitesDe(clientId).filter(function (p) { return (!p.kind || p.kind === kind) && ((kind === "gen" ? +p.heures : +p.km) > 0 || +p.mois > 0); });
-    if (!pers.length) return;
+    /* patch 233 : une ligne par machine et par famille, avec la règle qui vaut pour CETTE machine (celle de son modèle, sinon la règle générale du client : a1PeriodicitePour). Avant, une ligne par règle : chaque machine sortait deux fois dès qu'une règle générale et une règle de modèle existaient pour la même famille, et la règle d'un modèle valait pour les autres. */
+    var vaut = function (p) { return !!p && ((kind === "gen" ? +p.heures : +p.km) > 0 || +p.mois > 0); }, fams = [];
+    a1PeriodicitesDe(clientId).forEach(function (p) { if ((!p.kind || p.kind === kind) && vaut(p) && fams.indexOf(p.famille) < 0) fams.push(p.famille); });
+    if (!fams.length) return;
     ((kind === "gen" ? DB.a1gensets : DB.a1vehicles) || []).forEach(function (m) {
       if (m.clientId !== clientId || (typeof a1MachineActive === "function" && !a1MachineActive(m))) return;
       var entries = a1MaintFor(kind, m.id), depuis = a1PremierReleve(kind, m.id); if (!depuis) return;
       var usage = a1UsageSince(kind, m.id, agendaJourPlus(depuis, -1)), mois = Math.max(0, Math.round((new Date(auj) - new Date(depuis)) / (30.44 * 86400000)));
-      pers.forEach(function (p) {
+      fams.forEach(function (fam) {
+        var p = ((typeof a1PeriodiciteEffective === "function") ? a1PeriodiciteEffective : a1PeriodicitePour)(clientId, kind, fam, m); if (!vaut(p)) return;
         if (entries.some(function (e) { return a1FamilleEntretien(e.type) === p.famille; })) return;
         var inter = kind === "gen" ? +p.heures : +p.km, probable = (inter > 0 && usage >= inter) || (+p.mois > 0 && mois >= +p.mois);
         out.push({ kind: kind, m: m, famille: p.famille, per: p, depuis: depuis, usage: Math.round(usage), mois: mois, probable: probable, confirmee: !!p.confirme });
@@ -27568,14 +28124,14 @@ function clientContratsPills(c) {
    La ligne et les onglets sont posés après chaque rendu (renderScreen, renderClientFiche) et, pour les rendus partiels
    déclenchés par un geste, par un observateur du DOM qui ne fait que les reposer quand ils manquent. */
 var NAV_ECRANS = { dashboard: { ic: "▦", lbl: "Tableau de bord" }, clients: { ic: "👥", lbl: "Clients" }, agenda: { ic: "📅", lbl: "Agenda" }, courrier: { ic: "✉️", lbl: "Courrier" }, reports: { ic: "📋", lbl: "Rapports" }, monitoring: { ic: "🩺", lbl: "Santé du système" },
-  a1parc: { ic: "🚗", lbl: "Parc" }, a1suivi: { ic: "📬", lbl: "Suivi du mois" }, a1fleet: { ic: "🚗", lbl: "Véhicules" }, a1genset: { ic: "🔌", lbl: "Groupes et engins" }, gpspresta: { ic: "📡", lbl: "Prestataire GPS" }, a1aero: { ic: "✈️", lbl: "Flotte aérienne" },
+  a1parc: { ic: "🚗", lbl: "Parc" }, a1suivi: { ic: "📬", lbl: "Suivi du mois" }, a1doc: { ic: "📚", lbl: "Documentation technique" }, a1fleet: { ic: "🚗", lbl: "Véhicules" }, a1genset: { ic: "🔌", lbl: "Groupes et engins" }, gpspresta: { ic: "📡", lbl: "Prestataire GPS" }, a1aero: { ic: "✈️", lbl: "Flotte aérienne" },
   missions: { ic: "🎯", lbl: "Missions" }, revues: { ic: "🏢", lbl: "Revues de risques" }, risks: { ic: "⚠️", lbl: "Risques" }, carto: { ic: "🗺️", lbl: "Carte des risques" }, recos: { ic: "✅", lbl: "Recommandations" }, audit: { ic: "📝", lbl: "Diagnostic" }, analyses: { ic: "🧠", lbl: "Analyses" },
   budget: { ic: "💶", lbl: "Trésorerie" },
   documentation: { ic: "🗂️", lbl: "Documentation" }, rh: { ic: "🧑‍💼", lbl: "Équipe du cabinet" }, fiches: { ic: "🆘", lbl: "Fiches réflexes" }, glossaire: { ic: "📖", lbl: "Glossaire R5" }, aireport: { ic: "📊", lbl: "Coûts de l'assistant" },
   "admin-users": { ic: "🔐", lbl: "Utilisateurs & accès" }, "admin-log": { ic: "📋", lbl: "Journal d'activité" }, "admin-sante": { ic: "🧰", lbl: "Sauvegardes" }, "admin-secaudit": { ic: "🛡️", lbl: "Sécurité" } };
 /* Les voisins de chaque écran, dans « Aller à » : ce vers quoi on va le plus souvent depuis là. Trois à cinq, pas plus. */
 var NAV_RENVOIS = { dashboard: ["clients", "agenda", "courrier", "a1suivi", "monitoring"], clients: ["a1suivi", "courrier", "agenda", "missions"], agenda: ["clients", "courrier", "a1suivi"], courrier: ["clients", "agenda", "reports", "a1suivi"], reports: ["clients", "courrier", "a1suivi"], monitoring: ["clients", "missions", "recos", "a1suivi"],
-  a1parc: ["a1suivi", "clients", "courrier", "reports"], a1suivi: ["a1parc", "a1fleet", "a1genset", "courrier", "reports"], a1fleet: ["a1parc", "a1suivi", "a1genset", "clients", "gpspresta"], gpspresta: ["a1parc", "a1fleet", "clients", "budget"], a1genset: ["a1parc", "a1suivi", "a1fleet", "clients"], a1aero: ["a1suivi", "a1fleet", "clients"],
+  a1parc: ["a1suivi", "a1doc", "clients", "courrier", "reports"], a1doc: ["a1parc", "a1suivi", "clients"], a1suivi: ["a1parc", "a1fleet", "a1genset", "courrier", "reports"], a1fleet: ["a1parc", "a1suivi", "a1genset", "clients", "gpspresta"], gpspresta: ["a1parc", "a1fleet", "clients", "budget"], a1genset: ["a1parc", "a1suivi", "a1fleet", "clients"], a1aero: ["a1suivi", "a1fleet", "clients"],
   missions: ["clients", "risks", "recos", "agenda"], revues: ["clients", "budget", "agenda"], risks: ["missions", "carto", "recos"], carto: ["risks", "recos", "missions"], recos: ["risks", "missions", "audit"], audit: ["recos", "risks", "missions"], analyses: ["clients", "recos", "missions"],
   budget: ["clients", "rh"],
   documentation: ["fiches", "glossaire", "clients"], rh: ["budget", "missions"], fiches: ["clients", "recos", "risks"], glossaire: ["fiches", "documentation"], aireport: ["analyses", "admin-sante"],
@@ -28436,7 +28992,7 @@ function a1MaintStatus(kind, machine){
   const unit=kind==="gen"?"h":"km";
   const due=[], upcoming=[];
   entries.forEach(e=>{
-    var _per=(e.nextDate||+e.nextEvery>0)?null:a1PeriodicitePour(machine.clientId, kind, a1FamilleEntretien(e.type), machine); if(_per){ e=Object.assign({}, e, { nextEvery:(kind==="gen"?+_per.heures:+_per.km)||0, nextDate:(+_per.mois>0&&e.date)?a1PlusMois(e.date,+_per.mois):"", __perSource:_per.confirme?"confirmee":"a-confirmer", __perModele:!!_per.modele }); } if(!(e.nextDate||+e.nextEvery>0)) return;
+    var _per=(e.nextDate||+e.nextEvery>0)?null:((typeof a1PeriodiciteEffective==="function")?a1PeriodiciteEffective:a1PeriodicitePour)(machine.clientId, kind, a1FamilleEntretien(e.type), machine); if(_per){ e=Object.assign({}, e, { nextEvery:(kind==="gen"?+_per.heures:+_per.km)||0, nextDate:(+_per.mois>0&&e.date)?a1PlusMois(e.date,+_per.mois):"", __perSource:_per.confirme?"confirmee":"a-confirmer", __perModele:!!_per.modele }); } if(!(e.nextDate||+e.nextEvery>0)) return;
     if(entries.some(o=>o!==e && a1MemeEntretien(o.type, e.type) && String(o.date||"")>String(e.date||""))) return;   // patch 64 : même famille, pas seulement même libellé // remplacée par un entretien plus récent du même type
     const used=+e.nextEvery>0?a1UsageSince(kind, machine.id, e.date):0;
     if(e.nextDate && e.nextDate<=todayISO()) due.push({ e, why:"échéance du "+frDate(e.nextDate)+" atteinte" });
@@ -30171,7 +30727,7 @@ function a1ParcFichesHtml(E) {
     + '<div class="a1-int" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'
     + (connues ? '<button class="cta gold sm" onclick="a1AppliquerFichesGo(\'' + kind + '\')">📘 Poser les ' + connues + ' fiche' + (connues > 1 ? 's' : '') + ' connue' + (connues > 1 ? 's' : '') + '</button>' : '')
     + (E.fiches.sans && typeof rechercheToutesManquantesLancer === "function" ? '<button class="cta ghost sm" onclick="rechercheToutesManquantesLancer(\'' + cid + '\')" title="L’assistant cherche les fiches manquantes avec leurs sources ; rien ne se pose sans ta relecture">🔎 Chercher par l’assistant</button>' : '')
-    + '<button class="cta ghost sm" onclick="openA1SpecLibrary(\'' + kind + '\')" title="La bibliothèque des fiches de BSM : chercher, ajouter, importer">📚 Bibliothèque des fiches</button></div></div>'
+    + '<button class="cta ghost sm" onclick="openA1SpecLibrary(\'' + kind + '\')" title="Toutes les fiches, classées par famille, marque et modèle : chercher, ajouter, importer">📚 Documentation technique</button></div></div>'
     + liste("manquantes", "Fiches à intégrer — " + manquantes.length, manquantes, "Chaque modèle a sa fiche.")
     + (incert.length ? liste("incertaines", "Repères indicatifs à confirmer — " + incert.length, incert, "") : '<div id="a1p-incertaines"></div>')
     + liste("completes", "Fiches complètes — " + modeles.filter(function (g) { return g.etat === "complete"; }).length, modeles.filter(function (g) { return g.etat === "complete"; }), "Aucune fiche complète pour l’instant.")
@@ -32219,7 +32775,7 @@ function a1RechargerBibliotheque(kind){
   confirmModal("Recharger la bibliothèque de fiches BSM ?",
     "Les fiches du catalogue BSM sont remises à leur version d'origine. Tes fiches personnelles — saisies à la main ou importées — sont conservées et l'emportent en cas de doublon. Aucune machine n'est modifiée : relance ensuite « Appliquer les fiches constructeur ».",
     ()=>{
-      const isSeed=s=>s.builtin || /Référence standard|Valeur indicative/.test(s.source||"");
+      const isSeed=s=>!s.enrichie && (s.builtin || /Référence standard|Valeur indicative/.test(s.source||""));   /* patch 234 : une fiche qui a reçu un plan ou une pièce est gardée */
       const perso=(DB.a1specs||[]).filter(s=>!isSeed(s));
       const vus={}; DB.a1specs=perso.concat(defaultA1Specs()).filter(s=>{
         const k=s.kind+"|"+norm(s.brand)+"|"+norm(s.model); if(vus[k]) return false; vus[k]=1; return true; });
@@ -33799,7 +34355,7 @@ async function a1ImportClientWorkbook(file, cid, cur, remplacer, plan){
           const cg=rg.machine; if(rg.cree) bilan.grp++; else bilan.majGrp++;
           { const _stg=a1StatutDepuisLigne(o); if(_stg && a1StatutAppliquerImport(cg, "gen", _stg, cid)) bilan.statuts=(bilan.statuts||0)+1; }   // patch 71
           suivi.retenues++;
-          if(typeof a1AutoSpecApply==="function" && a1AutoSpecApply(cg,"gen")) bilan.fiches++;
+          if((rg.lien && rg.lien.pose) || (typeof a1AutoSpecApply==="function" && a1AutoSpecApply(cg,"gen"))) bilan.fiches++;
           else if(typeof a1GenReperePuissance==="function" && a1GenReperePuissance(cg)) bilan.reperes++;
           if(!(+cg.consoTheoLh>0)) bilan.sansFiche.push((cg.marque+" "+cg.modele).trim()||cg.name);
           return;
@@ -33828,7 +34384,7 @@ async function a1ImportClientWorkbook(file, cid, cur, remplacer, plan){
         { const _ad=a1AdminDepuisLigne(o); if(_ad) cible.admin=Object.assign(cible.admin||{}, _ad); }   // patch 67 : assurance, visite technique, vignette, garantie lus dans la feuille parc
         { const _st=a1StatutDepuisLigne(o); if(_st && a1StatutAppliquerImport(cible, "fleet", _st, cid)) bilan.statuts=(bilan.statuts||0)+1; }   // patch 71 : le statut déclaré sur la fiche du mois
         suivi.retenues++;
-        if(typeof a1AutoSpecApply==="function" && a1AutoSpecApply(cible,"fleet")){ bilan.fiches++; if(cible.specsIncertain) bilan.incertains++; }
+        if((rv.lien && rv.lien.pose) || (typeof a1AutoSpecApply==="function" && a1AutoSpecApply(cible,"fleet"))){ bilan.fiches++; if(cible.specsIncertain) bilan.incertains++; }
         else if(!(+cible.consoTheo>0)) bilan.sansFiche.push((cible.marque+" "+cible.modele).trim()||cible.name);
       });
       return;
@@ -34855,23 +35411,7 @@ function a1SpecLabel(s){ return [s.brand,s.model].filter(Boolean).join(" "); }
 function a1SpecSetCat(v){ a1SpecCat=v||""; const b=document.getElementById("sp-body"); if(b) b.innerHTML=a1SpecRowsHtml(a1SpecKind,(document.getElementById("sp-q")||{}).value||""); }
 function a1SpecSpecsText(s){ if(s.kind==="gen") return [s.kva?s.kva+" kVA":"", s.kw?s.kw+" kW":"", s.consoTheoLh?s.consoTheoLh+" L/h":"", s.reservoirL?"rés. "+s.reservoirL+" L":""].filter(Boolean).join(" · ");
   return [s.motorisation||"", s.cc?s.cc+" cc":"", s.consoTheo?s.consoTheo+" L/100":"", s.puissance?s.puissance+" ch":"", s.reservoir?"rés. "+s.reservoir+" L":""].filter(Boolean).join(" · "); }
-function openA1SpecLibrary(kind){ a1SpecKind=kind||"gen"; a1SpecCat=""; const isGen=a1SpecKind==="gen";
-  const n=(DB.a1specs||[]).filter(s=>s.kind===a1SpecKind).length;
-  const cats=A1_FLEET_CATS.filter(c=>(DB.a1specs||[]).some(s=>s.kind==="fleet"&&s.category===c));
-  openModal(`<span class="close" onclick="closeModal()">✕</span><h2>📚 Fiches techniques — ${isGen?"groupes électrogènes":"véhicules"}</h2>
-    <div class="msub">Bibliothèque constructeur (${n} fiche(s)). Applique une fiche à une machine pour renforcer l'analyse (dérive, charge, recoupement). Ajoute les tiennes à la main ou importe un <b>PDF / Excel</b>.</div>
-    <div style="display:flex;gap:6px;margin-bottom:8px">
-      <button class="cta ${isGen?'':'ghost'} sm" onclick="openA1SpecLibrary('gen')">🔌 Groupes</button>
-      <button class="cta ${isGen?'ghost':''} sm" onclick="openA1SpecLibrary('fleet')">🚗 Véhicules & motos</button></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
-      <input id="sp-q" oninput="a1SpecSearch()" placeholder="🔎 Marque, modèle…" style="flex:1;min-width:150px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font-size:13px">
-      ${isGen?"":`<select onchange="a1SpecSetCat(this.value)" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px"><option value="">Toutes catégories</option>${cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select>`}
-      <button class="cta ghost sm" onclick="openA1SpecImport('${a1SpecKind}')">⇪ Importer PDF/Excel</button>
-      <button class="cta ghost sm" onclick="openA1SpecForm('','${a1SpecKind}')">+ Fiche manuelle</button>
-    </div>
-    <div style="overflow:auto;max-height:50vh;border:1px solid var(--line);border-radius:8px"><table style="font-size:12px"><thead><tr>${isGen?"":"<th>Catégorie</th>"}<th>Marque</th><th>Modèle</th><th>Spécifications</th><th></th></tr></thead><tbody id="sp-body">${a1SpecRowsHtml(a1SpecKind,"")}</tbody></table></div>
-    <div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Fermer</button></div>`);
-}
+function openA1SpecLibrary(kind){ a1SpecKind=kind||a1SpecKind||"gen"; return (typeof dtOuvrir==="function") ? dtOuvrir((typeof currentScreen!=="undefined" && currentScreen==="a1doc") ? null : { filtre:"tout", choix:"", q:"" }) : false; }   /* patch 234 : l'écran « Documentation technique » remplace la fenêtre « Bibliothèque des fiches » */
 function a1SpecRowsHtml(kind,q){ const nq=norm(q||""); const isGen=kind==="gen"; const cols=isGen?4:5;
   const list=(DB.a1specs||[]).filter(s=>s.kind===kind && (isGen||!a1SpecCat||s.category===a1SpecCat) && (!nq||norm(a1SpecLabel(s)+" "+(s.category||"")).indexOf(nq)>=0))
     .sort((a,b)=>{ if(!isGen){ const c=(a.category||"").localeCompare(b.category||""); if(c) return c; } const br=(a.brand||"").localeCompare(b.brand||""); return br||(a.model||"").localeCompare(b.model||""); });
@@ -35985,7 +36525,7 @@ function saveA1Offer(clientId, product){
   a1OfferGpsChoixEnregistrer(clientId);   // patch 130 : les cases cochées deviennent les véhicules à équiper
   { var oo=a1Offer(clientId,product); if(typeof docRetoucheOublier==="function" && oo) docRetoucheOublier("devis:"+oo.id, "proposition:"+oo.id); }   /* patch 167 */ save(); closeModal(); a1RefreshCurrent(); toast("Devis enregistré — facturation liée mise à jour."+((mensAvant!=null&&o.mode!=="ponctuel"&&o.currency==="MGA"&&mensAvant!==o.monthlyFee)?" Mensualité : "+a1Ar(mensAvant)+" → "+a1Ar(o.monthlyFee)+".":"")); try{ a1FichesPreparerServeur(); }catch(e){}
 }
-function a1RefreshCurrent(){ if(currentScreen==="a1parc" && typeof renderA1Parc==="function") renderA1Parc(); else if(currentScreen==="a1genset") renderA1Genset(); else renderA1Fleet(); }
+function a1RefreshCurrent(){ if(typeof dtActif==="function" && dtActif()){ dtRendre(); return; }   /* patch 234 */ if(currentScreen==="a1parc" && typeof renderA1Parc==="function") renderA1Parc(); else if(currentScreen==="a1genset") renderA1Genset(); else renderA1Fleet(); }
 function syncA1OfferRecurring(o, opt){   /* patch 206c : opt.depuis = le mois à partir duquel les prévisions se régénèrent (date d'effet d'un avenant) */
   let rc=DB.recurring.find(r=>r.a1OfferId===o.id);
   if(o.monthlyFee>0){
@@ -36592,7 +37132,7 @@ function a1EcrireMachine(opt){
   if(opt.forcerCreation){
     var f=a1MajChamps({id:uid(), alias:[], dblOk:1}, champs, cid, null);
     DB[coll].push(f); b.crees++; b.nouvelles.push(etiquette);
-    return {verdict:{statut:"forcee"}, machine:f, cree:true, bilan:b};
+    return {verdict:{statut:"forcee"}, machine:f, cree:true, bilan:b, lien:(typeof a1LienOffice==="function")?a1LienOffice(kind, f, {source:opt.source, cree:true}):null};   /* patch 233 : le lien d'office, à chaque sortie qui rend une machine */
   }
 
   var v=a1TrouverMachine(kind, refs, cid, {plaque:champs.plate, ignorerId:opt.ignorerId});
@@ -36611,14 +37151,14 @@ function a1EcrireMachine(opt){
       idTrouve:v.machine.id, nomTrouve:v.machine.name||"", clientTrouve:String(v.machine.clientId||""),
       table:kind, source:opt.source||"" });
     a1MajChamps(v.machine, champs, cid, b); b.maj++;
-    return {verdict:v, machine:v.machine, cree:false, bilan:b};
+    return {verdict:v, machine:v.machine, cree:false, bilan:b, lien:((champs.marque||champs.modele) && typeof a1LienOffice==="function")?a1LienOffice(kind, v.machine, {source:opt.source, cree:false}):null};   /* patch 233 : seulement quand l'écriture apporte une marque ou un modèle */
   }
 
   if(opt.creer===false){ b.inconnues++; return {verdict:v, machine:null, cree:false, bilan:b}; }
   var m=a1MajChamps({id:uid(), alias:[]}, champs, cid, null);
   if(cid && !m.clientId) m.clientId=cid;
   DB[coll].push(m); b.crees++; b.nouvelles.push(etiquette);
-  return {verdict:v, machine:m, cree:true, bilan:b};
+  return {verdict:v, machine:m, cree:true, bilan:b, lien:(typeof a1LienOffice==="function")?a1LienOffice(kind, m, {source:opt.source, cree:true}):null};   /* patch 233 */
 }
 
 /* MODE D'EMPLOI D'UNE PORTE D'IMPORT — le même partout :
@@ -44400,6 +44940,7 @@ const PERMSCREENS=[
   {key:"rh",       label:"Équipe du cabinet",grp:"CABINET",fin:true},
   {key:"audit",    label:"Diagnostic",grp:"CABINET"},
   {key:"a1parc",   label:"Programme de parc — Parc (un client, sept volets)",grp:"PROGRAMME DE PARC"},
+  {key:"a1doc",    label:"Programme de parc — Documentation technique",grp:"PROGRAMME DE PARC"},
   {key:"a1fleet",  label:"Programme de parc — Véhicules",grp:"PROGRAMME DE PARC"},
   {key:"a1aero",   label:"Programme de parc — Flotte aérienne (réservé)",grp:"PROGRAMME DE PARC"},
   {key:"a1genset", label:"Programme de parc — Groupes et engins",grp:"PROGRAMME DE PARC"},
