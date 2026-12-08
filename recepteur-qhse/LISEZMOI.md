@@ -24,14 +24,12 @@ Les onglets `QHSE ACCES`, `QHSE ETAT` (écrits par le Cockpit), `QHSE VISITES` e
 
 ## 2. L'annuaire : commandes et état, sans clé
 
-L'annuaire appartient au compte de l'associé. Pour ne pas lui partager tout le classeur du récepteur :
+Installé le 08/12/2026 (annuaire, version 5 du déploiement). L'annuaire tourne sous le compte de JB : il écrit directement
+dans le classeur du récepteur (`QHSE_CLASSEUR_ID` = classeur du récepteur). Le classeur « QHSE ÉCHANGES » n'est donc pas nécessaire.
+Il ne sert que si l'annuaire passe un jour sous un autre compte (voir `qhseInstallerEchanges()` dans `Qhse.gs`).
 
-1. Créer un classeur Google « QHSE ÉCHANGES » et le partager en modification avec le compte de l'annuaire.
-2. Dans le projet du récepteur : Propriétés du script → `QHSE_ECHANGES_ID` = identifiant de ce classeur, puis exécuter une fois
-   `qhseInstallerEchanges()`. Toutes les 10 minutes, les commandes passent dans le classeur du récepteur et l'état revient dans « QHSE ÉCHANGES ».
-3. Dans le projet de l'annuaire : ajouter `QhseAnnuaire.gs`, et Propriétés du script → `QHSE_CLASSEUR_ID` = identifiant de « QHSE ÉCHANGES ».
-4. Brancher la page de l'annuaire : à la commande, `google.script.run.qhseCommander({...})` ; pour l'état, `google.script.run.qhseEtatPourClient(ao, courriel)`.
-   Le formulaire et l'affichage de la page de l'annuaire restent à faire dans l'annuaire lui-même (son code n'est pas dans ce dépôt).
+- Pages servies par l'annuaire : `?qhse=commande&p=P017` (commander, code du prestataire) et `?qhse=etat` (suivre avec numéro AO + courriel).
+- Reste à faire : un bouton « Faire suivre ce chantier » sur la fiche prestataire, qui ouvre `?qhse=commande&p=<code>` ; ouvrir l'annuaire au public.
 
 ## 3. Le Cockpit
 
