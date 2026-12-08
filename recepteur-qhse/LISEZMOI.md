@@ -29,6 +29,7 @@ dans le classeur du récepteur (`QHSE_CLASSEUR_ID` = classeur du récepteur). Le
 Il ne sert que si l'annuaire passe un jour sous un autre compte (voir `qhseInstallerEchanges()` dans `Qhse.gs`).
 
 - Pages servies par l'annuaire : `?qhse=commande&p=P017` (commander, code du prestataire) et `?qhse=etat` (suivre avec numéro AO + courriel).
+- Numéros : AO-AAAA-NNN = appel d'offres de l'annuaire (l'annuaire appelle `qhseCommander_` côté serveur) ; QH-AAAA-NNN = commande directe par la page `?qhse=commande` (20 par jour au plus). Le Cockpit lit les deux.
 - Reste à faire : un bouton « Faire suivre ce chantier » sur la fiche prestataire, qui ouvre `?qhse=commande&p=<code>` ; ouvrir l'annuaire au public.
 
 ## 3. Le Cockpit

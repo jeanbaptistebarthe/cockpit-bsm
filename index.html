@@ -6883,7 +6883,7 @@ function chantierForm(id) {
   var clients = DB.clients.filter(function (c) { return c && !c.demo; }).slice().sort(function (x, y) { return String(x.company || "").localeCompare(String(y.company || "")); });
   openModal('<span class="close" onclick="closeModal()">✕</span><h2>' + (ch ? "Modifier le suivi" : "Nouveau suivi de chantier") + "</h2>"
     + '<div class="msub">Le client est le maître d’ouvrage : c’est lui que BSM facture. L’entreprise retenue n’est jamais facturée.</div>'
-    + '<div class="field row2"><label>N° d’appel d’offres (annuaire) & référence interne</label><input id="ch-ao" placeholder="AO-2026-014" value="' + esc((ch && ch.ao) || "") + '"><input id="ch-ref" value="' + esc((ch && ch.ref) || chantierRefSuivante()) + '"></div>'
+    + '<div class="field row2"><label>N° de suivi (AO- de l’annuaire ou QH- commande directe) & référence interne</label><input id="ch-ao" placeholder="AO-2026-014" value="' + esc((ch && ch.ao) || "") + '"><input id="ch-ref" value="' + esc((ch && ch.ref) || chantierRefSuivante()) + '"></div>'
     + '<div class="field"><label>Client (maître d’ouvrage)</label><select id="ch-client" onchange="document.getElementById(\'ch-nouveau\').style.display=this.value===\'__nouveau\'?\'\':\'none\'"><option value="">— Client —</option><option value="__nouveau">+ Nouveau client…</option>'
     + clients.map(function (c) { return '<option value="' + c.id + '"' + (ch && ch.clientId === c.id ? " selected" : "") + ">" + esc(c.company) + "</option>"; }).join("") + "</select></div>"
     + '<div class="field row2" id="ch-nouveau" style="display:none"><label>Nouveau client : société & courriel</label><input id="ch-cnom" placeholder="Raison sociale"><input id="ch-cmail" type="email" placeholder="contact@…"></div>'
@@ -6921,7 +6921,7 @@ function chantierEnregistrer(id) {
   var ent = String(val("ch-ent") || "").trim().toUpperCase();
   if (ent && !/^P\d{3,}$/.test(ent)) { toast("Le code de l’entreprise s’écrit P suivi de trois chiffres (ex. P017)."); return; }
   var ao = String(val("ch-ao") || "").trim().toUpperCase();
-  if (ao && !/^AO-\d{4}-\d{3,}$/.test(ao)) { toast("Le numéro d’appel d’offres s’écrit AO-AAAA-NNN."); return; }
+  if (ao && !/^(AO|QH)-\d{4}-\d{3,}$/.test(ao)) { toast("Le numéro de suivi s’écrit AO-AAAA-NNN (appel d’offres de l’annuaire) ou QH-AAAA-NNN (commande directe)."); return; }
   if (ao && chantiersListe().some(function (x) { return x.ao === ao && x !== ch; })) { toast("Ce numéro d’appel d’offres a déjà son suivi."); return; }
   var debut = val("ch-debut"), fin = val("ch-fin"); if (debut && fin && fin < debut) { toast("La fin précède le début."); return; }
   if (!ch) { ch = { id: uid(), cree: new Date().toISOString(), statut: "commande", source: "manuel", etapes: {}, ncs: [], presences: [], devis: {} }; DB.chantiers.push(ch); }
@@ -7095,7 +7095,7 @@ function chantiersFicheHtml(cid) {
    position, grille des 4 volets, non-conformités avec photo, levées), entreprise (preuves de correction), client (lecture).
    Chaque chantier a trois clés aléatoires (ch.cles) ; le Cockpit n'en pousse que l'empreinte SHA-256 dans l'onglet QHSE ACCES du
    récepteur, avec ce que la page doit montrer. Les saisies reviennent par QHSE VISITES et QHSE PREUVES (lues toutes les 15 min).
-   Lot 3 — l'annuaire écrit ses commandes dans QHSE COMMANDES (clé AO-AAAA-NNN) ; le Cockpit en fait des suivis (client inconnu :
+   Lot 3 — l'annuaire écrit ses commandes dans QHSE COMMANDES (clé AO-AAAA-NNN pour un appel d'offres de l'annuaire, QH-AAAA-NNN pour une commande directe) ; le Cockpit en fait des suivis (client inconnu :
    fiche créée ; client connu : rattachement à la main) et publie l'état de chaque chantier dans QHSE ETAT, que l'annuaire lit.
    Aucune clé dans le code de l'annuaire : il n'écrit et ne lit que ces deux onglets.
    Lot 4 — les rapports d'étape : brouillon → validation par la direction → envoi (PDF joint, copie à l'entreprise, lien en ligne) ;
@@ -7301,7 +7301,7 @@ async function syncQhseCommandesFromSheet(silent) {
   var d0 = null; try { d0 = await googleCall("readTab", { tab: QHSE_ONGLETS.commandes }); } catch (e) { if (!silent) toast("Commandes de l’annuaire illisibles : " + ((e && e.message) || e)); return 0; }
   var rows = (d0 && d0.rows) || [], vus = qhseVus(), n = 0, b = DB.meta.qhseBareme || {};
   for (var i = 1; i < rows.length; i++) {
-    var r = rows[i] || [], ao = String(r[1] || "").trim().toUpperCase(); if (!/^AO-\d{4}-\d{3,}$/.test(ao)) continue;
+    var r = rows[i] || [], ao = String(r[1] || "").trim().toUpperCase(); if (!/^(AO|QH)-\d{4}-\d{3,}$/.test(ao)) continue;
     var cle = passHash("c|" + ao); if (vus.indexOf(cle) >= 0) continue; vus.push(cle);
     if (chantiersListe().some(function (x) { return x.ao === ao; })) continue;
     var nomC = String(r[2] || "").trim(), mail = String(r[3] || "").trim(), tel = String(r[4] || "").trim(), connu = qhseClientConnu(nomC, mail), cid = "";
