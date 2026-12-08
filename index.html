@@ -710,6 +710,8 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
     <div class="navitem" data-scr="analyses" onclick="setScreen('analyses')"><span class="ic">🧠</span><span class="lbl">Analyses</span><span id="nav-advice-badge" class="badge-nav" style="display:none">0</span></div>
     <div class="navgroup">REVUES DE RISQUES</div>
     <div class="navitem" data-scr="revues" onclick="setScreen('revues')"><span class="ic">🏢</span><span class="lbl">Revues de risques</span></div>
+    <div class="navgroup">SUIVI DE CHANTIER</div>
+    <div class="navitem" data-scr="chantiers" onclick="setScreen('chantiers')"><span class="ic">🏗️</span><span class="lbl">Chantiers QHSE</span></div>
     <div class="navgroup">FINANCES</div>
     <div class="navitem" data-scr="budget" onclick="setScreen('budget')"><span class="ic">💶</span><span class="lbl">Trésorerie</span></div>
     <div class="navitem" data-scr="pilotage" onclick="window.open(PILOTAGE_URL,'_blank','noopener')" title="Chiffre d'affaires, compte de résultat, point mort, investissements et indicateurs : dans le dashboard BSM A&C Pilotage"><span class="ic">🧭</span><span class="lbl">Pilotage de la société ↗</span></div>
@@ -788,6 +790,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
     <div class="screen" id="scr-admin-sante"></div>
     <div class="screen" id="scr-admin-secaudit"></div>
     <div class="screen" id="scr-revues"></div>
+    <div class="screen" id="scr-chantiers"></div>
   </div>
 </div>
 
@@ -849,12 +852,12 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.54";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.55";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
                                             //   Remettre à false avant toute publication : build.js REFUSE de publier tant que c'est true.
-const APP_VERSION_DATE = "3 décembre 2026";
+const APP_VERSION_DATE = "8 décembre 2026";
 const STORE_KEY = "bsm_cockpit_v1";
 /* ===================== STOCKAGE COMPRESSÉ (patch 62, 23/09/2026) =====================
    Le navigateur n'accorde qu'environ 5 Mo à l'application ; la base réelle en pesait 2,5 le 23/09/2026, et un
@@ -1256,6 +1259,8 @@ function load(){
   try{ a1OffresMensuelReparer(); }catch(e){}   /* patch 205 : un devis resté sans mensualité sous des lignes au barème la retrouve, avec sa ligne récurrente */
   try{ a1PlansConstructeurPoser(); }catch(e){}   /* patch 240 : les plans d'entretien du constructeur, sur les fiches du catalogue */
   try{ revuesNormaliser(); }catch(e){}   /* patch 220 : la collection des revues de risques existe toujours */
+  try{ chantiersNormaliser(); }catch(e){}   /* suivi de chantier QHSE, lot 1 : la collection des chantiers existe toujours */
+  if(!DB.meta.qhseDocsSeededV1){ try{ chantierModelesSemer(); }catch(e){} DB.meta.qhseDocsSeededV1=true; }   /* ses quatre modèles de documents, une fois */
   try{ if(typeof cvFinContrat==="function") cvFinContrat(); }catch(e){}   /* patch 219b : à la fin du contrat (client archivé), les numéros de téléphone du bloc « Chez vous » et de la cellule de crise s'effacent */
   try{ if(typeof a1SwapNoteNormaliser==="function") a1SwapNoteNormaliser(); }catch(e){}   /* patch 222 : un gabarit de la note de permutation enregistré avec l'ancien exemple, dit tiré de données réelles, prend l'exemple de la société fictive */
   try{ if(typeof parcNomNormaliser==="function") parcNomNormaliser(); }catch(e){}   /* patch 223 : les mots « A1 » déjà écrits en base deviennent « Programme de parc » */
@@ -1341,6 +1346,7 @@ function save(){
   try{ a1OffresMensuelReparer(); }catch(_){}   /* patch 205f : aucun devis au barème ne s'enregistre sans mensualité, que la base vienne du chargement, du serveur ou d'un fichier */
   try{ a1PlansConstructeurPoser(); }catch(_){}   /* patch 240 : même règle en tête de save(), que la base vienne du chargement, du serveur ou d'un fichier */
   try{ revuesNormaliser(); }catch(_){}   /* patch 220 : même règle en tête de save(), le mode développement ne repasse pas par load() */
+  try{ chantiersNormaliser(); }catch(_){}
   try{ if(typeof cvFinContrat==="function") cvFinContrat(); }catch(_){}   /* patch 219b : même règle en tête de save(), le mode développement ne repasse pas par load() */
   try{ if(typeof a1SwapNoteNormaliser==="function") a1SwapNoteNormaliser(); }catch(_){}   /* patch 222 : même règle en tête de save(), le mode développement ne repasse pas par load() */
   try{ if(typeof parcNomNormaliser==="function") parcNomNormaliser(); }catch(_){}   /* patch 223 : même règle en tête de save(), le mode développement ne repasse pas par load() */
@@ -3204,7 +3210,7 @@ function setScreen(name){
 }
 function renderScreen(name){
   ({dashboard:renderDashboard, clients:renderClients, agenda:renderAgenda,
-    budget:renderBudget, ca:renderCA, resultat:renderResultat, pointmort:renderPointMort, roi:renderROI, aireport:renderAireport, aiassist:renderAiassist, reports:renderReports, monitoring:renderMonitoring, missions:renderMissions, revues:renderRevues, risks:renderRisks,
+    budget:renderBudget, ca:renderCA, resultat:renderResultat, pointmort:renderPointMort, roi:renderROI, aireport:renderAireport, aiassist:renderAiassist, reports:renderReports, monitoring:renderMonitoring, missions:renderMissions, revues:renderRevues, chantiers:renderChantiers, risks:renderRisks,
     courrier:renderCourrier, carto:renderCarto, recos:renderRecos, rh:renderRH, audit:renderAudit, "a1parc":renderA1Parc, "a1fleet":renderA1Fleet, "a1genset":renderA1Genset, "a1suivi":renderA1Suivi, "a1doc":renderA1Doc, "gpspresta":renderGpsPrestataire,
     documentation:renderDocumentation, fiches:renderFiches, glossaire:renderGlossaire, clientfiche:renderClientFiche, analyses:renderAnalyses,
     "admin-users":renderAdminUsers, "admin-log":renderAdminLog, "admin-sante":renderAdminSante, "admin-secaudit":renderSecAudit}[name]||(()=>{}))();
@@ -4594,6 +4600,7 @@ function renderClientFiche(){
     </div>
     `:""}
     <div class="grid2 wide">
+      ${typeof chantiersFicheHtml==="function"?chantiersFicheHtml(c.id):""}
       ${sansG?"":`<div class="card"><h2>Missions (${miss.length})</h2>${miss.length?`<table class="clickrows"><tbody>`+miss.map(m=>`<tr onclick="openMissionForm('${m.id}')" style="cursor:pointer" title="Ouvrir / modifier la mission"><td><b>${esc(m.ref||'—')}</b> ${esc(m.type||'')}</td><td style="font-size:11.5px;color:var(--muted)">${R5_LABELS[m.phase]||esc(m.phase||'')}</td><td style="text-align:right"><span class="badge ${m.status==='termine'?'b-green':m.status==='suspendue'?'b-grey':'b-blue'}">${m.status==='termine'?'Terminée':m.status==='suspendue'?'Suspendue':'En cours'}</span></td></tr>`).join('')+`</tbody></table>`:`<div class="empty">Aucune mission.</div>`}</div>`}
       <div class="card"><h2>Prochains rendez-vous</h2>${evs.length?`<div class="mini-list">`+evs.slice(0,5).map(e=>`<div class="li"><span><span class="badge ${evBadge(e.type)}">${EVENT_TYPES[e.type]}</span> ${esc(e.title)}</span><span class="d">${frDate(e.date)}</span></div>`).join('')+`</div>`:`<div class="empty">Aucun rendez-vous à venir.</div>`}</div>
     </div>
@@ -5006,6 +5013,7 @@ const DOC_TYPES=[
   {key:"echeancier",label:"Échéancier de règlement",icon:"🗓️"},
   {key:"nda",label:"NDA — Confidentialité",icon:"🔒"},
   {key:"avenant",label:"Avenant",icon:"➕"},
+  {key:"annexe",label:"Annexe au contrat de travaux",icon:"📎"},   // suivi de chantier QHSE (lot 1)
   // Livrables du parcours client (chantier 3) — un par étape produisant un document.
   {key:"cadrage",label:"Note de cadrage",icon:"🧭"},
   {key:"diag_entree",label:"Rapport de diagnostic d'entrée",icon:"🔎"},
@@ -5133,7 +5141,7 @@ table{page-break-inside:auto}tr{page-break-inside:avoid;break-inside:avoid}thead
     +`<div style="margin-top:4px;text-align:center;font-size:9px;color:${GR}">Document émis par ${esc(docLegalRS())} — « ${esc(cabinet)} » en est le nom commercial — NIF ${esc(s.nif)} · STAT ${esc(s.stat)}</div>`
     +`</div>${opt.footRef?`<div class="pfoot">${esc(opt.footRef)}</div>`:""}</body></html>`;
 }
-function nextDocRef(type){ const code={devis:"DV",proposition:"PC",contrat:"CT",facture:"FAC",echeancier:"ECH",nda:"NDA",avenant:"AV",autre:"DOC"}[type]||"DOC";
+function nextDocRef(type){ const code={devis:"DV",proposition:"PC",contrat:"CT",facture:"FAC",echeancier:"ECH",nda:"NDA",avenant:"AV",annexe:"AN",autre:"DOC"}[type]||"DOC";
   const y=new Date().getFullYear(); const n=(DB.clientDocs||[]).filter(d=>d.type===type).length+1;
   return "BSM-"+code+"-"+y+"-"+String(n).padStart(3,"0"); }
 const DOC_TEMPLATES_VERSION=2; // ↑ à incrémenter si on veut re-proposer les modèles par défaut (ne remplace que les squelettes non personnalisés)
@@ -6623,6 +6631,458 @@ function prospectionCardHtml(){
     ${file.length>6?`<div class="hint" style="margin-top:6px">+ ${file.length-6} autre${file.length-6>1?"s":""} — écran Clients, filtre « prospect ».</div>`:""}
     <div class="hint" style="margin-top:6px">Le Cockpit ne relance personne à ta place : une relance commerciale se fait à la voix. Il te dit seulement <b>qui</b>, et <b>pourquoi maintenant</b>.</div>
   </div>`;
+}
+
+
+/* ===== SUIVI DE CHANTIER QHSE : L'ONGLET DU COCKPIT (lot 1, v6.100.55, 08/12/2026) =============================================
+   JB, 08/12/2026 : « je lance une offre de suivi QHSE de chantier, vendue au forfait au client (le maître d'ouvrage) ». Trois niveaux
+   (Essentiel, Standard, Renforcé), un rapport initial, un rapport à chaque étape clé, un rapport final à la réception ; des
+   non-conformités avec délai, preuve de l'entreprise et levée vérifiée ; un contrat de mission client ↔ BSM et une annexe au contrat
+   de travaux (client + entreprise, BSM cité sans signer). BSM ne facture rien à l'entreprise.
+   Choix validés par JB le 08/12/2026 : onglet à part (voie B), comme les Revues de risques ; prix = prix par semaine × semaines ;
+   acompte 50 % à la signature, le reste en quatre parts égales (fondations, gros œuvre, second œuvre, solde), chacune facturable
+   quand son rapport est envoyé ; délais 24 h, 48 h, 7 jours, avant l'étape suivante ou date libre ; rapports validés par JB.
+   Le chantier vit dans DB.chantiers : il n'écrit ni dans DB.risks, ni dans DB.recommendations, ni dans DB.missions. Ses honoraires
+   passent par la Trésorerie (chantierId, chantierPart, catégorie « Suivi de chantier QHSE »), facturés par le circuit habituel
+   (openInvoiceSend) ; les montants restent masqués sans le droit « finance » (canFinance, inchangé).
+   Lots suivants : 2 pages téléphone (pointage, grille, preuves), 3 liaison avec l'annuaire (onglets QHSE COMMANDES et QHSE ETAT
+   du récepteur), 4 rapports par étape, pages client et entreprise. */
+var CHANTIER_CATEGORIE = "Suivi de chantier QHSE";
+var CHANTIER_ECRAN = { ouvert: "" };
+var CHANTIER_DEVIS = { acompte: 50, paiementJours: 15, validite: 30 };
+var CHANTIER_NIVEAUX = {
+  essentiel: { nom: "Essentiel", visites: "1 visite par semaine", parSemaine: 1 },
+  standard: { nom: "Standard", visites: "2 visites par semaine, dont 1 sans prévenir", parSemaine: 2 },
+  renforce: { nom: "Renforcé", visites: "présence chaque jour ouvré", parSemaine: 5 }
+};
+/* Les cinq étapes, leur rapport, et l'échéance que chacun rend facturable. L'acompte se facture à la signature, pas au rapport initial. */
+var CHANTIER_ETAPES = [
+  { k: "demarrage", nom: "Démarrage", rapport: "Rapport initial", part: "" },
+  { k: "fondations", nom: "Fondations", rapport: "Rapport Fondations", part: "fondations" },
+  { k: "grosoeuvre", nom: "Gros œuvre", rapport: "Rapport Gros œuvre", part: "grosoeuvre" },
+  { k: "secondoeuvre", nom: "Second œuvre", rapport: "Rapport Second œuvre", part: "secondoeuvre" },
+  { k: "reception", nom: "Réception", rapport: "Rapport final", part: "solde" }
+];
+var CHANTIER_PARTS = [
+  { part: "acompte", nom: "Acompte à la signature", prevu: 0 },
+  { part: "fondations", nom: "Rapport Fondations", prevu: 0.25 },
+  { part: "grosoeuvre", nom: "Rapport Gros œuvre", prevu: 0.5 },
+  { part: "secondoeuvre", nom: "Rapport Second œuvre", prevu: 0.75 },
+  { part: "solde", nom: "Solde au rapport final", prevu: 1 }
+];
+var CHANTIER_STATUTS = { commande: "Commande reçue", devis: "Devis en cours", en_cours: "En cours", reception: "Réception", clos: "Clos" };
+var CHANTIER_VOLETS = ["Sécurité", "Qualité", "Environnement", "Organisation"];
+var CHANTIER_DELAIS = [["24h", "24 h"], ["48h", "48 h"], ["7j", "7 jours"], ["etape", "Avant l'étape suivante"], ["date", "Date libre"]];
+
+function chantiersNormaliser() {
+  if (typeof DB === "undefined" || !DB) return;
+  if (!Array.isArray(DB.chantiers)) DB.chantiers = [];
+  if (!DB.meta) return;
+  if (!DB.meta.qhseBareme || typeof DB.meta.qhseBareme !== "object") DB.meta.qhseBareme = { essentiel: 0, standard: 0, renforce: 0, devise: "" };
+}
+function chantiersListe() { chantiersNormaliser(); return DB.chantiers; }
+function chantierTrouver(id) { var l = chantiersListe(); for (var i = 0; i < l.length; i++) if (l[i] && l[i].id === id) return l[i]; return null; }
+function chantiersDuClient(cid) { return chantiersListe().filter(function (c) { return c && c.clientId === cid; }); }
+function chantierNiveau(ch) { return CHANTIER_NIVEAUX[ch && ch.niveau] || CHANTIER_NIVEAUX.essentiel; }
+function chantierFinance() { return typeof canFinance !== "function" || canFinance(); }
+function chantierDevise(ch) { return (ch && ch.devis && ch.devis.devise) || (DB.meta.qhseBareme && DB.meta.qhseBareme.devise) || DB.meta.defaultCurrency || "MGA"; }
+function chantierMontant(n, cur) { return chantierFinance() ? fmt(n, cur) : '<span class="badge b-grey" title="Montants réservés — droit « finance » non accordé">•••</span>'; }
+function chantierNom(ch) { return (ch.nom || "Chantier") + (ch.ao ? " (" + ch.ao + ")" : ""); }
+function chantierRefSuivante() {
+  var y = new Date().getFullYear(), n = chantiersListe().filter(function (c) { return String(c.ref || "").indexOf("QHSE-" + y + "-") === 0; }).length + 1;
+  return "QHSE-" + y + "-" + String(n).padStart(3, "0");
+}
+/* Le nombre de semaines facturées : du début à la fin prévue, semaine entamée comptée. */
+function chantierSemaines(debut, fin) {
+  if (!debut || !fin || fin < debut) return 0;
+  var j = Math.round((Date.parse(fin + "T00:00:00Z") - Date.parse(debut + "T00:00:00Z")) / 864e5) + 1;
+  return Math.max(1, Math.ceil(j / 7));
+}
+/* Le calcul du devis : total = semaines × prix par semaine ; acompte au taux du devis ; le reste en quatre parts égales, l'arrondi sur le solde. */
+function chantierDevisCalc(ch) {
+  var d = ch.devis || {}, sem = Math.max(0, Math.round(+d.semaines || 0)), prix = Math.max(0, Math.round(+d.prixSemaine || 0));
+  var pct = d.acomptePct != null && d.acomptePct !== "" ? Math.max(0, Math.min(100, +d.acomptePct)) : CHANTIER_DEVIS.acompte;
+  var total = sem * prix, acompte = Math.round(total * pct / 100), reste = total - acompte, q = Math.floor(reste / 4);
+  return { semaines: sem, prix: prix, pct: pct, total: total, montants: { acompte: acompte, fondations: q, grosoeuvre: q, secondoeuvre: q, solde: reste - 3 * q } };
+}
+function chantierDatePrevue(ch, f) {
+  if (!ch.debut || !ch.fin) return todayISO();
+  var a = Date.parse(ch.debut + "T00:00:00Z"), b = Date.parse(ch.fin + "T00:00:00Z");
+  return new Date(a + (b - a) * f).toISOString().slice(0, 10);
+}
+
+/* --- Les échéances dans la Trésorerie --- */
+function chantierEcheances(ch) {
+  var rang = {}; CHANTIER_PARTS.forEach(function (p, i) { rang[p.part] = i; });
+  return (DB.transactions || []).filter(function (t) { return t && t.chantierId === ch.id && t.sens === "entrant"; })
+    .sort(function (x, y) { return (rang[x.chantierPart] || 0) - (rang[y.chantierPart] || 0); });
+}
+function chantierEcheanceEmise(t) { return !!t && ((typeof txFacturee === "function" && txFacturee(t)) || t.status === "realise"); }
+function chantierEcheancesRetirer(ch) {
+  var n = 0;
+  chantierEcheances(ch).forEach(function (t) { if (!chantierEcheanceEmise(t)) { DB.transactions = DB.transactions.filter(function (x) { return x !== t; }); n++; } });
+  return n;
+}
+function chantierPartAtteinte(ch, part) {   // l'acompte : à la signature ; une étape : son rapport envoyé
+  if (part === "acompte") return !!(ch.devis && ch.devis.accepteLe);
+  var e = CHANTIER_ETAPES.filter(function (x) { return x.part === part; })[0];
+  return !!(e && ch.etapes && ch.etapes[e.k] && ch.etapes[e.k].rapportEnvoyeLe);
+}
+function chantierEcheancesPoser(ch) {
+  var k = chantierDevisCalc(ch), cur = chantierDevise(ch), emises = chantierEcheances(ch).filter(chantierEcheanceEmise), pj = CHANTIER_DEVIS.paiementJours;
+  chantierEcheancesRetirer(ch);
+  CHANTIER_PARTS.forEach(function (p) {
+    var m = k.montants[p.part];
+    if (!(m > 0) || emises.some(function (t) { return t.chantierPart === p.part; })) return;
+    var atteinte = chantierPartAtteinte(ch, p.part), jour = p.part === "acompte" ? (ch.devis.accepteLe || todayISO()) : (atteinte ? todayISO() : chantierDatePrevue(ch, p.prevu));
+    if (jour < todayISO() && atteinte) jour = todayISO();
+    DB.transactions.push({ id: uid(), sens: "entrant", label: "Suivi QHSE · " + chantierNom(ch) + " · " + p.nom + (p.part === "acompte" ? " (" + k.pct + String.fromCharCode(160) + "%)" : ""),
+      amount: m, currency: cur, method: "", category: CHANTIER_CATEGORIE, clientId: ch.clientId, chantierId: ch.id, chantierPart: p.part,
+      date: jour, dueDate: addDaysISO(jour, pj), status: "prevu" });
+  });
+}
+function chantierEcheanceEtatHtml(ch, t) {
+  var facturer = ' <a class="clink" href="#" onclick="openInvoiceSend(\'' + t.id + '\');return false">Facturer</a>', no = t.invoiceNo ? ' <span class="hint" style="display:inline">' + esc(t.invoiceNo) + "</span>" : "";
+  if (t.status === "realise") return '<span class="badge b-green">facture réglée</span>' + no;
+  if (chantierEcheanceEmise(t)) return '<span class="badge b-blue">facture émise</span>' + no;
+  if (!chantierPartAtteinte(ch, t.chantierPart)) return '<span class="badge b-grey" title="Prévue vers le ' + frDate(t.date) + '">' + (t.chantierPart === "acompte" ? "à la signature" : "à l’envoi du rapport") + "</span>";
+  return '<span class="badge b-amber">à facturer</span>' + (isDirection() ? facturer : "");
+}
+
+/* --- L'écran --- */
+function renderChantiers() {
+  var el = document.getElementById("scr-chantiers"); if (!el) return;
+  chantiersNormaliser();
+  if (CHANTIER_ECRAN.ouvert && chantierTrouver(CHANTIER_ECRAN.ouvert)) { el.innerHTML = chantierDetailHtml(chantierTrouver(CHANTIER_ECRAN.ouvert)); return; }
+  CHANTIER_ECRAN.ouvert = "";
+  var l = chantiersListe().slice().sort(function (a, b) { return String(b.debut || b.cree || "").localeCompare(String(a.debut || a.cree || "")); });
+  var dir = isDirection();
+  var lignes = l.map(function (ch) {
+    var ouv = (ch.ncs || []).filter(function (n) { return !n.leveeLe; }).length, et = chantierEtapeCourante(ch);
+    return '<tr style="cursor:pointer" onclick="chantierOuvrir(\'' + ch.id + '\')"><td><b>' + esc(ch.ao || ch.ref || "—") + "</b></td><td>" + esc(clientName(ch.clientId)) + "</td><td>" + esc(ch.nom || "") + "</td><td>" + esc(ch.entreprise || "—")
+      + "</td><td>" + esc(chantierNiveau(ch).nom) + "</td><td>" + esc(et ? et.nom : "—") + '</td><td style="text-align:right">' + (ouv ? '<span class="badge b-orange">' + ouv + "</span>" : "0") + "</td><td>" + chantierStatutBadge(ch) + "</td></tr>";
+  }).join("");
+  el.innerHTML = '<div class="pagetitle"><div><h1>Suivi de chantier QHSE</h1><div class="sub">Missions au forfait pour le maître d’ouvrage · visites, non-conformités, rapports et échéances · à part de la méthode R5</div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (dir ? '<button class="cta ghost" onclick="chantierBaremeForm()" title="Le prix par semaine de chaque niveau, repris dans chaque nouveau devis">Barème</button><button class="cta" onclick="chantierForm(\'\')">+ Nouveau suivi</button>' : "") + "</div></div>"
+    + '<div class="card"><h2>Chantiers suivis (' + l.length + ")</h2>"
+    + (l.length ? '<div style="overflow-x:auto"><table class="clickrows"><thead><tr><th>AO</th><th>Client</th><th>Chantier</th><th>Entreprise</th><th>Niveau</th><th>Étape</th><th style="text-align:right">NC ouvertes</th><th>État</th></tr></thead><tbody>' + lignes + "</tbody></table></div>"
+      : '<div class="empty">Aucun chantier suivi. « + Nouveau suivi » pose le client, le chantier, l’entreprise retenue et le niveau ; le devis, le contrat de mission, l’annexe et l’échéancier en découlent.</div>')
+    + '<div class="hint" style="margin-top:8px">Les commandes de l’annuaire des prestataires arriveront ici d’elles-mêmes au lot 3 ; d’ici là, un suivi se crée à la main.</div></div>';
+}
+function chantierStatutBadge(ch) {
+  var s = ch.statut || "commande", cl = { commande: "b-amber", devis: "b-blue", en_cours: "b-green", reception: "b-blue", clos: "b-grey" }[s] || "b-grey";
+  return '<span class="badge ' + cl + '">' + esc(CHANTIER_STATUTS[s] || s) + "</span>";
+}
+function chantierEtapeCourante(ch) {
+  if (!(ch.devis && ch.devis.accepteLe)) return null;
+  for (var i = 0; i < CHANTIER_ETAPES.length; i++) { var e = CHANTIER_ETAPES[i]; if (!(ch.etapes && ch.etapes[e.k] && ch.etapes[e.k].rapportEnvoyeLe)) return e; }
+  return CHANTIER_ETAPES[CHANTIER_ETAPES.length - 1];
+}
+function chantierOuvrir(id) {
+  var el = document.getElementById("scr-chantiers");
+  if (el && !el.classList.contains("active") && typeof setScreen === "function") { CHANTIER_ECRAN.ouvert = id; setScreen("chantiers"); return; }
+  CHANTIER_ECRAN.ouvert = id; renderChantiers(); window.scrollTo(0, 0);
+}
+function chantierFermer() { CHANTIER_ECRAN.ouvert = ""; renderChantiers(); }
+function chantierRafraichir() {
+  if (typeof currentScreen !== "undefined" && currentScreen === "clientfiche" && typeof renderClientFiche === "function") renderClientFiche();
+  else renderChantiers();
+}
+
+/* Les indicateurs : visites et heures viennent du registre de présence (pages téléphone, lot 2). */
+function chantierIndicateurs(ch) {
+  var pres = ch.presences || [], niv = chantierNiveau(ch), prevues = 0;
+  if (ch.devis && ch.devis.accepteLe && ch.debut) {
+    var fin = ch.fin && ch.fin < todayISO() ? ch.fin : todayISO();
+    var sem = fin >= ch.debut ? Math.floor((Date.parse(fin + "T00:00:00Z") - Date.parse(ch.debut + "T00:00:00Z")) / (7 * 864e5)) + 1 : 0;
+    prevues = sem * niv.parSemaine;
+  }
+  var minutes = pres.reduce(function (s, p) { return s + (+p.minutes || 0); }, 0), ncs = ch.ncs || [];
+  return { avancement: Math.max(0, Math.min(100, +ch.avancement || 0)), faites: pres.length, prevues: prevues, sansPrevenir: pres.filter(function (p) { return p.type === "sans_prevenir"; }).length,
+    heures: Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0"), ouvertes: ncs.filter(function (n) { return !n.leveeLe; }).length,
+    enRetard: ncs.filter(function (n) { return !n.leveeLe && n.delai && n.delai < todayISO(); }).length, levees: ncs.filter(function (n) { return !!n.leveeLe; }).length, accidents: Math.max(0, +ch.accidents || 0) };
+}
+function chantierDetailHtml(ch) {
+  var dir = isDirection(), k = chantierIndicateurs(ch), niv = chantierNiveau(ch), d = ch.devis || {}, calc = chantierDevisCalc(ch), cur = chantierDevise(ch), accepte = !!d.accepteLe;
+  var tuile = function (l, v, s) { return '<div style="flex:1;min-width:130px;border:1px solid #ECE7DB;border-radius:12px;padding:12px 14px;background:#fff"><div style="font-size:11px;color:var(--muted)">' + l + '</div><div style="font-size:22px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums">' + v + '</div><div style="font-size:11px;color:var(--muted)">' + s + "</div></div>"; };
+  var h = '<div class="pagetitle"><div><div class="sub" style="margin:0 0 4px"><a class="clink" href="#" onclick="chantierFermer();return false">← Chantiers suivis</a> · ' + esc(ch.ref || "") + (ch.ao ? " · " + esc(ch.ao) : "") + "</div>"
+    + "<h1>" + esc(ch.nom || "Chantier") + '</h1><div class="sub"><a class="clink" href="#" onclick="openClientFiche(\'' + ch.clientId + '\');return false">' + esc(clientName(ch.clientId)) + "</a> · entreprise " + esc(ch.entreprise || "—") + (ch.entrepriseNom ? " (" + esc(ch.entrepriseNom) + ")" : "")
+    + " · du " + frDate(ch.debut) + " au " + frDate(ch.fin) + (ch.intervenant ? " · intervenant : " + esc(ch.intervenant) : "") + "</div></div>"
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="badge b-blue" title="' + esc(niv.visites) + '">' + esc(niv.nom) + " · " + esc(niv.visites) + "</span>" + chantierStatutBadge(ch)
+    + (dir ? '<button class="cta ghost sm" onclick="chantierForm(\'' + ch.id + '\')">Modifier</button>' : "") + "</div></div>";
+  /* le devis */
+  h += '<div class="card"><h2>Devis et documents</h2>';
+  h += '<div class="mini-list"><div class="li"><span>Prix</span><b>' + (calc.total > 0 ? calc.semaines + " semaines × " + chantierMontant(calc.prix, cur) + " = " + chantierMontant(calc.total, cur) : '<span style="color:var(--orange)">prix à fixer (Modifier, ou Barème)</span>') + "</b></div>"
+    + '<div class="li"><span>Règlement</span><span>acompte de ' + calc.pct + " % à la signature, puis une part à chaque rapport d’étape et le solde au rapport final, à " + CHANTIER_DEVIS.paiementJours + " jours</span></div></div>";
+  var docs = chantierDocs(ch);
+  h += docs.length ? '<div class="mini-list" style="margin-top:8px">' + docs.map(function (x) {
+    var st = { brouillon: '<span class="badge b-grey">brouillon</span>', envoye: '<span class="badge b-blue">envoyé</span>', signe_interne: '<span class="badge b-blue">signé par BSM</span>', signe: '<span class="badge b-green">signé</span>' }[x.status] || '<span class="badge b-grey">' + esc(x.status || "") + "</span>";
+    return '<div class="li"><span><b>' + esc(x.ref || "") + "</b> " + esc(docTypeMeta(x.type).label) + "</span><span style=\"display:flex;gap:6px;align-items:center;flex-wrap:wrap\">" + st
+      + '<button class="cta ghost sm" onclick="printClientDoc(\'' + x.id + '\')">Imprimer</button>' + (dir ? '<button class="cta ghost sm" onclick="openDocGenerate(null,null,null,\'' + x.id + '\')">Modifier</button>' + (x.status !== "signe" ? '<button class="cta ghost sm" onclick="setDocStatus(\'' + x.id + '\',\'signe\');chantierRafraichir()">Signé</button>' : "") : "") + "</span></div>";
+  }).join("") + "</div>" : "";
+  if (dir) {
+    h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">';
+    if (!accepte) h += '<button class="cta ghost" onclick="chantierDocsGenerer(\'' + ch.id + '\')" title="Devis, contrat de mission, annexe au contrat de travaux et échéancier, remplis pour ce chantier ; les brouillons se refont, un document signé ne bouge plus">' + (docs.length ? "Refaire les brouillons" : "Préparer les documents") + "</button>"
+      + '<button class="cta" onclick="chantierDevisAccepter(\'' + ch.id + '\')" title="Le client accepte : les cinq échéances naissent dans la Trésorerie, l’acompte est à facturer">Le client accepte</button>';
+    else h += '<span class="hint" style="margin:0;align-self:center">Accepté le ' + frDate(d.accepteLe) + ".</span><button class=\"cta ghost sm\" onclick=\"chantierDevisReprendre('" + ch.id + "')\" title=\"Retirer l’accord et les échéances non facturées, pour modifier le prix\">Reprendre le devis</button>";
+    h += "</div>";
+  }
+  h += "</div>";
+  /* indicateurs */
+  h += '<div class="card"><h2>Indicateurs</h2><div style="display:flex;gap:10px;flex-wrap:wrap">'
+    + tuile("Avancement", k.avancement + " %", "déclaré à la dernière visite") + tuile("Visites faites / prévues", k.faites + " / " + k.prevues, k.sansPrevenir + " sans prévenir")
+    + tuile("Heures de présence", k.heures, "registre de présence") + tuile("NC ouvertes", k.ouvertes, k.enRetard ? k.enRetard + " en retard" : "aucune en retard")
+    + tuile("NC levées", k.levees, "vérifiées sur place") + tuile("Accidents", k.accidents, "depuis le démarrage") + "</div>"
+    + (dir ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><div class="field" style="margin:0"><label>Avancement (%)</label><input type="number" min="0" max="100" id="ch-avancement" value="' + k.avancement + '" style="width:110px"></div>'
+      + '<div class="field" style="margin:0"><label>Accidents</label><input type="number" min="0" id="ch-accidents" value="' + k.accidents + '" style="width:110px"></div><button class="cta ghost sm" onclick="chantierIndicateursEnregistrer(\'' + ch.id + '\')">Enregistrer</button></div>' : "")
+    + "</div>";
+  /* étapes */
+  var ech = chantierEcheances(ch);
+  h += '<div class="card"><h2>Étapes, rapports et échéances</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">' + CHANTIER_ETAPES.map(function (e) {
+    var ee = (ch.etapes && ch.etapes[e.k]) || {}, t = ech.filter(function (x) { return x.chantierPart === e.part; })[0], ac = e.k === "demarrage" ? ech.filter(function (x) { return x.chantierPart === "acompte"; })[0] : null, tt = t || ac;
+    return '<div style="border:1px solid #ECE7DB;border-top:4px solid ' + (ee.rapportEnvoyeLe ? "var(--green)" : "#D6D0C2") + ';border-radius:10px;padding:10px 12px;background:#FCFBF7">'
+      + '<div style="font-weight:700;color:var(--navy)">' + esc(e.nom) + '</div><div style="font-size:12px;margin-top:2px">' + esc(e.rapport) + " : " + (ee.rapportEnvoyeLe ? "envoyé le " + frDate(ee.rapportEnvoyeLe) : "à venir") + "</div>"
+      + (tt ? '<div style="font-size:12px;margin-top:4px">' + (ac ? "Acompte " : "") + chantierMontant(tt.amount, tt.currency) + " " + chantierEcheanceEtatHtml(ch, tt) + "</div>" : "")
+      + (dir && accepte ? '<div style="margin-top:6px">' + (ee.rapportEnvoyeLe ? '<a class="clink" href="#" style="font-size:11.5px;font-weight:400" onclick="chantierRapportEnvoye(\'' + ch.id + "','" + e.k + '\',false);return false">annuler l’envoi</a>' : '<button class="cta ghost sm" onclick="chantierRapportEnvoye(\'' + ch.id + "','" + e.k + '\',true)" title="Le rapport de cette étape est parti au client : son échéance devient facturable">Rapport envoyé</button>') + "</div>" : "")
+      + "</div>";
+  }).join("") + '</div><div class="hint" style="margin-top:8px">Les rapports se rédigeront ici au lot 4 (brouillon, validation, envoi). D’ici là, « Rapport envoyé » note l’envoi et rend l’échéance de l’étape facturable.</div></div>';
+  /* non-conformités */
+  var ncs = (ch.ncs || []).slice().sort(function (a, b) { return (a.leveeLe ? 1 : 0) - (b.leveeLe ? 1 : 0) || String(a.delai || "").localeCompare(String(b.delai || "")); });
+  h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Non-conformités (' + ncs.length + ")</h2>" + (dir ? '<button class="cta ghost sm" onclick="chantierNcForm(\'' + ch.id + '\',\'\')">+ Non-conformité</button>' : "") + "</div>"
+    + (ncs.length ? '<div style="overflow-x:auto;margin-top:8px"><table><thead><tr><th>Constat</th><th>Volet</th><th>Constatée</th><th>Délai</th><th>Preuve de l’entreprise</th><th>État</th><th></th></tr></thead><tbody>' + ncs.map(function (n) {
+      var retard = !n.leveeLe && n.delai && n.delai < todayISO(), etat = n.leveeLe ? '<span class="badge b-green">levée le ' + frDate(n.leveeLe) + "</span>" : retard ? '<span class="badge b-red">en retard</span>' : n.preuveLe ? '<span class="badge b-amber">à vérifier</span>' : '<span class="badge b-orange">ouverte</span>';
+      var gestes = dir ? (n.leveeLe ? '<a class="clink" href="#" onclick="chantierNcGeste(\'' + ch.id + "','" + n.id + '\',\'rouvrir\');return false">Rouvrir</a>'
+        : (n.preuveLe ? "" : '<button class="cta ghost sm" onclick="chantierNcGeste(\'' + ch.id + "','" + n.id + '\',\'preuve\')">Preuve reçue</button> ') + '<button class="cta ghost sm" onclick="chantierNcGeste(\'' + ch.id + "','" + n.id + '\',\'levee\')" title="Vérifiée sur place à la visite">Levée vérifiée</button> <a class="clink" href="#" onclick="chantierNcForm(\'' + ch.id + "','" + n.id + '\');return false">Modifier</a>') : "";
+      return "<tr><td>" + esc(n.constat || "") + "</td><td>" + esc(n.volet || "") + "</td><td>" + frDate(n.le) + "</td><td>" + (n.delai ? frDate(n.delai) : esc(chantierDelaiNom(n.delaiType))) + "</td><td>" + (n.preuveLe ? "reçue le " + frDate(n.preuveLe) : "—") + "</td><td>" + etat + '</td><td style="white-space:nowrap">' + gestes + "</td></tr>";
+    }).join("") + "</tbody></table></div>" : '<div class="empty" style="margin-top:8px">Aucune non-conformité.</div>') + "</div>";
+  /* registre */
+  var pres = (ch.presences || []).slice().sort(function (a, b) { return String(b.arrivee || "").localeCompare(String(a.arrivee || "")); });
+  h += '<div class="card"><h2>Registre de présence</h2>' + (pres.length ? '<div style="overflow-x:auto"><table><thead><tr><th>Arrivée</th><th>Départ</th><th>Durée</th><th>Intervenant</th><th>Visite</th></tr></thead><tbody>' + pres.map(function (p) {
+    return "<tr><td>" + esc(String(p.arrivee || "").replace("T", " ").slice(0, 16)) + "</td><td>" + esc(String(p.depart || "").replace("T", " ").slice(0, 16)) + "</td><td>" + (+p.minutes ? Math.floor(p.minutes / 60) + " h " + String(p.minutes % 60).padStart(2, "0") : "—") + "</td><td>" + esc(p.qui || "") + "</td><td>" + (p.type === "sans_prevenir" ? "sans prévenir" : "prévue") + "</td></tr>";
+  }).join("") + "</tbody></table></div>" : '<div class="empty">Le pointage depuis le téléphone (arrivée, départ, photo datée, position) arrive au lot 2.</div>') + "</div>";
+  return h;
+}
+function chantierDelaiNom(k) { var x = CHANTIER_DELAIS.filter(function (d) { return d[0] === k; })[0]; return x ? x[1] : "—"; }
+function chantierIndicateursEnregistrer(id) {
+  var ch = chantierTrouver(id); if (!ch || !isDirection()) return;
+  ch.avancement = Math.max(0, Math.min(100, Math.round(+val("ch-avancement") || 0))); ch.accidents = Math.max(0, Math.round(+val("ch-accidents") || 0));
+  save(); renderChantiers(); toast("Indicateurs enregistrés.");
+}
+
+/* --- Créer, modifier --- */
+function chantierForm(id) {
+  if (!isDirection()) { toast("Réservé à la direction."); return; }
+  chantiersNormaliser();
+  var ch = id ? chantierTrouver(id) : null, d = (ch && ch.devis) || {}, b = DB.meta.qhseBareme || {}, niv = (ch && ch.niveau) || "standard";
+  var cur = d.devise || b.devise || DB.meta.defaultCurrency || "MGA", fige = !!d.accepteLe;
+  var clients = DB.clients.filter(function (c) { return c && !c.demo; }).slice().sort(function (x, y) { return String(x.company || "").localeCompare(String(y.company || "")); });
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>' + (ch ? "Modifier le suivi" : "Nouveau suivi de chantier") + "</h2>"
+    + '<div class="msub">Le client est le maître d’ouvrage : c’est lui que BSM facture. L’entreprise retenue n’est jamais facturée.</div>'
+    + '<div class="field row2"><label>N° d’appel d’offres (annuaire) & référence interne</label><input id="ch-ao" placeholder="AO-2026-014" value="' + esc((ch && ch.ao) || "") + '"><input id="ch-ref" value="' + esc((ch && ch.ref) || chantierRefSuivante()) + '"></div>'
+    + '<div class="field"><label>Client (maître d’ouvrage)</label><select id="ch-client" onchange="document.getElementById(\'ch-nouveau\').style.display=this.value===\'__nouveau\'?\'\':\'none\'"><option value="">— Client —</option><option value="__nouveau">+ Nouveau client…</option>'
+    + clients.map(function (c) { return '<option value="' + c.id + '"' + (ch && ch.clientId === c.id ? " selected" : "") + ">" + esc(c.company) + "</option>"; }).join("") + "</select></div>"
+    + '<div class="field row2" id="ch-nouveau" style="display:none"><label>Nouveau client : société & courriel</label><input id="ch-cnom" placeholder="Raison sociale"><input id="ch-cmail" type="email" placeholder="contact@…"></div>'
+    + '<div class="field row2"><label>Chantier & adresse</label><input id="ch-nom" placeholder="Résidence, 24 logements" value="' + esc((ch && ch.nom) || "") + '"><input id="ch-adresse" placeholder="Adresse du chantier" value="' + esc((ch && ch.adresse) || "") + '"></div>'
+    + '<div class="field row2"><label>Entreprise retenue : code de l’annuaire & nom (pour les documents)</label><input id="ch-ent" placeholder="P017" value="' + esc((ch && ch.entreprise) || "") + '" style="text-transform:uppercase"><input id="ch-entnom" placeholder="Nom de l’entreprise" value="' + esc((ch && ch.entrepriseNom) || "") + '"></div>'
+    + '<div class="field row2"><label>Niveau & intervenant BSM</label><select id="ch-niveau" onchange="chantierFormPrix()">' + Object.keys(CHANTIER_NIVEAUX).map(function (kk) { return '<option value="' + kk + '"' + (niv === kk ? " selected" : "") + ">" + CHANTIER_NIVEAUX[kk].nom + " — " + CHANTIER_NIVEAUX[kk].visites + "</option>"; }).join("") + '</select><input id="ch-interv" placeholder="Nom de l’intervenant" value="' + esc((ch && ch.intervenant) || "") + '"></div>'
+    + '<div class="field row2"><label>Début & fin prévue des travaux</label><input type="date" id="ch-debut" value="' + esc((ch && ch.debut) || "") + '" onchange="chantierFormPrix()"><input type="date" id="ch-fin" value="' + esc((ch && ch.fin) || "") + '" onchange="chantierFormPrix()"></div>'
+    + (chantierFinance() ? '<div class="field row2"><label>Semaines facturées & prix par semaine</label><input type="number" min="0" id="ch-sem" value="' + esc(d.semaines != null ? d.semaines : "") + '"' + (fige ? " disabled" : "") + '><input type="number" min="0" id="ch-prix" value="' + esc(d.prixSemaine != null ? d.prixSemaine : (b[niv] || "")) + '"' + (d.prixSemaine != null ? "" : ' data-auto="1"') + (fige ? " disabled" : "") + "></div>"
+      + '<div class="field row2"><label>Devise & acompte à la signature (%)</label><select id="ch-cur"' + (fige ? " disabled" : "") + ">" + curOptions(cur) + '</select><input type="number" min="0" max="100" id="ch-acompte" value="' + esc(d.acomptePct != null ? d.acomptePct : CHANTIER_DEVIS.acompte) + '"' + (fige ? " disabled" : "") + "></div>"
+      + '<div class="hint" id="ch-total"></div>' + (fige ? '<div class="hint">Devis accepté : le prix ne se modifie qu’après « Reprendre le devis ».</div>' : "") : "")
+    + '<div class="modal-actions">' + (ch ? '<button class="cta ghost" style="margin-right:auto;color:var(--red)" onclick="chantierSupprimer(\'' + ch.id + '\')">Supprimer</button>' : "") + '<button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="chantierEnregistrer(\'' + (id || "") + '\')">Enregistrer</button></div>');
+  chantierFormPrix(true);
+}
+/* Dans la fenêtre : les semaines suivent les dates, le prix suit le niveau tant qu'on ne l'a pas changé à la main ; le total s'affiche. */
+function chantierFormPrix(init) {
+  var s = document.getElementById("ch-sem"), p = document.getElementById("ch-prix"), t = document.getElementById("ch-total"); if (!s || !p) return;
+  var sem = chantierSemaines(val("ch-debut"), val("ch-fin"));
+  if (!s.disabled && sem && (!init || s.value === "")) s.value = sem;
+  var b = DB.meta.qhseBareme || {}, niv = val("ch-niveau");
+  if (!init && !p.disabled && (p.value === "" || p.dataset.auto === "1") && b[niv]) { p.value = b[niv]; p.dataset.auto = "1"; }
+  if (t) { var tot = (+s.value || 0) * (+p.value || 0); t.textContent = tot > 0 ? "Total du forfait : " + fmt(tot, val("ch-cur")) + "." : "Total : à calculer (semaines × prix par semaine)."; }
+  if (!p.dataset.ecoute) { p.dataset.ecoute = "1"; p.addEventListener("input", function () { p.dataset.auto = ""; chantierFormPrix(); }); s.addEventListener("input", function () { chantierFormPrix(); }); }
+}
+function chantierEnregistrer(id) {
+  if (!isDirection()) return;
+  var ch = id ? chantierTrouver(id) : null, cid = val("ch-client");
+  if (cid === "__nouveau") {
+    var nom = String(val("ch-cnom") || "").trim(); if (!nom) { toast("Nom du nouveau client ?"); return; }
+    var c = { id: uid(), company: nom, sector: "", contactName: "", contactEmail: String(val("ch-cmail") || "").trim(), contactPhone: "", status: "prospect", createdAt: todayISO() };
+    if (typeof clientCleAleatoire === "function") c.portalKey = clientCleAleatoire();
+    DB.clients.push(c); cid = c.id;
+  }
+  if (!cid) { toast("Choisis le client (maître d’ouvrage)."); return; }
+  var nomCh = String(val("ch-nom") || "").trim(); if (!nomCh) { toast("Nom du chantier ?"); return; }
+  var ent = String(val("ch-ent") || "").trim().toUpperCase();
+  if (ent && !/^P\d{3,}$/.test(ent)) { toast("Le code de l’entreprise s’écrit P suivi de trois chiffres (ex. P017)."); return; }
+  var ao = String(val("ch-ao") || "").trim().toUpperCase();
+  if (ao && !/^AO-\d{4}-\d{3,}$/.test(ao)) { toast("Le numéro d’appel d’offres s’écrit AO-AAAA-NNN."); return; }
+  if (ao && chantiersListe().some(function (x) { return x.ao === ao && x !== ch; })) { toast("Ce numéro d’appel d’offres a déjà son suivi."); return; }
+  var debut = val("ch-debut"), fin = val("ch-fin"); if (debut && fin && fin < debut) { toast("La fin précède le début."); return; }
+  if (!ch) { ch = { id: uid(), cree: new Date().toISOString(), statut: "commande", source: "manuel", etapes: {}, ncs: [], presences: [], devis: {} }; DB.chantiers.push(ch); }
+  Object.assign(ch, { ao: ao, ref: String(val("ch-ref") || "").trim() || ch.ref || chantierRefSuivante(), clientId: cid, nom: nomCh, adresse: String(val("ch-adresse") || "").trim(), entreprise: ent, entrepriseNom: String(val("ch-entnom") || "").trim(),
+    niveau: val("ch-niveau") || "standard", intervenant: String(val("ch-interv") || "").trim(), debut: debut, fin: fin });
+  ch.devis = ch.devis || {};
+  if (chantierFinance() && !ch.devis.accepteLe && document.getElementById("ch-sem")) {
+    ch.devis.semaines = Math.max(0, Math.round(+val("ch-sem") || 0)); ch.devis.prixSemaine = Math.max(0, Math.round(+val("ch-prix") || 0)); ch.devis.devise = val("ch-cur");
+    ch.devis.acomptePct = Math.max(0, Math.min(100, +val("ch-acompte") || 0));
+  }
+  if (ch.devis.accepteLe) chantierEcheancesLibeller(ch);
+  save(); closeModal(); CHANTIER_ECRAN.ouvert = ch.id; chantierRafraichir(); toast("Suivi enregistré.");
+}
+function chantierEcheancesLibeller(ch) {   // le nom du chantier change : les échéances non facturées suivent
+  var k = chantierDevisCalc(ch);
+  chantierEcheances(ch).forEach(function (t) { if (chantierEcheanceEmise(t)) return; var p = CHANTIER_PARTS.filter(function (x) { return x.part === t.chantierPart; })[0]; if (p) { t.label = "Suivi QHSE · " + chantierNom(ch) + " · " + p.nom + (p.part === "acompte" ? " (" + k.pct + String.fromCharCode(160) + "%)" : ""); t.clientId = ch.clientId; } });
+}
+function chantierSupprimer(id) {
+  var ch = chantierTrouver(id); if (!ch || !isDirection()) return;
+  if (chantierEcheances(ch).some(chantierEcheanceEmise)) { toast("Une facture est émise pour ce chantier : il ne se supprime pas. Passe-le en « Clos »."); return; }
+  confirmModal("Supprimer ce suivi ?", esc(chantierNom(ch)) + " — ses échéances non facturées quittent la Trésorerie ; ses documents restent sur la fiche du client.", function () {
+    chantierEcheancesRetirer(ch); DB.chantiers = DB.chantiers.filter(function (x) { return x !== ch; }); CHANTIER_ECRAN.ouvert = ""; save(); closeModal(); renderChantiers(); toast("Suivi supprimé.");
+  });
+}
+function chantierBaremeForm() {
+  if (!isDirection()) return;
+  chantiersNormaliser(); var b = DB.meta.qhseBareme;
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Barème du suivi de chantier</h2><div class="msub">Le prix par semaine de chantier, par niveau. Chaque nouveau devis le reprend ; un devis déjà établi garde son prix.</div>'
+    + Object.keys(CHANTIER_NIVEAUX).map(function (k) { return '<div class="field"><label>' + CHANTIER_NIVEAUX[k].nom + " — " + CHANTIER_NIVEAUX[k].visites + '</label><input type="number" min="0" id="chb-' + k + '" value="' + esc(b[k] || "") + '" placeholder="prix par semaine"></div>'; }).join("")
+    + '<div class="field"><label>Devise</label><select id="chb-cur">' + curOptions(b.devise || DB.meta.defaultCurrency) + "</select></div>"
+    + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="chantierBaremeEnregistrer()">Enregistrer</button></div>');
+}
+function chantierBaremeEnregistrer() {
+  var b = DB.meta.qhseBareme; Object.keys(CHANTIER_NIVEAUX).forEach(function (k) { b[k] = Math.max(0, Math.round(+val("chb-" + k) || 0)); }); b.devise = val("chb-cur");
+  save(); closeModal(); toast("Barème enregistré.");
+}
+
+/* --- Le devis : accord, reprise ; les étapes --- */
+function chantierDevisAccepter(id) {
+  var ch = chantierTrouver(id); if (!ch || !isDirection()) return;
+  var k = chantierDevisCalc(ch);
+  if (!(k.total > 0)) { toast("Fixe d’abord le prix (semaines × prix par semaine) : « Modifier »."); return; }
+  confirmModal("Le client accepte le devis ?", esc(chantierNom(ch)) + " · " + fmt(k.total, chantierDevise(ch)) + ". Cinq échéances naissent dans la Trésorerie ; l’acompte est à facturer tout de suite, les autres à l’envoi de chaque rapport.", function () {
+    ch.devis.accepteLe = todayISO(); if (ch.statut === "commande" || ch.statut === "devis") ch.statut = "en_cours";
+    if (!chantierDocs(ch).length) chantierDocsGenerer(ch.id, true);
+    chantierEcheancesPoser(ch);
+    save(); closeModal(); chantierRafraichir(); toast("Devis accepté : échéances posées dans la Trésorerie.");
+  });
+}
+function chantierDevisReprendre(id) {
+  var ch = chantierTrouver(id); if (!ch || !isDirection()) return;
+  confirmModal("Reprendre le devis ?", "L’accord est retiré et les échéances jamais facturées quittent la Trésorerie. Une facture émise reste.", function () {
+    var n = chantierEcheancesRetirer(ch); ch.devis.accepteLe = ""; if (ch.statut === "en_cours") ch.statut = "devis";
+    save(); closeModal(); chantierRafraichir(); toast(n + " échéance(s) retirée(s).");
+  });
+}
+function chantierRapportEnvoye(id, k, oui) {
+  var ch = chantierTrouver(id); if (!ch || !isDirection()) return;
+  ch.etapes = ch.etapes || {}; ch.etapes[k] = ch.etapes[k] || {};
+  ch.etapes[k].rapportEnvoyeLe = oui ? todayISO() : "";
+  var e = CHANTIER_ETAPES.filter(function (x) { return x.k === k; })[0];
+  if (e && e.part) chantierEcheanceRecaler(ch, e.part, oui);
+  if (k === "reception") ch.statut = oui ? "reception" : "en_cours";
+  save(); chantierRafraichir(); toast(oui ? (e && e.part ? "Rapport noté envoyé : son échéance est à facturer." : "Rapport initial noté envoyé.") : "Envoi annulé.");
+}
+function chantierEcheanceRecaler(ch, part, atteinte) {   // une échéance atteinte se facture aujourd'hui ; défaite, elle retourne à sa date prévue
+  var t = chantierEcheances(ch).filter(function (x) { return x.chantierPart === part; })[0], p = CHANTIER_PARTS.filter(function (x) { return x.part === part; })[0];
+  if (!t || !p || chantierEcheanceEmise(t)) return;
+  t.date = atteinte ? todayISO() : chantierDatePrevue(ch, p.prevu); t.dueDate = addDaysISO(t.date, CHANTIER_DEVIS.paiementJours);
+}
+
+/* --- Les non-conformités --- */
+function chantierNcForm(id, ncId) {
+  var ch = chantierTrouver(id); if (!ch || !isDirection()) return;
+  var n = ncId ? (ch.ncs || []).filter(function (x) { return x.id === ncId; })[0] : null;
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>' + (n ? "Modifier la non-conformité" : "Nouvelle non-conformité") + "</h2>"
+    + '<div class="field"><label>Constat</label><textarea id="nc-constat" rows="3">' + esc((n && n.constat) || "") + "</textarea></div>"
+    + '<div class="field row2"><label>Volet & date du constat</label><select id="nc-volet">' + CHANTIER_VOLETS.map(function (v) { return "<option" + (n && n.volet === v ? " selected" : "") + ">" + v + "</option>"; }).join("") + '</select><input type="date" id="nc-le" value="' + esc((n && n.le) || todayISO()) + '"></div>'
+    + '<div class="field row2"><label>Délai donné à l’entreprise</label><select id="nc-delai" onchange="document.getElementById(\'nc-date\').style.display=this.value===\'date\'?\'\':\'none\'">' + CHANTIER_DELAIS.map(function (d) { return '<option value="' + d[0] + '"' + ((n ? n.delaiType : "48h") === d[0] ? " selected" : "") + ">" + d[1] + "</option>"; }).join("")
+    + '</select><input type="date" id="nc-date" value="' + esc((n && n.delaiType === "date" && n.delai) || "") + '" style="' + (n && n.delaiType === "date" ? "" : "display:none") + '"></div>'
+    + '<div class="hint">« Avant l’étape suivante » n’a pas de date : la levée se vérifie avant de passer à l’étape. Les photos du constat et de la correction arriveront avec les pages téléphone (lot 2).</div>'
+    + '<div class="modal-actions">' + (n ? '<button class="cta ghost" style="margin-right:auto;color:var(--red)" onclick="chantierNcGeste(\'' + ch.id + "','" + n.id + '\',\'supprimer\')">Supprimer</button>' : "") + '<button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="chantierNcEnregistrer(\'' + ch.id + "','" + (ncId || "") + '\')">Enregistrer</button></div>');
+}
+function chantierNcDelai(type, le, libre) {
+  var j = { "24h": 1, "48h": 2, "7j": 7 }[type];
+  if (j) return addDaysISO(le || todayISO(), j);
+  return type === "date" ? (libre || "") : "";
+}
+function chantierNcEnregistrer(id, ncId) {
+  var ch = chantierTrouver(id); if (!ch) return;
+  var constat = String(val("nc-constat") || "").trim(); if (!constat) { toast("Le constat ?"); return; }
+  var type = val("nc-delai"), le = val("nc-le") || todayISO(), libre = val("nc-date");
+  if (type === "date" && !libre) { toast("Choisis la date du délai."); return; }
+  ch.ncs = ch.ncs || [];
+  var n = ncId ? ch.ncs.filter(function (x) { return x.id === ncId; })[0] : null;
+  if (!n) { n = { id: uid(), preuveLe: "", leveeLe: "" }; ch.ncs.push(n); }
+  Object.assign(n, { constat: constat, volet: val("nc-volet"), le: le, delaiType: type, delai: chantierNcDelai(type, le, libre) });
+  save(); closeModal(); chantierRafraichir(); toast("Non-conformité enregistrée.");
+}
+function chantierNcGeste(id, ncId, geste) {
+  var ch = chantierTrouver(id); if (!ch || !isDirection()) return;
+  var n = (ch.ncs || []).filter(function (x) { return x.id === ncId; })[0]; if (!n) return;
+  if (geste === "supprimer") { ch.ncs = ch.ncs.filter(function (x) { return x !== n; }); closeModal(); }
+  else if (geste === "preuve") n.preuveLe = todayISO();
+  else if (geste === "levee") n.leveeLe = todayISO();
+  else if (geste === "rouvrir") n.leveeLe = "";
+  save(); chantierRafraichir();
+}
+
+/* --- Les documents : devis, contrat de mission, annexe au contrat de travaux, échéancier. Des documents du client (DB.clientDocs),
+       marqués chantierId ; leurs modèles vivent dans Documentation (qhse: devis|contrat|annexe|echeancier) et se modifient là. --- */
+function chantierDocs(ch) { return (DB.clientDocs || []).filter(function (d) { return d && d.chantierId === ch.id; }); }
+function chantierModele(q) { return (DB.docTemplates || []).filter(function (t) { return t && t.qhse === q && t.active !== false; })[0] || null; }
+function chantierEcheancesTexte(ch) {
+  var k = chantierDevisCalc(ch), cur = chantierDevise(ch);
+  return CHANTIER_PARTS.map(function (p) { return "- " + p.nom + (p.part === "acompte" ? " (" + k.pct + " %)" : "") + " : " + fmt(k.montants[p.part], cur) + (p.part === "acompte" ? ", à la signature" : ", à l’envoi du rapport, vers le " + frDate(chantierDatePrevue(ch, p.prevu))); }).join("\n");
+}
+function chantierDocContexte(ch) {
+  var k = chantierDevisCalc(ch), cur = chantierDevise(ch), niv = chantierNiveau(ch);
+  var ctx = docBuildContext(ch.clientId, { objet: "Suivi QHSE du chantier " + (ch.nom || ""), montant: fmt(k.total, cur), validite: String(CHANTIER_DEVIS.validite) });
+  return Object.assign(ctx, { ao: ch.ao || "—", reference: ch.ref || "", chantier: ch.nom || "", adresse_chantier: ch.adresse || "(à compléter)",
+    entreprise: (ch.entrepriseNom ? ch.entrepriseNom + " " : "") + (ch.entreprise ? "(" + ch.entreprise + " à l’annuaire BSM)" : "(à compléter)"),
+    niveau: niv.nom, visites: niv.visites, debut: ch.debut ? frLong(ch.debut) : "(à compléter)", fin: ch.fin ? frLong(ch.fin) : "(à compléter)",
+    semaines: String(k.semaines), prix_semaine: fmt(k.prix, cur), acompte_pct: String(k.pct), acompte: fmt(k.montants.acompte, cur), echeances: chantierEcheancesTexte(ch),
+    paiement_jours: String(CHANTIER_DEVIS.paiementJours) });
+}
+function chantierDocsGenerer(id, silencieux) {
+  var ch = chantierTrouver(id); if (!ch || !isDirection()) return;
+  chantierModelesSemer();
+  var ctx = chantierDocContexte(ch), k = chantierDevisCalc(ch), cur = chantierDevise(ch), n = 0, gardes = 0;
+  [["devis", "devis"], ["contrat", "contrat"], ["annexe", "annexe"], ["echeancier", "echeancier"]].forEach(function (x) {
+    var tpl = chantierModele(x[0]); if (!tpl) return;
+    var d = chantierDocs(ch).filter(function (y) { return y.qhse === x[0]; })[0];
+    if (d && d.status !== "brouillon") { gardes++; return; }
+    var body = fillTemplate(tpl.body, ctx), created = todayISO();
+    if (d) { Object.assign(d, { body: body, objet: ctx.objet, montantRaw: k.total, currency: cur, clientId: ch.clientId }); n++; return; }
+    DB.clientDocs.push({ id: uid(), clientId: ch.clientId, templateId: tpl.id, type: x[1], ref: nextDocRef(x[1]), objet: ctx.objet, montantRaw: k.total, currency: cur,
+      validiteDays: x[0] === "devis" ? CHANTIER_DEVIS.validite : 0, validiteDate: x[0] === "devis" ? isoPlus(created, CHANTIER_DEVIS.validite) : "", body: body, status: "brouillon",
+      createdDate: created, signedInternalDate: "", signedClientDate: "", chantierId: ch.id, qhse: x[0] });
+    n++;
+  });
+  if (ch.statut === "commande") ch.statut = "devis";
+  if (silencieux) return;
+  save(); chantierRafraichir(); toast(n + " document(s) préparé(s)" + (gardes ? ", " + gardes + " déjà envoyé(s) ou signé(s) gardé(s) tel(s) quel(s)" : "") + ".");
+}
+function chantierModelesSemer() {
+  DB.docTemplates = DB.docTemplates || [];
+  [qhseDevisModele, qhseContratModele, qhseAnnexeModele, qhseEcheancierModele].forEach(function (f) { var t = f(); if (!DB.docTemplates.some(function (x) { return x && x.qhse === t.qhse; })) DB.docTemplates.push(t); });
+}
+function qhseDevisModele() { return { id: uid(), type: "devis", qhse: "devis", title: "Devis — suivi QHSE de chantier", active: true, body:
+"Nous avons le plaisir de vous adresser notre devis pour le suivi qualité, hygiène, sécurité et environnement (QHSE) de votre chantier.\n\n## Le chantier\n- Chantier : {{chantier}}, {{adresse_chantier}}\n- Appel d'offres : {{ao}}\n- Entreprise de travaux retenue : {{entreprise}}\n- Travaux : du {{debut}} au {{fin}}\n\n## Le niveau de suivi\n- Niveau {{niveau}} : {{visites}}.\n- Registre de présence : chaque visite est pointée depuis le téléphone de l'intervenant (heure d'arrivée et de départ, durée, photo datée).\n- Grille de visite en quatre volets : sécurité, qualité, environnement, organisation.\n- Non-conformités : constat, photo, délai donné à l'entreprise, preuve de correction, levée vérifiée à la visite suivante.\n\n## Les rapports\n- Rapport initial (audit de démarrage) : risques, installation du chantier, pièces de l'entreprise, protections, déchets, voisinage, état des lieux, planning.\n- Un rapport intermédiaire à chaque étape clé : fondations, gros œuvre, second œuvre.\n- Rapport final à la réception : réserves, levée des réserves, bilan.\n\n## Prix\n- Forfait : {{semaines}} semaines × {{prix_semaine}} = {{montant}} hors taxes.\n- Échéancier :\n{{echeances}}\n- Factures payables à {{paiement_jours}} jours.\n\nCe suivi est une mission distincte, conclue entre le maître d'ouvrage et {{cabinet}}. Aucune somme n'est facturée à l'entreprise de travaux.\n\nDevis valable {{validite}} jours." }; }
+function qhseContratModele() { return { id: uid(), type: "contrat", qhse: "contrat", title: "Contrat de mission — suivi QHSE de chantier", active: true, body:
+"Entre {{client}}, maître d'ouvrage, ci-après « le Client », et {{cabinet}}, ci-après « le Prestataire ».\n\n## Article 1 — Objet\nLe Prestataire assure le suivi qualité, hygiène, sécurité et environnement (QHSE) du chantier {{chantier}}, {{adresse_chantier}} (appel d'offres {{ao}}), réalisé par {{entreprise}}.\n\n## Article 2 — Niveau et durée\nNiveau {{niveau}} : {{visites}}. Le suivi couvre les travaux du {{debut}} au {{fin}}. Si les travaux se prolongent, les semaines supplémentaires sont facturées au prix par semaine du présent contrat, par avenant.\n\n## Article 3 — Livrables\n- Rapport initial (audit de démarrage).\n- Un rapport intermédiaire à chaque étape clé : fondations, gros œuvre, second œuvre.\n- Rapport final à la réception : réserves, levée des réserves, bilan.\n- Registre de présence, suivi des non-conformités et indicateurs, consultables à tout moment par le Client.\n\n## Article 4 — Accès au chantier\nLe Client obtient de l'entreprise de travaux le libre accès au chantier pour l'intervenant du Prestataire, y compris pour des visites sans prévenir, par l'annexe QHSE jointe au contrat de travaux.\n\n## Article 5 — Prix et paiement\nForfait de {{montant}} hors taxes ({{semaines}} semaines × {{prix_semaine}}), réglé selon l'échéancier suivant :\n{{echeances}}\nChaque échéance donne lieu à une facture du Prestataire, payable à {{paiement_jours}} jours.\n\n## Article 6 — Rôle du Prestataire\nLe Prestataire observe, constate, conseille et rend compte. Il n'assure ni la maîtrise d'œuvre, ni la direction des travaux. L'entreprise de travaux reste seule responsable de l'exécution de ses travaux et de la sécurité de son chantier.\n\n## Article 7 — Confidentialité\nLes constats, photos et rapports sont réservés au Client et, pour ce qui concerne son chantier, à l'entreprise de travaux.\n\n## Article 8 — Indépendance\nLe présent contrat est distinct du contrat de travaux. Le Prestataire ne perçoit aucune somme de l'entreprise de travaux.\n\nFait le {{date}}.\n\nPour le Client : {{contact}}\nPour le Prestataire : {{signataire}}, {{titre}}" }; }
+function qhseAnnexeModele() { return { id: uid(), type: "annexe", qhse: "annexe", title: "Annexe QHSE au contrat de travaux", active: true, body:
+"Annexe au contrat de travaux conclu entre {{client}}, maître d'ouvrage, et {{entreprise}}, entreprise de travaux, pour le chantier {{chantier}}, {{adresse_chantier}} (appel d'offres {{ao}}).\n\n## Article 1 — Objet\nLe maître d'ouvrage a confié le suivi qualité, hygiène, sécurité et environnement (QHSE) de ce chantier à {{cabinet}}, par un contrat de mission distinct. La présente annexe fixe ce que ce suivi demande à l'entreprise de travaux. {{cabinet}} y est cité ; il n'est pas partie au contrat de travaux.\n\n## Article 2 — Accès et visites\nL'entreprise donne à l'intervenant de {{cabinet}} un libre accès au chantier pendant les heures de travail, pour des visites prévues et des visites sans prévenir (niveau {{niveau}} : {{visites}}). L'intervenant pointe son arrivée et son départ et peut photographier le chantier.\n\n## Article 3 — Non-conformités\n- Chaque non-conformité est notée avec un constat, une photo et un délai de correction.\n- L'entreprise corrige dans le délai et envoie la preuve de correction (photo) par le lien qui lui est remis.\n- La levée est vérifiée sur place à la visite suivante.\n- L'entreprise consulte les non-conformités et les rapports de son chantier.\n\n## Article 4 — Conséquences\nLes non-conformités non levées dans les délais sont portées à la connaissance du maître d'ouvrage, qui en tire les conséquences prévues au contrat de travaux.\n\n## Article 5 — Coût\nLe suivi est payé par le maître d'ouvrage. Aucune somme n'est facturée à l'entreprise de travaux.\n\nFait le {{date}}.\n\nPour le maître d'ouvrage : {{contact}}\nPour l'entreprise de travaux : (nom, fonction, signature)" }; }
+function qhseEcheancierModele() { return { id: uid(), type: "echeancier", qhse: "echeancier", title: "Échéancier — suivi QHSE de chantier", active: true, body:
+"Échéancier de règlement du suivi QHSE du chantier {{chantier}} (appel d'offres {{ao}}), entre {{client}} et {{cabinet}}.\n\n## Montant\nForfait de {{montant}} hors taxes ({{semaines}} semaines × {{prix_semaine}}).\n\n## Échéances convenues\n{{echeances}}\n\n## Modalités\n- L'acompte est facturé à la signature du contrat de mission.\n- Chaque échéance d'étape est facturée à l'envoi du rapport de l'étape ; les dates indiquées sont prévisionnelles et suivent l'avancement réel des travaux.\n- Le solde est facturé à l'envoi du rapport final de réception.\n- Factures payables à {{paiement_jours}} jours.\n\nRien n'est facturé à l'entreprise de travaux." }; }
+
+/* --- La fiche du client : ses chantiers suivis --- */
+function chantiersFicheHtml(cid) {
+  var l = chantiersDuClient(cid); if (!l.length || (typeof can === "function" && !can("chantiers") && !isDirection())) return "";
+  return '<div class="card"><h2>Suivi de chantier QHSE (' + l.length + ')</h2><table class="clickrows"><tbody>' + l.map(function (ch) {
+    var k = chantierDevisCalc(ch), ech = chantierEcheances(ch), du = ech.filter(function (t) { return t.status !== "realise"; }).reduce(function (s, t) { return s + (+t.amount || 0); }, 0);
+    return '<tr style="cursor:pointer" onclick="chantierOuvrir(\'' + ch.id + '\')"><td><b>' + esc(ch.ao || ch.ref || "") + "</b> " + esc(ch.nom || "") + '</td><td style="font-size:11.5px;color:var(--muted)">' + esc(chantierNiveau(ch).nom) + " · " + esc(ch.entreprise || "") + "</td>"
+      + '<td style="text-align:right">' + (k.total > 0 ? chantierMontant(k.total, chantierDevise(ch)) + (ech.length ? '<div class="hint" style="margin:0">reste ' + chantierMontant(du, chantierDevise(ch)) + "</div>" : "") : "") + "</td><td style=\"text-align:right\">" + chantierStatutBadge(ch) + "</td></tr>";
+  }).join("") + '</tbody></table><div class="hint">Devis, contrat de mission, annexe et échéancier sont dans « Contrat, NDA & documents » ; les échéances dans la Trésorerie, catégorie « ' + CHANTIER_CATEGORIE + " ».</div></div>";
 }
 
 
@@ -19112,6 +19572,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.55", le: "", quoi: "Un écran « Chantiers QHSE » : le suivi de chantier au forfait, son devis, son contrat de mission, son annexe et son échéancier.", ou: "Menu · Suivi de chantier · Chantiers QHSE ; la fiche d’un client", verif: "Un suivi fictif : « Le client accepte » pose cinq échéances dans la Trésorerie, dont l’acompte de 50 % à facturer.", aller: "chantiers" },
   { v: "6.100.54", le: "2026-12-03", quoi: "Les espaces reçoivent le carnet d’entretien de chaque machine, sans montant, et le coût des maintenances des trois mois à venir, pour la direction seule.", ou: "Espaces du client · rubrique « Maintenance » de l’espace de la direction (avec le récepteur v52)", verif: "Société fictive : « Suivi des maintenances » propose le carnet d’entretien de chaque machine ; « Les trois mois à venir » donne un montant ou « à chiffrer ».", aller: "a1parc" },
   { v: "6.100.53", le: "2026-12-03", quoi: "Les plans d’entretien du constructeur arrivent dans la documentation technique, chaque ligne avec sa source ; une réserve se lit sur la page du modèle.", ou: "Programme de parc · Documentation technique · la page d’un modèle, carte « Fiche de périodicité »", verif: "Toyota Hilux 2.4 D-4D : trois lignes, deux documents, l’encart « Chargé avec réserve ». Le plan reste à confirmer avec chaque client.", aller: "a1doc" },
   { v: "6.100.52", le: "2026-12-02", quoi: "Espace du client : la période d’un rapport est celle qu’il couvre (« septembre à novembre 2026 »), et non plus le mois où il a été produit.", ou: "Espace de la direction · « En un coup d’œil », tuile du dernier rapport ; module « Suivi de parc »", verif: "Un rapport de septembre à novembre remis en décembre se lit « septembre à novembre 2026 » dans l’espace, après la prochaine poussée des accès.", aller: "a1parc" },
@@ -46157,6 +46618,7 @@ const PERMSCREENS=[
   {key:"carto",    label:"Carte des risques (R5)",grp:"MÉTHODE R5"},
   {key:"recos",    label:"Recommandations (R5)",grp:"MÉTHODE R5"},
   {key:"revues",   label:"Revues de risques",grp:"REVUES DE RISQUES"},
+  {key:"chantiers",label:"Suivi de chantier QHSE",grp:"SUIVI DE CHANTIER"},
   {key:"commercial",label:"Simulateur de prix / Devis",grp:"COMMERCIAL",fin:true},
   {key:"rh",       label:"Équipe du cabinet",grp:"CABINET",fin:true},
   {key:"audit",    label:"Diagnostic",grp:"CABINET"},
@@ -46175,7 +46637,7 @@ function permAll(){ return PERMSCREENS.map(p=>p.key); }
 /* Modèles de rôle = accès par défaut (élargissables ensuite, par utilisateur). clientFinance = voir CA/contrats/devis dans la fiche client. */
 const ROLE_TEMPLATES={
   admin:       { label:"Administrateur", allowed:"*", clientFinance:true },
-  direction:   { label:"Direction",      allowed:["dashboard","clients","agenda","budget","ca","resultat","pointmort","roi","aireport","aiassist","reports","monitoring","a1suivi","missions","risks","carto","recos","commercial","rh","audit","a1fleet","a1genset","documentation","fiches","glossaire","analyses"], clientFinance:true },
+  direction:   { label:"Direction",      allowed:["dashboard","clients","agenda","budget","ca","resultat","pointmort","roi","aireport","aiassist","reports","monitoring","a1suivi","missions","risks","carto","recos","commercial","rh","audit","a1fleet","a1genset","documentation","fiches","glossaire","analyses","chantiers"], clientFinance:true },
   analyste:    { label:"Analyste R5",     allowed:["clients","monitoring","missions","risks","carto","recos","audit","documentation","fiches","glossaire"], clientFinance:false },
   commercial:  { label:"Commercial",      allowed:["clients","agenda","monitoring","commercial","documentation","fiches","glossaire"], clientFinance:true },
   rh:          { label:"RH",              allowed:["rh","agenda","monitoring","documentation","fiches","glossaire"], clientFinance:false },
