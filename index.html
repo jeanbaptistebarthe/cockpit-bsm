@@ -849,12 +849,12 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.54";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.55";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
                                             //   Remettre à false avant toute publication : build.js REFUSE de publier tant que c'est true.
-const APP_VERSION_DATE = "3 décembre 2026";
+const APP_VERSION_DATE = "9 décembre 2026";
 const STORE_KEY = "bsm_cockpit_v1";
 /* ===================== STOCKAGE COMPRESSÉ (patch 62, 23/09/2026) =====================
    Le navigateur n'accorde qu'environ 5 Mo à l'application ; la base réelle en pesait 2,5 le 23/09/2026, et un
@@ -8003,6 +8003,218 @@ function revuesPhotoOter(a, pid) {
   if (revuesServeurLa()) fetch("/api/file-del", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }) }).catch(function () {});
 }
 
+/* ----------------------------- 🗜️ Compacteur de documents (v6.100.x, 09/12/2026) -----------------------------
+   Chaque pièce qui entre dans le Cockpit est compactée AVANT d'être rangée (disque du PC serveur ou navigateur),
+   en attendant un vrai serveur. On ne garde que la version compactée.
+   - Photos (JPEG, PNG opaque, WebP, BMP) : 1600 px au plus sur le grand côté, JPEG qualité 78 %. L'orientation du
+     téléphone est respectée. Un PNG transparent, un GIF, un SVG, un HEIC restent tels quels.
+   - PDF : les images qu'il contient (scans, photos) sont ramenées à ~150 dpi (1754 px au plus, la hauteur d'une A4)
+     et réencodées en JPEG 72 %. Le texte, les polices et la mise en page ne bougent pas. Un PDF protégé reste tel quel.
+   - Word, Excel, CSV, ZIP… : déjà compressés, gardés tels quels.
+   - On ne garde le résultat que s'il fait gagner au moins 10 % ; sinon l'original est rangé.
+   - Empreinte SHA-256 de l'original : le même fichier importé deux fois n'est rangé qu'une fois (champ fileRef).
+   Hors connexion, la bibliothèque PDF (pdf-lib, jsDelivr) ne se charge pas : le PDF est rangé sans être compacté. */
+const CPK_PHOTO_MAX = 1600, CPK_PHOTO_Q = 0.78, CPK_PDF_MAX = 1754, CPK_PDF_Q = 0.72, CPK_GAIN_MIN = 0.10;
+const _cpkFaits = new WeakSet();
+let _cpkPdfLib = null;
+function cpkStats() { DB.meta.compaction = DB.meta.compaction || { n: 0, avant: 0, apres: 0, doublons: 0, epargne: 0 }; return DB.meta.compaction; }
+function cpkCompter(avant, apres) { var s = cpkStats(); s.n++; s.avant += avant; s.apres += apres; }
+async function cpkEmpreinte(blob) {
+  try { var h = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()); return Array.from(new Uint8Array(h)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join(""); }
+  catch (e) { return ""; }   // crypto.subtle absent (page non sécurisée) : pas de dédoublonnage, le reste marche
+}
+function cpkGenre(f) {
+  var t = String((f && f.type) || "").toLowerCase(), n = String((f && f.name) || "").toLowerCase();
+  if (t === "application/pdf" || /\.pdf$/.test(n)) return "pdf";
+  if (/^image\/(jpeg|jpg|pjpeg|png|webp|bmp)$/.test(t) || (!t && /\.(jpe?g|png|webp|bmp)$/.test(n))) return "photo";
+  return "";
+}
+function cpkNomJpg(nom) { nom = String(nom || "photo"); return /\.[a-z0-9]{2,5}$/i.test(nom) ? nom.replace(/\.[a-z0-9]{2,5}$/i, ".jpg") : nom + ".jpg"; }
+function cpkCanvas(l, h) {
+  if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(l, h);
+  var c = document.createElement("canvas"); c.width = l; c.height = h; return c;
+}
+async function cpkJpeg(source, l0, h0, max, q) {
+  var k = Math.min(1, max / Math.max(l0, h0, 1)), l = Math.max(1, Math.round(l0 * k)), h = Math.max(1, Math.round(h0 * k));
+  var c = cpkCanvas(l, h), ctx = c.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, l, h); ctx.imageSmoothingQuality = "high"; ctx.drawImage(source, 0, 0, l, h);
+  var b = c.convertToBlob ? await c.convertToBlob({ type: "image/jpeg", quality: q }) : await new Promise(function (res) { c.toBlob(res, "image/jpeg", q); });
+  return { blob: b, l: l, h: h };
+}
+async function cpkPhoto(f) {
+  var bm = await createImageBitmap(f, { imageOrientation: "from-image" });
+  try {
+    var t = String(f.type || "").toLowerCase();
+    if (/png|webp/.test(t) || /\.(png|webp)$/i.test(f.name || "")) {   // transparence : on ne l'aplatit pas sur du blanc
+      var pc = cpkCanvas(Math.min(bm.width, 64), Math.min(bm.height, 64)), px = pc.getContext("2d");
+      px.drawImage(bm, 0, 0, pc.width, pc.height);
+      var d = px.getImageData(0, 0, pc.width, pc.height).data;
+      for (var i = 3; i < d.length; i += 4) if (d[i] < 250) return null;
+      if (Math.max(bm.width, bm.height) <= CPK_PHOTO_MAX && f.size < 500 * 1024) return null;   // capture d'écran légère : on la garde nette
+    }
+    var r = await cpkJpeg(bm, bm.width, bm.height, CPK_PHOTO_MAX, CPK_PHOTO_Q);
+    return new File([r.blob], cpkNomJpg(f.name), { type: "image/jpeg", lastModified: f.lastModified || Date.now() });
+  } finally { try { bm.close(); } catch (e) {} }
+}
+async function cpkInflate(bytes) {
+  var s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+async function cpkPdf(f) {
+  if (!_cpkPdfLib) { await kbLoadScript("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"); _cpkPdfLib = window.PDFLib; }
+  var L = _cpkPdfLib; if (!L) return null;
+  var doc = await L.PDFDocument.load(await f.arrayBuffer(), { updateMetadata: false });   // PDF protégé : erreur → original gardé
+  var N = function (s) { return L.PDFName.of(s); }, ctx = doc.context, touche = 0;
+  var objets = ctx.enumerateIndirectObjects();
+  for (var o = 0; o < objets.length; o++) {
+    var ref = objets[o][0], st = objets[o][1];
+    if (!(st instanceof L.PDFRawStream)) continue;
+    var dict = st.dict;
+    if (dict.get(N("Subtype")) !== N("Image")) continue;
+    try {
+      var filtre = dict.lookup(N("Filter"));
+      if (filtre instanceof L.PDFArray) filtre = filtre.size() === 1 ? filtre.lookup(0) : null;
+      if (filtre !== N("DCTDecode") && filtre !== N("FlateDecode")) continue;
+      if (dict.lookup(N("ImageMask")) === L.PDFBool.True || dict.get(N("Decode"))) continue;
+      var bpc = dict.lookup(N("BitsPerComponent")), w = dict.lookup(N("Width")), h = dict.lookup(N("Height"));
+      if (!bpc || bpc.asNumber() !== 8 || !w || !h) continue;
+      w = w.asNumber(); h = h.asNumber();
+      var cs = dict.lookup(N("ColorSpace")), comps = 0;
+      if (cs === N("DeviceRGB")) comps = 3; else if (cs === N("DeviceGray")) comps = 1;
+      else if (cs instanceof L.PDFArray && cs.lookup(0) === N("ICCBased")) { var icc = cs.lookup(1), nn = icc && icc.dict && icc.dict.lookup(N("N")); comps = nn ? nn.asNumber() : 0; if (comps !== 1 && comps !== 3) comps = 0; }
+      if (!comps) continue;   // CMJN, indexé, Lab… : on n'y touche pas
+      var octets = st.getContents(), source = null;
+      if (filtre === N("DCTDecode")) {
+        if (Math.max(w, h) <= CPK_PDF_MAX && octets.length < w * h * 0.25) continue;   // déjà léger
+        source = await createImageBitmap(new Blob([octets], { type: "image/jpeg" }));
+      } else {
+        var dp = dict.lookup(N("DecodeParms")), pred = dp && dp.lookup && dp.lookup(N("Predictor"));
+        if (pred && pred.asNumber() > 1) continue;
+        if (w * h < 250000) continue;   // petits logos, traits : on les garde nets
+        var brut = await cpkInflate(octets); if (brut.length < w * h * comps) continue;
+        var rgba = new Uint8ClampedArray(w * h * 4);
+        for (var p = 0, q = 0; p < w * h; p++, q += comps) {
+          rgba[p * 4] = brut[q]; rgba[p * 4 + 1] = brut[comps === 3 ? q + 1 : q]; rgba[p * 4 + 2] = brut[comps === 3 ? q + 2 : q]; rgba[p * 4 + 3] = 255;
+        }
+        source = await createImageBitmap(new ImageData(rgba, w, h));
+      }
+      var r = await cpkJpeg(source, w, h, CPK_PDF_MAX, CPK_PDF_Q); try { source.close(); } catch (e) {}
+      var nouveaux = new Uint8Array(await r.blob.arrayBuffer());
+      if (nouveaux.length >= octets.length * 0.9) continue;
+      dict.set(N("Filter"), N("DCTDecode")); dict.set(N("Width"), L.PDFNumber.of(r.l)); dict.set(N("Height"), L.PDFNumber.of(r.h));
+      dict.set(N("ColorSpace"), N("DeviceRGB")); dict.set(N("BitsPerComponent"), L.PDFNumber.of(8)); dict.delete(N("DecodeParms"));
+      ctx.assign(ref, L.PDFRawStream.of(dict, nouveaux)); touche++;
+    } catch (e) { /* une image illisible : on la laisse telle quelle */ }
+  }
+  var sortie = await doc.save({ useObjectStreams: true });
+  return new File([sortie], f.name || "document.pdf", { type: "application/pdf", lastModified: f.lastModified || Date.now() });
+}
+/* Point d'entrée unique : rend { fichier, avant, apres, empreinte, methode }. Ne lève jamais d'erreur : au pire l'original. */
+async function cpkCompacter(f) {
+  var res = { fichier: f, avant: (f && f.size) || 0, apres: (f && f.size) || 0, empreinte: "", methode: "" };
+  if (!f || typeof f.arrayBuffer !== "function") return res;
+  res.empreinte = await cpkEmpreinte(f);
+  if (_cpkFaits.has(f)) return res;
+  var genre = cpkGenre(f), sortie = null;
+  try { if (genre === "photo") sortie = await cpkPhoto(f); else if (genre === "pdf") sortie = await cpkPdf(f); }
+  catch (e) { sortie = null; }
+  if (sortie && sortie.size <= f.size * (1 - CPK_GAIN_MIN)) {
+    res.fichier = sortie; res.apres = sortie.size; res.methode = genre;
+    cpkCompter(res.avant, res.apres);
+  }
+  _cpkFaits.add(res.fichier);
+  return res;
+}
+function cpkMessage(r) {
+  if (!r || !r.methode || !(r.avant > 0)) return "";
+  return " — compacté " + fmtKo(r.avant) + " → " + fmtKo(r.apres) + " (−" + Math.round(100 * (1 - r.apres / r.avant)) + " %)";
+}
+function cpkDataURLVersFichier(du, nom) {
+  var m = String(du || "").match(/^data:([^;,]*)(;base64)?,(.*)$/); if (!m) return null;
+  var bin = m[2] ? atob(m[3]) : decodeURIComponent(m[3]), u = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new File([u], nom || "fichier", { type: m[1] || "" });
+}
+/* Doublons : la pièce déjà rangée sous la même empreinte (et qui n'est pas elle-même un renvoi). */
+function cpkDejaRange(liste, empreinte, aFichier) {
+  if (!empreinte) return null;
+  return (liste || []).find(function (x) { return x && x.empreinte === empreinte && !x.fileRef && aFichier(x); }) || null;
+}
+/* La pièce stockée sous cet identifiant sert-elle encore à une autre fiche ? (on ne l'efface pas alors) */
+function cpkEncoreUtilise(stockId, saufId) {
+  var listes = [DB.documents, DB.a1docs, DB.a1invoices];
+  return listes.some(function (l) { return (l || []).some(function (x) { return x && x.id !== saufId && (x.fileRef === stockId || (x.id === stockId && (x.hasFile || x.onServer || x.dataURL))); }); });
+}
+function cpkStockA1(id) {
+  var r = (DB.a1docs || []).find(function (x) { return x.id === id; }) || (DB.a1invoices || []).find(function (x) { return x.id === id; });
+  return r && r.fileRef ? r.fileRef : id;
+}
+/* Rattrapage : compacte les pièces déjà rangées (documents client, pièces A1). Lancé à la main depuis l'écran Santé. */
+let _cpkRattrapage = false;
+async function cpkCompacterExistant() {
+  if (_cpkRattrapage) { toast("Le compactage est déjà en cours."); return; }
+  _cpkRattrapage = true;
+  var el = document.getElementById("sante-cpk-etat"), dire = function (t) { if (el) el.textContent = t; };
+  var bilan = { vus: 0, compactes: 0, avant: 0, apres: 0, doublons: 0, injoignables: 0 };
+  try {
+    var docs = (DB.documents || []).filter(function (d) { return !d.cpk && !d.fileRef && (d.dataURL || d.onServer); });
+    var a1 = [].concat((DB.a1docs || []).filter(function (d) { return d.hasFile && !d.cpk && !d.fileRef; }),
+                       (DB.a1invoices || []).filter(function (d) { return d.hasFile && !d.cpk && !d.fileRef; }));
+    var total = docs.length + a1.length, i = 0;
+    for (var d of docs) {
+      dire("⏳ " + (++i) + " / " + total + " — " + (d.name || "document"));
+      var f = null;
+      if (d.dataURL) f = cpkDataURLVersFichier(d.dataURL, d.name);
+      else if (serverEnabled) { try { var rq = await fetch("/api/file?id=" + encodeURIComponent(d.stockId || d.id)); if (rq.ok) { var j = await rq.json(); f = cpkDataURLVersFichier(j && j.data, d.name || j.name); } } catch (e) {} }
+      if (!f) { bilan.injoignables++; continue; }
+      bilan.vus++;
+      var r = await cpkCompacter(f);
+      d.empreinte = d.empreinte || r.empreinte;
+      var jumeau = cpkDejaRange(DB.documents.filter(function (x) { return x !== d; }), d.empreinte, function (x) { return x.onServer || x.dataURL; });
+      if (jumeau) {   // même fichier déjà rangé ailleurs : on garde un seul exemplaire
+        if (d.onServer && serverEnabled) fetch("/api/file-del", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: d.stockId || d.id }) }).catch(function () {});
+        delete d.dataURL; delete d.onServer; d.fileRef = jumeau.id; d.cpk = true; bilan.doublons++; cpkStats().doublons++; cpkStats().epargne += r.avant; continue;
+      }
+      if (r.methode) {
+        var du = await a1FileToDataURL(r.fichier), ok = false;
+        if (d.onServer) ok = await fileServerPut(d.stockId || d.id, r.fichier.name, r.fichier.type, du);
+        else { d.dataURL = du; ok = true; }
+        if (ok) { d.name = r.fichier.name; d.size = r.apres; bilan.compactes++; bilan.avant += r.avant; bilan.apres += r.apres; }
+      }
+      d.cpk = true;
+    }
+    for (var x of a1) {
+      dire("⏳ " + (++i) + " / " + total + " — " + (x.fileName || x.title || "pièce"));
+      var b = await a1FileGet(x.id).catch(function () { return null; }), fx = null;
+      if (b) fx = new File([b], x.fileName || b.name || "piece", { type: b.type || x.fileType || "" });
+      else if (serverEnabled) { try { var rq2 = await fetch("/api/file?id=" + encodeURIComponent("a1file_" + x.id)); if (rq2.ok) { var j2 = await rq2.json(); fx = cpkDataURLVersFichier(j2 && j2.data, x.fileName || j2.name); } } catch (e) {} }
+      if (!fx) { bilan.injoignables++; continue; }
+      bilan.vus++;
+      var r2 = await cpkCompacter(fx);
+      x.empreinte = x.empreinte || r2.empreinte;
+      if (r2.methode) {
+        try { await a1FilePut(x.id, r2.fichier); x.fileName = r2.fichier.name; x.fileType = r2.fichier.type; x.fileSize = r2.apres; bilan.compactes++; bilan.avant += r2.avant; bilan.apres += r2.apres; } catch (e) {}
+      }
+      x.cpk = true;
+    }
+    save();
+    var gain = bilan.avant - bilan.apres;
+    dire("✅ " + bilan.vus + " pièce(s) relue(s), " + bilan.compactes + " compactée(s)" + (gain > 0 ? " : " + fmtKo(gain) + " gagnés" : "") +
+         (bilan.doublons ? ", " + bilan.doublons + " doublon(s) retiré(s)" : "") + (bilan.injoignables ? ", " + bilan.injoignables + " injoignable(s) (ouvre le Cockpit du poste serveur)" : "") + ".");
+  } catch (e) { dire("⚠️ Compactage interrompu : " + ((e && e.message) || e)); }
+  finally { _cpkRattrapage = false; }
+}
+function cpkSanteHtml() {
+  var s = cpkStats(), gain = Math.max(0, s.avant - s.apres) + (s.epargne || 0);
+  var reste = (DB.documents || []).filter(function (d) { return !d.cpk && !d.fileRef && (d.dataURL || d.onServer); }).length +
+              (DB.a1docs || []).concat(DB.a1invoices || []).filter(function (d) { return d.hasFile && !d.cpk && !d.fileRef; }).length;
+  return '<div style="font-size:12.5px;line-height:1.8">Photos ramenées à ' + CPK_PHOTO_MAX + ' px (JPEG), images des PDF à ~150 dpi, Word/Excel gardés tels quels, doublons rangés une seule fois.<br>' +
+    '<b>' + s.n + '</b> pièce(s) compactée(s) à l’arrivée' + (s.avant ? ' : ' + fmtKo(s.avant) + ' → ' + fmtKo(s.apres) : '') +
+    (s.doublons ? ' · <b>' + s.doublons + '</b> doublon(s) évité(s)' : '') + (gain ? ' · <b>' + fmtKo(gain) + '</b> économisés' : '') + '.<br>' +
+    (reste ? reste + ' pièce(s) rangée(s) avant le compacteur.' : 'Toutes les pièces connues sont passées au compacteur.') + '</div>' +
+    (reste ? '<div style="margin-top:8px"><button class="cta ghost sm" onclick="cpkCompacterExistant()">🗜️ Compacter les pièces déjà rangées</button> <span id="sante-cpk-etat" class="hint"></span></div>' : '<span id="sante-cpk-etat" class="hint"></span>');
+}
+
 /* ----------------------------- Documents client (devis, NDA, contrats…) -----------------------------
    Stockage : quand le serveur BSM est présent, la pièce vit sur le DISQUE du PC serveur (data/files/)
    → plus de quota navigateur, fichiers plus lourds acceptés. Sans serveur (site en ligne), repli dataURL. */
@@ -8011,7 +8223,10 @@ async function fileServerPut(id, name, type, dataURL){
     const j=await r.json().catch(()=>null); return !!(j&&j.ok); }catch(e){ return false; }
 }
 async function docDownload(id){
-  const d=DB.documents.find(x=>x.id===id); if(!d) return;
+  let d=DB.documents.find(x=>x.id===id); if(!d) return;
+  const nomVoulu=d.name;
+  if(d.fileRef){ const src=DB.documents.find(x=>x.id===d.fileRef); if(src){ d=Object.assign({},src,{name:nomVoulu||src.name}); id=src.id; } }   // doublon : même pièce rangée une seule fois
+  if(d.stockId) id=d.stockId;   // pièce reprise d'une fiche supprimée : le fichier garde son nom de rangement
   if(d.dataURL){ const a=document.createElement("a"); a.href=d.dataURL; a.download=d.name||"document"; a.click(); return; }
   if(!serverEnabled){ toast("📁 Cette pièce est stockée sur le PC serveur — ouvre le Cockpit en local pour la télécharger."); return; }
   try{
@@ -8024,31 +8239,41 @@ function docsList(id){
   const docs=DB.documents.filter(d=>d.clientId===id);
   if(!docs.length) return `<div class="hint" style="margin-top:8px">Aucun document. Importe un devis, une NDA, un contrat…</div>`;
   return `<table style="margin-top:10px"><tbody>`+docs.map(d=>`<tr>
-    <td><span class="badge b-blue">${esc(d.category)}</span> ${esc(d.name)}${d.onServer?' <span title="Stockée sur le disque du PC serveur" style="font-size:10px">💽</span>':''}</td>
+    <td><span class="badge b-blue">${esc(d.category)}</span> ${esc(d.name)}${d.onServer?' <span title="Stockée sur le disque du PC serveur" style="font-size:10px">💽</span>':''}${d.fileRef?' <span title="Même fichier qu’une autre pièce : rangé une seule fois" style="font-size:10px">🔗</span>':''}</td>
     <td style="font-size:11.5px;color:var(--muted)">${frDate(d.date)}${d.size?' · '+Math.round(d.size/1024)+' Ko':''}</td>
     <td style="text-align:right"><a class="clink" href="#" onclick="docDownload('${d.id}');return false">Télécharger</a> &nbsp;<button class="iconbtn del" onclick="deleteDoc('${d.id}')">🗑</button></td></tr>`).join("")+`</tbody></table>`;
 }
 function uploadClientDoc(clientId, category){
   const inp=document.createElement("input");
   inp.type="file"; inp.accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xlsx,.csv,image/*,application/pdf";
-  inp.onchange=()=>{ const f=inp.files[0]; if(!f) return;
+  inp.onchange=async ()=>{ const f0=inp.files[0]; if(!f0) return;
     const maxMo=serverEnabled?15:1.5;
-    if(f.size>maxMo*1024*1024){ toast("Fichier trop lourd (max "+maxMo+" Mo"+(serverEnabled?"":" sans serveur")+")."); return; }
-    const rd=new FileReader();
-    rd.onload=async ()=>{
-      const doc={id:uid(),clientId,category,name:f.name,size:f.size,date:todayISO()};
-      if(serverEnabled && await fileServerPut(doc.id, f.name, f.type, rd.result)){ doc.onServer=true; }
-      else { doc.dataURL=rd.result; }   // repli : stockage navigateur (site en ligne / serveur absent)
-      DB.documents.push(doc); save(); renderClientFiche(); toast(category+" importé"+(doc.onServer?" (disque serveur 💽)":"")+".");
-    };
-    rd.readAsDataURL(f);
+    if(f0.size>40*1024*1024){ toast("Fichier trop lourd (40 Mo au plus avant compactage)."); return; }
+    if(f0.size>256*1024 && cpkGenre(f0)) toast("🗜️ Compactage de "+f0.name+"…");
+    const r=await cpkCompacter(f0), f=r.fichier;   // photos 1600 px, PDF ~150 dpi, bureautique telle quelle
+    const jumeau=cpkDejaRange(DB.documents, r.empreinte, x=>x.onServer||x.dataURL);
+    if(jumeau && jumeau.clientId===clientId){ toast("Ce fichier est déjà dans la fiche : « "+jumeau.name+" » ("+jumeau.category+", "+frDate(jumeau.date)+")."); return; }
+    const doc={id:uid(),clientId,category,name:f.name,size:f.size,date:todayISO(),empreinte:r.empreinte,cpk:true};
+    if(r.methode) doc.tailleOrigine=r.avant;
+    if(jumeau){ doc.fileRef=jumeau.id; doc.size=jumeau.size||f.size; const st=cpkStats(); st.doublons++; st.epargne+=f0.size;
+      DB.documents.push(doc); save(); renderClientFiche(); toast(category+" importé — même fichier que « "+jumeau.name+" » : rangé une seule fois 🔗."); return; }
+    if(f.size>maxMo*1024*1024){ toast("Fichier trop lourd même compacté ("+fmtKo(f.size)+", max "+maxMo+" Mo"+(serverEnabled?"":" sans serveur")+")."); return; }
+    const du=await a1FileToDataURL(f);
+    if(serverEnabled && await fileServerPut(doc.id, f.name, f.type, du)){ doc.onServer=true; }
+    else { doc.dataURL=du; }   // repli : stockage navigateur (site en ligne / serveur absent)
+    DB.documents.push(doc); save(); renderClientFiche(); toast(category+" importé"+(doc.onServer?" (disque serveur 💽)":"")+cpkMessage(r)+".");
   };
   inp.click();
 }
 function deleteDoc(id){
   const d=DB.documents.find(x=>x.id===id);
   confirmModal("Supprimer ce document ?", d?esc(d.name):"", ()=>{
-    if(d&&d.onServer&&serverEnabled) fetch("/api/file-del",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})}).catch(()=>{});
+    const heritiers=d?DB.documents.filter(x=>x.fileRef===id):[];
+    if(d&&heritiers.length){   // d'autres fiches renvoient à cette pièce : la première reprend le fichier, rien n'est effacé
+      const h=heritiers[0]; delete h.fileRef; h.size=d.size; h.stockId=d.stockId||d.id;
+      if(d.onServer) h.onServer=true; if(d.dataURL) h.dataURL=d.dataURL;
+      heritiers.slice(1).forEach(x=>x.fileRef=h.id);
+    } else if(d&&d.onServer&&serverEnabled) fetch("/api/file-del",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:d.stockId||id})}).catch(()=>{});
     DB.documents=DB.documents.filter(x=>x.id!==id); save(); renderClientFiche(); toast("Document supprimé."); });
 }
 /* Migration au démarrage (serveur présent) : chaque pièce encore en dataURL part sur le disque serveur, puis est retirée de la base → quota navigateur libéré. */
@@ -8058,7 +8283,7 @@ async function docsMigrateToServer(){
   if(!pending.length) return;
   let n=0;
   for(const d of pending){
-    if(await fileServerPut(d.id, d.name||"", "", d.dataURL)){ d.onServer=true; delete d.dataURL; n++; }
+    if(await fileServerPut(d.stockId||d.id, d.name||"", "", d.dataURL)){ d.onServer=true; delete d.dataURL; n++; }
   }
   if(n){ save(); toast("💽 "+n+" pièce(s) jointe(s) déplacée(s) vers le disque du PC serveur — stockage navigateur allégé."); }
 }
@@ -20076,7 +20301,7 @@ async function dtChercherAssistant(cle) {
 function dtEnrichir(s) { if (s && !s.enrichie) s.enrichie = todayISO(); return s; }
 async function dtPieceJoindre(specId, input) {
   var s = (DB.a1specs || []).find(function (x) { return x.id === specId; }), f = input && input.files && input.files[0]; if (!s || !f) return false;
-  try { await a1FilePut("spec_" + s.id, f); } catch (e) { toast("⚠️ Pièce non enregistrée (" + ((e && e.message) || e) + ")."); return false; }
+  try { var cr = await cpkCompacter(f); f = cr.fichier; await a1FilePut("spec_" + s.id, f); } catch (e) { toast("⚠️ Pièce non enregistrée (" + ((e && e.message) || e) + ")."); return false; }
   s.piece = { nom: String(f.name || "fichier"), type: String(f.type || ""), taille: +f.size || 0, le: todayISO() }; dtEnrichir(s);
   save(); if (dtActif()) dtRendre(); toast("Pièce d’origine jointe à la fiche " + a1SpecLabel(s) + ".");
   return true;
@@ -36316,6 +36541,7 @@ function a1FileToDataURL(blob){ return new Promise((res,rej)=>{ const r=new File
 /* Pièce jointe A1 (facture, document…) : d'abord le DISQUE DU PC SERVEUR (accessible depuis tous les postes,
    sauvegardé, miroir DD externe) ; repli IndexedDB local si pas de serveur (site en ligne). */
 async function a1FilePut(id, blob){
+  if(blob && !_cpkFaits.has(blob)) blob=(await cpkCompacter(blob)).fichier;   // compactage à l'arrivée (si l'appelant ne l'a pas fait)
   if(serverEnabled && blob.size<=15*1048576){
     try{ const du=await a1FileToDataURL(blob);
       if(await fileServerPut("a1file_"+id, blob.name||id, blob.type||"", du)) return true; }catch(e){}
@@ -36324,10 +36550,14 @@ async function a1FilePut(id, blob){
 }
 async function a1FileGet(id){ const db=await a1idb(); return new Promise((res,rej)=>{ const tx=db.transaction("files","readonly"); const rq=tx.objectStore("files").get(id); rq.onsuccess=()=>res(rq.result||null); rq.onerror=()=>rej(rq.error); }); }
 async function a1FileDel(id){
+  { const rec=(DB.a1docs||[]).find(x=>x.id===id)||(DB.a1invoices||[]).find(x=>x.id===id);
+    if(rec&&rec.fileRef){ if(cpkEncoreUtilise(rec.fileRef,id)) return; id=rec.fileRef; }   // renvoi : on n'efface que si plus personne ne s'en sert
+    else if(cpkEncoreUtilise(id,id)) return; }
   if(serverEnabled){ try{ fetch("/api/file-del",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:"a1file_"+id})}); }catch(e){} }
   try{ const db=await a1idb(); return new Promise(res=>{ const tx=db.transaction("files","readwrite"); tx.objectStore("files").delete(id); tx.oncomplete=()=>res(); tx.onerror=()=>res(); }); }catch(e){}
 }
 async function a1FileOpen(id){
+  id=cpkStockA1(id);   // doublon : la pièce est rangée sous la fiche d'origine
   try{
     const b=await a1FileGet(id).catch(()=>null);
     if(b){ const url=URL.createObjectURL(b); window.open(url,"_blank"); setTimeout(()=>URL.revokeObjectURL(url),120000); return; }
@@ -36459,7 +36689,7 @@ async function saveA1Invoice(kind){
   if(_dbl){ toast("⛔ Cette facture est déjà enregistrée"+(_dbl.ref?" ("+esc(_dbl.ref)+")":"")+" — "+fmtD(_dbl.amount)+", "+esc(_dbl.period||"")+". Ouvre-la pour la corriger plutôt que de la ressaisir."); return; }
   // pièce jointe → IndexedDB
   const f=_a1InvoiceFile;
-  if(f){ try{ await a1FilePut(inv.id, f); inv.hasFile=true; inv.fileName=f.name; inv.fileType=f.type; inv.fileSize=f.size; }catch(e){ inv.hasFile=false; toast("⚠️ Pièce jointe non stockée ("+(e.message||e)+") — données conservées."); } }
+  if(f){ try{ const r=await cpkCompacter(f), fc=r.fichier; await a1FilePut(inv.id, fc); inv.hasFile=true; inv.fileName=fc.name; inv.fileType=fc.type; inv.fileSize=fc.size; inv.empreinte=r.empreinte; inv.cpk=true; }catch(e){ inv.hasFile=false; toast("⚠️ Pièce jointe non stockée ("+(e.message||e)+") — données conservées."); } }
   // effets métier (aucun chiffre inventé, seulement ce qui est validé)
   if(unit>0){ if(isJ){ DB.meta.jiramaHistory[period]=unit; DB.meta.jiramaKwhPrice=unit; }
     else { const ft=norm(inv.fuelType); DB.meta.fuelPriceHistory[period]=DB.meta.fuelPriceHistory[period]||{}; if(ft.indexOf("essence")>=0){ DB.meta.fuelPriceHistory[period].essence=unit; if(!DB.meta.fuelPrices.essence) DB.meta.fuelPrices.essence=unit; } else { DB.meta.fuelPriceHistory[period].gasoil=unit; if(!DB.meta.fuelPrices.gasoil) DB.meta.fuelPrices.gasoil=unit; } } }
@@ -37116,7 +37346,10 @@ async function saveA1Doc(kind){ const isGen=kind==="gen"; const client=(isGen?a1
   if(!title && !note && !_a1DocFile){ toast("Renseigne au moins un titre, une note ou un fichier."); return; }
   const doc={ id:uid(), clientId:client, kind, title, category:val("ad-cat")||"Autre", note, machineId:(val("ad-machine")||""), createdAt:todayISO(), by:(currentUser&&currentUser.login)||"" };
   const f=_a1DocFile;
-  if(f){ try{ await a1FilePut(doc.id, f); doc.hasFile=true; doc.fileName=f.name; doc.fileType=f.type; doc.fileSize=f.size; }catch(e){ doc.hasFile=false; toast("⚠️ Pièce non stockée ("+(e.message||e)+")"); } }
+  if(f){ try{ const r=await cpkCompacter(f), fc=r.fichier, jumeau=cpkDejaRange(DB.a1docs, r.empreinte, x=>x.hasFile);
+      if(jumeau){ doc.fileRef=jumeau.id; const st=cpkStats(); st.doublons++; st.epargne+=f.size; toast("Même fichier que « "+(jumeau.title||jumeau.fileName||"")+" » : rangé une seule fois 🔗."); }
+      else await a1FilePut(doc.id, fc);
+      doc.hasFile=true; doc.fileName=fc.name; doc.fileType=fc.type; doc.fileSize=fc.size; doc.empreinte=r.empreinte; doc.cpk=true; }catch(e){ doc.hasFile=false; toast("⚠️ Pièce non stockée ("+(e.message||e)+")"); } }
   DB.a1docs.push(doc); save(); toast("Document ajouté."); openA1Docs(kind);
 }
 function deleteA1Doc(id, kind){ const d=(DB.a1docs||[]).find(x=>x.id===id); if(!d) return;
@@ -46095,6 +46328,7 @@ function renderAdminSante(){
   ${lsPct>=60?`<div class="card" style="border-left:3px solid var(--red);margin-bottom:12px"><b>⚠️ Stockage navigateur élevé (${fmtKo(lsBytes)}).</b> Les pièces jointes volumineuses (documents intégrés en base) approchent le quota — au-delà, l'enregistrement échoue. Archive ou supprime les plus lourdes, et vérifie que le serveur local tourne (il garde la copie de référence).</div>`:""}
   <div class="grid2">
     <div class="card"><h3 style="margin:0 0 8px">🖥️ Serveur local & sauvegardes</h3><div id="sante-server" class="hint" style="line-height:1.8">⏳ Interrogation du serveur…</div></div>
+    <div class="card"><h3 style="margin:0 0 8px">🗜️ Place des documents</h3>${typeof cpkSanteHtml==="function"?cpkSanteHtml():""}</div>
     <div class="card"><h3 style="margin:0 0 8px">🤖 Intelligence artificielle</h3><div id="sante-ai" style="font-size:12.5px;line-height:1.8">${santeAiHtml()}</div>
       <div style="margin-top:8px"><button class="cta ghost sm" onclick="santeTestAI()">🔌 Tester l'IA</button> <span id="sante-ai-test" class="hint"></span></div></div>
     <div class="card"><h3 style="margin:0 0 8px">☁️ Cloud & synchronisation</h3><div class="hint" style="line-height:1.8">${santeCloudHtml()}</div></div>

@@ -78,6 +78,18 @@ Au lancement, un **portail** s'affiche.
 - **🌙 / ☀️ Thème** : bascule clair / sombre (bouton en haut).
 - **Branding** : ⚙ Paramètres → **nom du cabinet** + **logo** (affichés dans l'en-tête, le portail et les rapports).
 
+## 3quinquies. Place des documents (compacteur)
+
+Chaque pièce importée (documents de la fiche client, factures, documents et fiches techniques du parc) est compactée avant d'être rangée :
+
+- **Photos** : 1600 px au plus sur le grand côté, JPEG 78 %. Une photo de téléphone de 4 à 6 Mo passe à 200-400 Ko.
+- **PDF** : les images qu'ils contiennent (scans, photos) sont ramenées à ~150 dpi. Le texte et la mise en page ne bougent pas. Il faut internet au moment de l'import (bibliothèque PDF) ; hors connexion, le PDF est rangé tel quel.
+- **Word, Excel, CSV** : déjà compressés, gardés tels quels. Un PNG transparent, un PDF protégé aussi.
+- **Doublons** : le même fichier importé deux fois n'est rangé qu'une fois (🔗 dans la liste). Dans la même fiche client, le second import est refusé.
+- On ne garde que la version compactée, et seulement si elle fait gagner au moins 10 %.
+
+Écran **Santé** → carte « 🗜️ Place des documents » : ce qui a été gagné, et le bouton **Compacter les pièces déjà rangées** pour passer l'existant au compacteur (à lancer depuis le Cockpit du poste serveur).
+
 ## 4. Principes clés
 - **Tout est modifiable** : bouton ✎ pour éditer, 🗑 pour supprimer (avec confirmation).
 - **Prévu vs Réalisé** : un mouvement « Prévu » alimente le CA *provisoire* ; « Réalisé » alimente le CA *effectif*. Le bouton ✓ passe un prévu en réalisé.
