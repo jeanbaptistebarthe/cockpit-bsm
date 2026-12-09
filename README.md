@@ -2,7 +2,7 @@
 
 Outil interne de pilotage de **BSM Advisory & Consulting** (Antananarivo, Madagascar).
 
-Application web autonome : CRM clients, agenda, budget, chiffre d'affaires, méthode **R5®** (missions, matrice des risques, cartographie, recommandations), RH, et moteur d'analyses/conseils automatiques.
+Application web autonome : CRM clients, agenda, budget, chiffre d'affaires, méthode **R5** (missions, matrice des risques, cartographie, recommandations), RH, et moteur d'analyses/conseils automatiques.
 
 ## Utilisation
 - **En ligne** : ouvrir l'URL d'hébergement (GitHub Pages / Vercel). Installable comme application (PWA), fonctionne hors-ligne.

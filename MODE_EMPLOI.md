@@ -26,7 +26,7 @@ Créez un raccourci de ce fichier sur le bureau pour y accéder en un clic.
 | **Budget** | Entrées, dépenses, prévisions, par mode de paiement (CB, Chèque, Mvola, Orange Money, Espèces, Virement). |
 | **Chiffre d'affaires** | CA provisoire (à encaisser) vs effectif (encaissé), par mois et par client. |
 
-**MÉTHODE R5®**
+**MÉTHODE R5**
 | Onglet | À quoi ça sert |
 |---|---|
 | **Missions** | Contrats et missions : phase R5, montant HT, acompte, solde, livrables (NDA/Contrat/Rapport). |
