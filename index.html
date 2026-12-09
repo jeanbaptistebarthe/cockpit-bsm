@@ -243,6 +243,14 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
   .env-ok{background:#E7F5EC;color:#1B7A43;border-color:#BFE6CD;}
   .env-online{background:#E8F0FB;color:#1E4E8C;border-color:#C5D8F2;}
   .env-warn{background:#FDF1E3;color:#A6641A;border-color:#F3D8B4;}
+  /* Le témoin unique de la barre du haut (patch 242) : un point de couleur, le mode, l'état. Il remplace le badge d'environnement et le témoin de synchro. */
+  .tem{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--navy);background:#fff;border:1px solid var(--line);border-radius:20px;padding:5px 12px;white-space:nowrap;cursor:pointer;}
+  .tem i{width:8px;height:8px;border-radius:50%;background:#8A97A5;flex:none;}
+  .tem .tem-e{color:var(--muted);font-weight:500;}
+  .tem-ok i{background:#2F855A;} .tem-envoi i{background:#1D4ED8;} .tem-hors i{background:#B45309;} .tem-ko i{background:#B91C1C;}
+  .tem-hors{border-color:#E8CFA8;} .tem-ko{border-color:#E7B4B4;}
+  body.dark .tem{background:#16202e;border-color:#273241;color:var(--ink);}
+  @media(max-width:820px){.tem{padding:5px 10px;gap:6px;} .tem .tem-m,.tem .tem-p,.tem .tem-h{display:none;} .tem .tem-e{color:var(--navy);font-weight:600;} body.dark .tem .tem-e{color:var(--ink);}}
   .sync-steps{display:flex;flex-direction:column;gap:10px;margin-top:8px;}
   .sync-step{display:flex;gap:12px;align-items:flex-start;padding:11px;border:1px solid var(--line);border-radius:10px;}
   .sync-n{width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0;}
@@ -522,6 +530,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
   @media(max-width:820px){.kpis,.kpis.k5{grid-template-columns:repeat(2,1fr);}.grid2,.grid2.wide{grid-template-columns:1fr;}.sidebar{width:60px;}.sidebar .logo,.sidebar .who,.navgroup,.navitem span.lbl{display:none;}.navitem{justify-content:center;}.navitem.nav-collapsed{display:flex;}.imp-modes{grid-template-columns:1fr;}.gauges{grid-template-columns:repeat(2,1fr);}.grid3{grid-template-columns:1fr;}.ai-drawer{width:100vw;}}
   /* ===== CHANTIER « COCKPIT MOBILE » — navigation & confort téléphone (≤640px) ===== */
   .mnav-btn{display:none;}
+  .sidebar .mnav-seul{display:none;}   /* patch 242 : une entrée du menu qui n'existe que sur téléphone */
   .brand-sub{}
   .tb-menu .tb-mobile-only{display:none;}
   .mnav-backdrop{position:fixed;inset:0;background:rgba(12,20,31,.45);backdrop-filter:blur(2px);z-index:880;display:none;}
@@ -594,6 +603,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
     .ai-fab{bottom:calc(74px + env(safe-area-inset-bottom));right:12px;width:52px;height:52px;}
     .toast{bottom:calc(84px + env(safe-area-inset-bottom));max-width:92vw;}
     .mtabs{display:flex;}
+    .sidebar .mnav-seul{display:block;}
     .cmdk{padding-top:4vh;}
   }
   /* --- cibles de clic (patch 26) : agrandir la zone sans déplacer le dessin ---
@@ -645,7 +655,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
     <button class="tb-btn" id="home-btn" onclick="goHome()" title="Revenir au tableau de bord" style="display:none;font-weight:700;color:var(--navy)">← Tableau de bord</button>
     <div class="gsearch"><input id="globalsearch" placeholder="Que veux-tu faire ?  avenant, facturer, GPS…  (Ctrl+K)" title="Recherche rapide dans les données — Ctrl+K ouvre la palette de commandes (écrans, actions, recherche)" autocomplete="off" oninput="globalSearch(this.value)" onblur="setTimeout(hideSearch,180)"><div class="gs-results" id="gs-results"></div></div>
     <button class="tb-btn" id="notif-bell" onclick="goNotifications()" title="Notifications — activité récente" style="position:relative;display:none">🔔<span id="notif-count" style="display:none;position:absolute;top:-5px;right:-5px;background:var(--red);color:#fff;border-radius:9px;min-width:16px;height:16px;font-size:10px;line-height:16px;padding:0 3px;font-weight:700;text-align:center">0</span></button>
-    <span id="env-badge" class="env-badge env-online" title="" onclick="openSyncCenter()">🌐 <b>EN LIGNE</b></span>
+    <span id="env-badge" class="tem tem-neutre" title="" onclick="openSyncCenter()"><i></i></span>
     <span id="server-status" class="tb-btn" style="display:none;align-items:center;gap:4px" title="État de la connexion au serveur BSM"></span>
     <span id="cloud-status" class="tb-btn" style="display:none;align-items:center;gap:4px" title="État de la synchronisation cloud (Supabase)"></span>
     <button class="tb-btn tb-hide-m" onclick="backupEverywhere()" title="Sauvegarde en un clic sur TOUS les supports disponibles : ce poste, fichier téléchargé, serveur local, cloud">💾 Sauvegarder</button>
@@ -686,6 +696,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
   <div class="sidebar">
     <div class="logo">BSM ADVISORY & CONSULTING</div>
     <div class="who">J-B. Barthe · Direction</div>
+    <div class="mnav-seul"><div class="navitem" onclick="openQuickActions()"><span class="ic">⚡</span><span class="lbl">Actions rapides</span></div></div>
     <div class="navgroup">PILOTAGE</div>
     <div class="navitem active" data-scr="dashboard" onclick="setScreen('dashboard')"><span class="ic">▦</span><span class="lbl">Tableau de bord</span></div>
 
@@ -795,9 +806,9 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
 <div class="mnav-backdrop" onclick="closeMobileNav()"></div>
 <nav class="mtabs" id="mtabs" aria-label="Navigation mobile">
   <button class="mtab active" data-mtab="dashboard" onclick="mtabGo('dashboard')"><span class="tic">▦<span id="mtab-notif" class="mtab-badge" style="display:none">0</span></span>Accueil</button>
-  <button class="mtab" data-mtab="audit" onclick="mtabGo('audit')"><span class="tic">📝</span>Diagnostic</button>
-  <button class="mtab mtab-act" onclick="openQuickActions()"><span class="tic">⚡</span>Actions</button>
-  <button class="mtab" data-mtab="risks" onclick="mtabGo('risks')"><span class="tic">⚠️</span>Matrice</button>
+  <button class="mtab" data-mtab="a1parc" onclick="mtabGo('a1parc')"><span class="tic">🚗</span>Parc</button>
+  <button class="mtab" data-mtab="a1suivi" onclick="mtabGo('a1suivi')"><span class="tic">📬</span>Suivi</button>
+  <button class="mtab" data-mtab="courrier" onclick="mtabGo('courrier')"><span class="tic">✉️</span>Courrier</button>
   <button class="mtab" onclick="toggleMobileNav()"><span class="tic">☰</span>Menu</button>
 </nav>
 
@@ -849,9 +860,9 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.55";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.61";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
-var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
+var BSM_MODE_DEV = false;                   // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
                                             //   Remettre à false avant toute publication : build.js REFUSE de publier tant que c'est true.
 const APP_VERSION_DATE = "9 décembre 2026";
@@ -1582,14 +1593,12 @@ function _applyRemoteDelete(col, rid){
 }
 /* Indicateur visible de l'état de synchro (fini les erreurs avalées en silence). */
 function setCloudSyncStatus(state){
-  const el=document.getElementById("cloud-status"); if(!el) return;
-  if(!cloudPrimary){ el.style.display="none"; return; }
-  el.style.display="inline-flex";
-  if(state==="syncing"){ el.textContent="⏳ Synchro…"; el.title="Envoi des données vers le cloud en cours…"; }
-  else if(state==="error"){ el.textContent="⚠️ Synchro KO"; el.title="La dernière synchronisation cloud a échoué. Tes données restent sur ce poste ; vérifie ta connexion et réessaie (une modification relance la synchro)."; }
-  else if(state==="offline"){ el.textContent="📴 Saisies gardées"; el.title="Pas de réseau : tes saisies sont enregistrées sur cet appareil et partiront automatiquement au retour de la connexion — rien n'est perdu."; }
-  else if(state==="live" && _cloudRtOk){ el.textContent="🟢 Temps réel"; el.title="Canal temps réel actif : les modifications faites sur les autres appareils arrivent instantanément."; }
-  else { const t=new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}); el.textContent="✅ Synchro "+t+(_cloudRtOk?" · 🟢 live":""); el.title="Dernière synchronisation cloud réussie à "+t+(_cloudRtOk?" — canal temps réel actif.":"."); }
+  /* patch 242 : l'état du nuage se lit dans le témoin unique de la barre du haut (temoinRendre) ; #cloud-status reste éteint */
+  const el=document.getElementById("cloud-status"); if(el) el.style.display="none";
+  if(!cloudPrimary){ _temoinNuage=""; temoinRendre(); return; }
+  _temoinNuage=(state==="syncing"||state==="error"||state==="offline")?state:"ok";
+  if(_temoinNuage==="ok" && state!=="live") _temoinHeure=temoinMaintenant();
+  temoinRendre();
 }
 /* ===== SAISIE HORS-LIGNE (chantier 19/08) =====
    Un marqueur persistant « bsm_dirty » signale des saisies locales pas encore poussées au cloud
@@ -2656,7 +2665,7 @@ async function cloudBackupRestore(id){
    Sinon, repli transparent sur le stockage local du navigateur. */
 let serverEnabled=false, _pushTimer=null;
 function setServerStatus(on){
-  serverEnabled=on;
+  serverEnabled=on; _temoinEnvoi=false; if(on) _temoinHeure=temoinMaintenant();   /* patch 242 : le témoin unique */
   if(on){ _serveurVu=true; _serveurRetourDelai=_serveurRetourBase; if(_serveurRetourTimer){ clearTimeout(_serveurRetourTimer); _serveurRetourTimer=null; } }
   else if(_serveurVu) serveurRetourPlanifier();   /* patch 203 : l'envoi automatique ne reste plus coupé jusqu'au rechargement */
   // L'ancien indicateur « 🟢 Serveur » est remplacé par le badge d'environnement (LOCAL / EN LIGNE) — on le laisse masqué.
@@ -2729,7 +2738,7 @@ function serverPush(){
   if(!serverEnabled) return; if(_pushSuspendu) return;   /* patch 191 */                 // pas de serveur détecté → on ne tente rien (site public / fichier local)
   if(_pushTimer) clearTimeout(_pushTimer);
   _pushTimer=setTimeout(()=>{
-    const corps=JSON.stringify(DB);
+    const corps=JSON.stringify(DB); _temoinEnvoi=true; temoinRendre();   /* patch 242 : « envoi en cours » jusqu'à la réponse du serveur */
     fetch("/api/data",{method:"POST",headers:{"Content-Type":"application/json"},body:corps})
       .then(async r=>{
         if(r.status===409){                     // le serveur a retenu une disparition massive
@@ -2869,15 +2878,46 @@ const ONLINE_URL="https://jeanbaptistebarthe.github.io/cockpit-bsm/";
 function envLocalUrl(){ return (DB.meta&&DB.meta.localUrl)||"http://localhost:3000/"; }
 function envIsOnlineHost(){ return /github\.io|\.pages\.dev|\.vercel\.app|\.netlify\.app/i.test(location.hostname); }
 function envMode(){ if(serverEnabled) return "local"; if(envIsOnlineHost()) return "online"; return "localfile"; }
+/* ===== LE TÉMOIN UNIQUE DE LA BARRE DU HAUT (patch 242, 04/12/2026) =====
+   Un point de couleur, le mode (Local / En ligne) et l'état : il remplace le badge d'environnement et le témoin de synchro.
+   Quatre états : à jour (vert, avec l'heure du dernier échange réussi), envoi en cours (bleu), hors réseau ou serveur
+   injoignable (ambre : les saisies sont gardées sur l'appareil), à vérifier (rouge : la synchro a échoué). Le site en ligne
+   ouvert sans nuage ne prétend rien : « consultation », point gris. Un clic ouvre le centre de synchronisation.
+   temoinEtat(c) ne lit que son contexte ; temoinRendre n'écrit dans la page que ce qui change (règle du patch 226). */
+var _temoinNuage = "";      /* dernier état dit par la synchro du nuage : "", "syncing", "error", "offline", "ok" */
+var _temoinHeure = "";      /* heure du dernier échange réussi, serveur de ce poste ou nuage */
+var _temoinEnvoi = false;   /* un envoi au serveur de ce poste est parti, sa réponse est attendue */
+function temoinMaintenant(){ return new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}); }
+function temoinContexte(){
+  var nuage = false, direct = false, hors = false;
+  try{ nuage = !!cloudPrimary; }catch(e){}
+  try{ direct = !!_cloudRtOk; }catch(e){}
+  try{ hors = (navigator.onLine === false); }catch(e){}
+  return { mode: envMode(), nuage: nuage ? (_temoinNuage || "ok") : "", direct: direct, envoi: !!_temoinEnvoi, heure: _temoinHeure, hors: hors, local: envLocalUrl() };
+}
+function temoinEtat(c){
+  c = c || temoinContexte();
+  var mode = (c.mode === "online") ? "En ligne" : "Local", fin = " Un clic ouvre le centre de synchronisation.";
+  var e = function(etat, txt, tip, heure){ return { etat: etat, mode: mode, txt: txt, heure: heure || "", tip: tip + fin }; };
+  if(c.nuage === "error") return e("ko", "à vérifier", "La dernière synchronisation a échoué. Tes données restent sur cet appareil ; une modification relance l’envoi.");
+  if(c.nuage === "offline" || (c.hors && c.mode === "online")) return e("hors", "hors réseau", "Pas de réseau : tes saisies sont gardées sur cet appareil et partiront au retour de la connexion.");
+  if(c.mode === "localfile") return e("hors", "serveur injoignable", "Le serveur de ce poste ne répond pas : tes saisies sont gardées sur cet appareil, et l’envoi des rapports attend son retour. Adresse du Cockpit local : " + c.local + ".");
+  if(c.nuage === "syncing" || c.envoi) return e("envoi", "envoi en cours", "Les données partent.");
+  if(c.mode === "online" && !c.nuage) return e("neutre", "consultation", "Site en ligne ouvert sans synchronisation : l’envoi des rapports se fait depuis le Cockpit local.");
+  if(c.mode === "online") return e("ok", "à jour", "Dernière synchronisation réussie" + (c.heure ? " à " + c.heure : "") + (c.direct ? ", canal temps réel actif." : "."), c.heure);
+  return e("ok", "à jour", "Serveur de ce poste connecté : l’envoi des rapports est actif." + (c.heure ? " Dernier échange réussi à " + c.heure + "." : "") + (c.nuage ? " Nuage à jour" + (c.direct ? ", canal temps réel actif." : ".") : ""), c.heure);
+}
+function temoinHtml(e){ return '<i></i><span class="tem-m">' + esc(e.mode) + '</span><span class="tem-e"><span class="tem-p">· </span>' + esc(e.txt) + (e.heure ? '<span class="tem-h"> ' + esc(e.heure) + '</span>' : '') + '</span>'; }
+function temoinRendre(){
+  var b = document.getElementById("env-badge"); if(!b) return;
+  var e = temoinEtat(), cls = "tem tem-" + e.etat, html = temoinHtml(e);
+  if(b.className !== cls) b.className = cls;
+  if(b.__temoin !== html){ b.innerHTML = html; b.__temoin = html; }
+  if(b.title !== e.tip) b.title = e.tip;
+}
 function renderEnvBar(){
-  const b=document.getElementById("env-badge"); if(!b) return;
-  const m=envMode(); let icon,txt,sub,cls,tip;
-  if(m==="local"){ icon="🖥️"; txt="LOCAL"; sub="envoi actif"; cls="env-ok"; tip="Cockpit local — serveur connecté : l'envoi de rapports client est actif. Clique pour synchroniser avec le site en ligne."; }
-  else if(m==="online"){ icon="🌐"; txt="EN LIGNE"; sub="consultation"; cls="env-online"; tip="Site en ligne — consultation. L'envoi de rapports se fait depuis le Cockpit LOCAL. Clique pour synchroniser."; }
-  else { icon="🖥️"; txt="LOCAL"; sub="serveur requis"; cls="env-warn"; tip="Cockpit local sans serveur — ouvre via "+envLocalUrl()+" pour activer l'envoi. Clique pour synchroniser."; }
-  b.className="env-badge "+cls;
-  b.innerHTML=`${icon} <b>${txt}</b><span class="env-sub"> · ${sub}</span>`;
-  b.title=tip;
+  temoinRendre();   /* patch 242 : le badge d'environnement est devenu le témoin unique de la barre du haut */
+  const m=envMode();
   const sw=document.getElementById("env-switch");
   if(sw){ sw.textContent=(m==="online")?"⇄ Local":"⇄ En ligne"; sw.title=(m==="online")?("Ouvrir le Cockpit local ("+envLocalUrl()+")"):("Ouvrir le site en ligne ("+ONLINE_URL+")"); }
   const sync=document.getElementById("env-sync");
@@ -8594,6 +8634,628 @@ function reopenMonth(mk){
   });
 }
 
+/* ===== LES FICHES DE PAIE : UN BULLETIN PAR MOIS, EN ARIARY, AVEC L’OBJET DE CHAQUE MISSION ; LE PAIEMENT ENTRE AU BUDGET AVEC SA PIÈCE (patch 243, 07/12/2026)
+   JB, 07/12/2026 : « sortir des fiches de paie pour moi, pour me verser l’argent et surtout justifier ; une fiche de paie standard que je peux
+   modifier dans le Cockpit, l’objet de la mission (mission, revue…), le montant en ariary ».
+   - DB.paies : une fiche = un bénéficiaire (le dirigeant, ou un collaborateur actif de l’équipe), un mois, des lignes (nature, objet, montant brut
+     en ariary), les retenues choisies (CNaPS, santé, IRSA), le paiement (date, mode). Le barème est figé dans la fiche à l’enregistrement d’un
+     brouillon et ne bouge plus une fois la fiche payée : un barème changé plus tard ne réécrit pas une fiche faite.
+   - Calcul : cotisations sur le salaire plafonné (8 fois le SME), base de l’IRSA = brut moins les cotisations du salarié, arrondie à la centaine
+     inférieure ; barème progressif de la loi de finances 2026 (0, 5, 10, 15, 20, 25 %), minimum de perception, réduction par personne à charge.
+   - Payée : la dépense « Salaires » entre au Budget, payée à sa date, au nom du bénéficiaire, avec le numéro de la fiche pour pièce (relevé des
+     dépenses pour les impôts, patch 140). Mois clôturé : rien ne s’écrit. DB.paies reste sur le poste (pas dans CLOUD_COLLECTIONS).
+   - Aucun nom de client n’entre dans la fiche par le Cockpit : l’objet est écrit par la direction, et la fiche sort du Cockpit (impôts, banque).
+   - Patch 243b (JB, 07/12/2026, sur le modèle d’une fiche de paie reçue) : le bulletin porte aussi la période du … au …, le service, l’adresse,
+     la situation familiale, la banque, un code par rubrique, le nombre de jours et le taux de chaque ligne, le total des cotisations, les
+     avantages en nature, le net imposable, la contre-valeur en FMG, le solde de congés et la mention de conservation. Le plafond des
+     cotisations suit le SME du mois de la fiche (décret n° 2026-1358 : 300 000 Ar dès mars 2026, 315 000 Ar dès octobre 2026).
+   - Patch 243c (JB, 07/12/2026 : « il faut que je puisse modifier sur la fiche de paie le mois ») : le mois se change aussi sur une fiche
+     enregistrée, même payée. Une fiche payée mise à un autre mois prend le barème du jour pour ce mois ; une fiche qui change d’année prend
+     le numéro suivant de sa nouvelle année, l’ancien n’est pas repris. Un mois de paiement clôturé refuse le changement sans rien écrire.
+   - Patch 243d (réponses de la comptabilité du 07/12/2026 ; planche validée par JB le même jour : « Oui, les quatre ») : le gérant n’est pas
+     payé par bulletin. Sa fiche prend le régime « Gérant » : une retenue, l’IRCM, 20 % du brut avantages en nature compris, retenue à la
+     source ; ni CNaPS, ni santé, ni IRSA, ni FMFP. Le document s’appelle « Rémunération du gérant » et dit l’IRCM à déposer et payer avant
+     le 15 du mois qui suit le paiement. « IRCM versé » inscrit au Budget une seconde dépense, « Charges & taxes », à la date du versement,
+     avec le numéro de quittance pour pièce. La décision des associés (AG, enregistrement) se saisit si elle existe et s’imprime. Régime par
+     défaut : « Gérant » pour la direction, « Salarié » pour l’équipe, modifiable sur chaque fiche ; une fiche sans régime est un bulletin. */
+var PAIE_NATURES =["Rémunération du mois", "Mission de conseil", "Revue de risques", "Diagnostic 360°", "Accompagnement R5", "Programme de parc", "Formation", "Prime", "Autre"];
+var PAIE_BAREME_DEFAUT = { irsa: [[350000, 0], [400000, 5], [500000, 10], [600000, 15], [4000000, 20], [null, 25]], irsaMin: 3000, irsaParCharge: 2000, arrondi: 100, sme: [["", 262680], ["2026-03-01", 300000], ["2026-10-01", 315000]], plafondFois: 8, fmfpPat: 1, ircmTaux: 20, ircmJour: 15, employeurCnaps: "", verifieLe: "2026-12-07", modifieLe: "", source: "IRSA : loi de finances 2026, tranche à 25 % au-delà de 4 000 000 Ar depuis le 1er janvier 2026. Cotisations : taux au 1er janvier 2026, sur le salaire plafonné à 8 fois le SME du mois de la fiche : 262 680 Ar jusqu’en février 2026, 300 000 Ar de mars à septembre, 315 000 Ar depuis le 1er octobre 2026 (décret n° 2026-1358), soit 2 520 000 Ar par mois." };
+var PAIE_CODES = { "Rémunération du mois": 100, "Mission de conseil": 110, "Revue de risques": 120, "Diagnostic 360°": 130, "Accompagnement R5": 140, "Programme de parc": 150, "Formation": 160, "Prime": 170, "Autre": 190 };
+var PAIE_SITUATIONS = ["", "Célibataire", "Marié(e)", "Divorcé(e)", "Veuf (veuve)"];
+var PAIE_MENTION = "Dans votre intérêt et pour vous aider à faire valoir vos droits, conservez ce bulletin de paie sans limitation de durée.";
+var PAIE_IRCM_RETARD = "20 000 Ar d’amende et 1 % par mois des sommes dues";
+/* Le barème enregistré par la direction ; celui d’avant le patch 243b (plafond fixe, sans SME daté) cède son plafond et sa source. */
+function paieBareme() {
+  var m = Object.assign({}, (DB.meta && DB.meta.paieMg) || {});
+  if (!m.sme) { delete m.plafond; delete m.source; delete m.verifieLe; }
+  return Object.assign({}, PAIE_BAREME_DEFAUT, m);
+}
+/* Le SME d’un mois (« AAAA-MM ») : le dernier en vigueur au premier jour du mois ; une ligne sans date vaut pour les mois d’avant. */
+function paieSme(B, periode) {
+  var j = String(periode || todayISO().slice(0, 7)).slice(0, 7) + "-01", v = 0;
+  (B.sme || []).slice().sort(function (a, b) { return String(a[0] || "").localeCompare(String(b[0] || "")); }).forEach(function (s) { if (!s[0] || String(s[0]) <= j) v = +s[1] || 0; });
+  return v;
+}
+/* Le barème complet d’une fiche : celui de la paie (IRSA, plafond, FMFP) et les taux de l’équipe (CNaPS, santé). */
+function paieBaremeCourant(periode) {
+  var B = paieBareme(), L = mgLegal(), sme = paieSme(B, periode);
+  return { irsa: JSON.parse(JSON.stringify(B.irsa)), irsaMin: +B.irsaMin || 0, irsaParCharge: +B.irsaParCharge || 0, arrondi: +B.arrondi || 0, sme: sme, plafond: (+B.plafondFois || 0) * sme, fmfpPat: +B.fmfpPat || 0, cnapsSal: +L.cnapsSal || 0, cnapsPat: +L.cnapsPat || 0, ostieSal: +L.ostieSal || 0, ostiePat: +L.ostiePat || 0, ircmTaux: paieIrcmTaux(B), ircmJour: paieIrcmJour(B) };
+}
+/* Le régime d’une fiche (patch 243d) : « gerant » seulement s’il est écrit ; une fiche sans régime est un bulletin de salarié. */
+function paieRegime(f) { return f && f.regime === "gerant" ? "gerant" : "salarie"; }
+/* Le taux de l’IRCM et le jour limite du mois suivant, lus dans un barème ; un barème d’avant la 243d prend ceux du barème par défaut. */
+function paieIrcmTaux(B) { var t = B ? B.ircmTaux : null; return t == null || t === "" || isNaN(+t) ? +PAIE_BAREME_DEFAUT.ircmTaux : Math.max(0, Math.min(100, +t)); }
+function paieIrcmJour(B) { var j = B ? Math.round(+B.ircmJour) : 0; return j >= 1 && j <= 31 ? j : +PAIE_BAREME_DEFAUT.ircmJour; }
+/* L’IRSA d’une base mensuelle : tranche par tranche, puis la réduction pour personnes à charge, jamais sous le minimum de perception. */
+function paieIrsa(base, charges, B) {
+  base = Math.max(0, Math.floor(+base || 0));
+  if (!base) return { montant: 0, brut: 0, reduction: 0, minimum: false, tranches: [] };
+  var bas = 0, impot = 0, tr = [];
+  (B.irsa || []).some(function (t) {
+    var haut = (t[0] == null || t[0] === "") ? Infinity : +t[0], taux = +t[1] || 0, part = Math.max(0, Math.min(base, haut) - bas);
+    if (part > 0) { impot += part * taux / 100; tr.push({ de: bas, a: haut, taux: taux, part: part, impot: part * taux / 100 }); }
+    bas = haut; return base <= haut;
+  });
+  var avant = Math.round(impot), reduc = (+B.irsaParCharge || 0) * Math.max(0, Math.floor(+charges || 0)), mini = +B.irsaMin || 0;
+  return { montant: Math.max(mini, avant - reduc), brut: avant, reduction: reduc, minimum: avant - reduc < mini, tranches: tr };
+}
+/* Tout le calcul d’une fiche, depuis ses lignes et son barème (celui du jour pour une fiche qui n’en a pas encore). */
+function paieCalcul(f) {
+  f = f || {};
+  var B = f.bareme || paieBaremeCourant(f.periode), R = f.retenues || {}, especes = 0;
+  (f.lignes || []).forEach(function (l) { especes += Math.max(0, Math.round(+l.montant || 0)); });
+  /* les avantages en nature : fournis, pas versés ; ils entrent au brut soumis aux cotisations et à l’IRSA, puis sortent du net */
+  var an = Math.max(0, Math.round(+((f.avantages || {}).montant) || 0)), brut = especes + an;
+  /* le gérant (patch 243d) : l’IRCM, un taux sur tout le brut, avantages en nature compris ; aucune cotisation, aucune charge de la société */
+  if (paieRegime(f) === "gerant") {
+    var tx = paieIrcmTaux(B), ircm = Math.round(brut * tx / 100), vide = { montant: 0, brut: 0, reduction: 0, minimum: false, tranches: [] };
+    return { B: B, gerant: true, especes: especes, avantages: an, brut: brut, assiette: brut, cnaps: 0, ostie: 0, cotisations: 0, base: brut, baseIrsa: 0, irsa: 0, irsaDetail: vide, ircm: ircm, ircmTaux: tx, retenues: ircm + an, net: brut - ircm - an, pat: { cnaps: 0, ostie: 0, fmfp: 0 }, patTotal: 0, cout: brut };
+  }
+  var assiette = B.plafond > 0 ? Math.min(brut, B.plafond) : brut;
+  var cnaps = R.cnaps ? Math.round(assiette * B.cnapsSal / 100) : 0, ostie = R.ostie ? Math.round(assiette * B.ostieSal / 100) : 0;
+  var base = Math.max(0, brut - cnaps - ostie), baseIrsa = B.arrondi > 1 ? Math.floor(base / B.arrondi) * B.arrondi : base;
+  var I = R.irsa ? paieIrsa(baseIrsa, (f.benef || {}).charges, B) : { montant: 0, brut: 0, reduction: 0, minimum: false, tranches: [] };
+  var pat = { cnaps: R.cnaps ? Math.round(assiette * B.cnapsPat / 100) : 0, ostie: R.ostie ? Math.round(assiette * B.ostiePat / 100) : 0, fmfp: R.cnaps ? Math.round(assiette * B.fmfpPat / 100) : 0 };
+  var patTotal = pat.cnaps + pat.ostie + pat.fmfp, retenues = cnaps + ostie + I.montant;
+  return { B: B, gerant: false, ircm: 0, ircmTaux: 0, especes: especes, avantages: an, brut: brut, assiette: assiette, cnaps: cnaps, ostie: ostie, cotisations: cnaps + ostie, base: base, baseIrsa: baseIrsa, irsa: I.montant, irsaDetail: I, retenues: retenues + an, net: brut - retenues - an, pat: pat, patTotal: patTotal, cout: brut + patTotal };
+}
+/* Le brut qui donne un net voulu : le plus petit brut dont le net est exactement celui-là, sinon le plus petit qui le dépasse. */
+function paieBrutPourNet(net, f) {
+  net = Math.max(0, Math.round(+net || 0)); if (!net) return 0;
+  var e = JSON.parse(JSON.stringify(f || {})), netDe = function (b) { e.lignes = [{ montant: b }]; return paieCalcul(e).net; };
+  var lo = net, hi = net * 2 + 1000000, k, b, mieux = -1;
+  while (netDe(hi) < net) hi *= 2;
+  for (k = 0; k < 80 && hi - lo > 1; k++) { var m = Math.floor((lo + hi) / 2); if (netDe(m) < net) lo = m; else hi = m; }
+  for (b = Math.max(0, hi - 500); b <= hi + 500; b++) { var n = netDe(b); if (n === net) return b; if (n > net && mieux < 0) mieux = b; }
+  return mieux >= 0 ? mieux : hi;
+}
+/* Un montant en toutes lettres, à la française (« quatre-vingts », « deux cent mille », « trois millions »). */
+function paieEnLettres(n) {
+  n = Math.floor(Math.abs(+n || 0)); if (!n) return "zéro";
+  var U = ["", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf"];
+  var D = ["", "dix", "vingt", "trente", "quarante", "cinquante", "soixante"];
+  var diz = function (x, pl) {
+    if (x < 20) return U[x];
+    var d = Math.floor(x / 10), u = x % 10;
+    if (d === 7) return "soixante" + (u === 1 ? " et onze" : "-" + U[10 + u]);
+    if (d === 9) return "quatre-vingt-" + U[10 + u];
+    if (d === 8) return u ? "quatre-vingt-" + U[u] : "quatre-vingt" + (pl ? "s" : "");
+    return D[d] + (u === 1 ? " et un" : u ? "-" + U[u] : "");
+  };
+  var grp = function (x, pl) {
+    var c = Math.floor(x / 100), r = x % 100, s = "";
+    if (c) s = (c > 1 ? U[c] + " " : "") + "cent" + (c > 1 && !r && pl ? "s" : "");
+    if (r) s += (s ? " " : "") + diz(r, pl);
+    return s;
+  };
+  var mrd = Math.floor(n / 1e9), mio = Math.floor(n / 1e6) % 1000, mil = Math.floor(n / 1000) % 1000, reste = n % 1000, out = [];
+  if (mrd) out.push(grp(mrd, true) + " milliard" + (mrd > 1 ? "s" : ""));
+  if (mio) out.push(grp(mio, true) + " million" + (mio > 1 ? "s" : ""));
+  if (mil) out.push(mil === 1 ? "mille" : grp(mil, false) + " mille");
+  if (reste) out.push(grp(reste, true));
+  return out.join(" ");
+}
+function paieTrouver(id) { return (DB.paies || []).filter(function (x) { return x.id === id; })[0] || null; }
+function paieMois(f) { return frMonth(String((f && f.periode) || "") + "-01"); }
+/* Le numéro suivant de l’année : il ne revient jamais en arrière, même après la suppression d’un brouillon. */
+function paieNumeroSuivant(annee, reserver) {
+  var y = String(annee || curYear()), seq = (DB.meta && DB.meta.paieSeq) || {}, haut = +seq[y] || 0;
+  (DB.paies || []).forEach(function (f) { var r = /^FP-(\d{4})-(\d+)$/.exec(f.numero || ""); if (r && r[1] === y) haut = Math.max(haut, +r[2]); });
+  if (reserver) { DB.meta.paieSeq = Object.assign({}, seq); DB.meta.paieSeq[y] = haut + 1; }
+  return "FP-" + y + "-" + String(haut + 1).padStart(3, "0");
+}
+/* Les bénéficiaires possibles : le dirigeant (identité du cabinet), puis chaque collaborateur actif de l’équipe. */
+function paieBeneficiaires() {
+  var s = docIdentity(), out = [{ id: "", nom: s.nom || "La direction", fonction: s.titre || "Gérant", categorie: "HC — Hors Catégorie (cadre dirigeant)", embauche: "", service: "Direction" }];
+  (DB.employees || []).filter(function (e) { return e.status === "actif"; }).forEach(function (e) { out.push({ id: e.id, nom: e.name || "", fonction: e.poste || "", categorie: e.category || "", embauche: e.hireDate || "" }); });
+  return out;
+}
+/* La dernière fiche du même bénéficiaire : la nouvelle en reprend la fonction, les numéros, les personnes à charge et les retenues. */
+function paieDerniere(benefId, nom) {
+  return (DB.paies || []).filter(function (f) { var b = f.benef || {}; return (b.employeeId || "") === (benefId || "") && (benefId || b.nom === nom); })
+    .sort(function (a, b) { return String(b.periode).localeCompare(String(a.periode)) || String(b.numero || "").localeCompare(String(a.numero || "")); })[0] || null;
+}
+function paieNouvelle(benefId) {
+  var L = paieBeneficiaires(), b = L.filter(function (x) { return x.id === (benefId || ""); })[0] || L[0], d = paieDerniere(b.id, b.nom), db = (d && d.benef) || {};
+  return { id: "", numero: "", periode: todayISO().slice(0, 7), statut: "brouillon", regime: (d && d.regime) || (b.id ? "salarie" : "gerant"),
+    decision: { ag: (d && d.decision && d.decision.ag) || "", enregistre: (d && d.decision && d.decision.enregistre) || "" },
+    benef: { employeeId: b.id, nom: db.nom || b.nom, fonction: db.fonction || b.fonction, categorie: db.categorie || b.categorie, embauche: db.embauche || b.embauche, matricule: db.matricule || "", cnapsNo: db.cnapsNo || "", charges: +db.charges || 0, service: db.service || b.service || "", situation: db.situation || "", adresse: db.adresse || "" },
+    lignes: [{ nature: PAIE_NATURES[1], objet: "", nombre: 0, taux: 0, montant: 0 }],
+    avantages: { objet: (d && d.avantages && d.avantages.objet) || "", montant: (d && d.avantages && +d.avantages.montant) || 0 },
+    conges: { precedent: d ? paieCongesSolde(d) : 0, acquis: +mgLegal().congesParMois || 0, pris: 0 },
+    retenues: d ? Object.assign({}, d.retenues) : { cnaps: true, ostie: true, irsa: true },
+    paiement: { date: "", mode: (d && d.paiement && d.paiement.mode) || "Virement", banque: (d && d.paiement && d.paiement.banque) || "" } };
+}
+/* Le solde de congés d’une fiche, en jours : celui d’avant, plus l’acquis du mois, moins les jours pris. */
+function paieCongesSolde(f) { var c = (f && f.conges) || {}; return Math.round(((+c.precedent || 0) + (+c.acquis || 0) - (+c.pris || 0)) * 100) / 100; }
+/* L’IRCM d’une fiche du gérant (patch 243d) : à déposer et payer avant le jour limite du mois qui suit le paiement (le mois de la fiche pour un brouillon). */
+function paieIrcmEcheance(f) {
+  var B = (f && f.bareme) || paieBareme(), ref = String(((f && f.paiement) || {}).date || "") || (f && /^\d{4}-\d{2}$/.test(String(f.periode || "")) ? f.periode + "-01" : todayISO());
+  var y = +ref.slice(0, 4), m = +ref.slice(5, 7), ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1, fin = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  return ny + "-" + String(nm).padStart(2, "0") + "-" + String(Math.min(paieIrcmJour(B), fin)).padStart(2, "0");
+}
+function paieIrcmTx(f) { var I = (f && f.ircm) || {}; return I.txId ? (DB.transactions || []).filter(function (t) { return t.id === I.txId; })[0] || null : null; }
+/* L’état de l’IRCM d’une fiche payée du gérant : montant, échéance, versé ou non, en retard ; null pour un bulletin ou un brouillon. */
+function paieIrcmEtat(f) {
+  if (!f || paieRegime(f) !== "gerant" || f.statut !== "payee") return null;
+  var C = paieCalcul(f); if (!C.ircm) return null;
+  var I = f.ircm || {}, ech = paieIrcmEcheance(f), verse = /^\d{4}-\d{2}-\d{2}$/.test(String(I.verseLe || ""));
+  return { montant: C.ircm, echeance: ech, verse: verse, verseLe: verse ? I.verseLe : "", quittance: I.quittance || "", tx: paieIrcmTx(f), retard: !verse && todayISO() > ech };
+}
+function paieDeMois(f) { var m = paieMois(f); return (/^[aeiouyàâéèêîôûh]/i.test(m) ? "d’" : "de ") + m; }
+function paieIrcmLibelle(f) { return "IRCM " + paieDeMois(f) + " (" + (f.numero || "") + ")"; }
+function paieIrcmSource(B) { return "IRCM du gérant : " + String(paieIrcmTaux(B)).replace(".", ",") + " % de la rémunération brute, avantages en nature compris, retenus à la source ; formulaire et paiement avant le " + paieIrcmJour(B) + " du mois qui suit le paiement."; }
+
+/* ---- l’onglet « Fiches de paie » de l’équipe du cabinet (direction seulement) ---- */
+function paieOngletVisible() { return typeof isDirection === "function" && isDirection(); }
+function rhPaie() {
+  if (!paieOngletVisible()) return '<div class="card"><div class="empty">Les fiches de paie sont réservées à la direction.</div></div>';
+  var y = String(curYear()), L = (DB.paies || []).slice().sort(function (a, b) { return String(b.periode).localeCompare(String(a.periode)) || String(b.numero || "").localeCompare(String(a.numero || "")); });
+  var tot = { net: 0, irsa: 0, cot: 0, ircm: 0 };
+  L.forEach(function (f) { if (f.statut !== "payee" || String((f.paiement || {}).date || "").slice(0, 4) !== y) return; var C = paieCalcul(f); tot.net += C.net; tot.irsa += C.irsa; tot.cot += C.cnaps + C.ostie + C.patTotal; tot.ircm += C.ircm || 0; });
+  /* la colonne de l’IRCM (patch 243d) : à verser avant le …, en retard, ou versé avec sa quittance ; « IRCM versé… » l’inscrit au Budget */
+  var ircmCase = function (f, C) {
+    if (paieRegime(f) !== "gerant") return '<span style="color:var(--muted)">—</span>';
+    var E = paieIrcmEtat(f);
+    if (!E) return '<span style="color:var(--muted);white-space:nowrap">' + fmt(C.ircm, "MGA") + '</span><br><span style="color:var(--muted);font-size:11px">à la paie</span>';
+    var bt = '<button class="cta ghost sm" style="margin-top:4px" onclick="paieIrcmVerser(\'' + f.id + '\')">IRCM versé…</button>';
+    if (E.verse) return '<span style="white-space:nowrap">' + fmt(E.montant, "MGA") + '</span><br><span class="badge b-actif">Versé le ' + frDate(E.verseLe) + '</span><button class="iconbtn" onclick="paieIrcmVerser(\'' + f.id + '\')" title="Modifier ou annuler le versement de l’IRCM">✎</button>'
+      + (E.quittance ? '<br><span style="color:var(--muted);font-size:11px">quittance n° ' + esc(E.quittance) + '</span>' : "") + (E.tx ? "" : '<br><span style="color:var(--orange);font-size:11px">absente du Budget : ✎ puis « Enregistrer » la remet</span>');
+    return '<span style="white-space:nowrap">' + fmt(E.montant, "MGA") + '</span><br>' + (E.retard ? '<span style="color:var(--red);font-size:11px;font-weight:600" title="En retard : ' + PAIE_IRCM_RETARD + '">en retard depuis le ' + frDate(E.echeance) + '</span>' : '<span style="color:var(--orange);font-size:11px">à verser avant le ' + frDate(E.echeance) + '</span>') + "<br>" + bt;
+  };
+  var kpi = function (v, l) { return '<div class="kpi"><div class="v">' + v + '</div><div class="l">' + l + '</div></div>'; };
+  var lignes = L.map(function (f) {
+    var C = paieCalcul(f), payee = f.statut === "payee", t = payee ? paieTx(f) : null, objets = [];
+    (f.lignes || []).forEach(function (l) { if (objets.indexOf(l.nature) < 0) objets.push(l.nature); });
+    var txt = (f.lignes || []).map(function (l) { return l.objet; }).filter(Boolean).join(" · "); if (txt.length > 90) txt = txt.slice(0, 88) + "…";
+    var etat = payee ? '<span class="badge b-actif">Payée le ' + frDate((f.paiement || {}).date) + '</span>' + (t ? "" : '<br><span style="color:var(--orange);font-size:11px">absente du Budget : ✎ puis « Enregistrer » la remet</span>') : '<span class="badge b-prospect">Brouillon</span>';
+    return '<tr><td style="white-space:nowrap"><b>' + esc(f.numero || "—") + '</b></td><td style="white-space:nowrap">' + esc(paieMois(f)) + '</td><td>' + esc((f.benef || {}).nom || "—") + '<br><span style="color:var(--muted);font-size:11px">' + (paieRegime(f) === "gerant" ? "gérant, IRCM" : "salarié, bulletin") + '</span></td>'
+      + '<td style="font-size:12px">' + esc(objets.join(" · ")) + (txt ? '<br><span style="color:var(--muted);font-size:11px">' + esc(txt) + '</span>' : "") + '</td><td style="text-align:right;white-space:nowrap">' + fmt(C.brut, "MGA") + '</td><td style="text-align:right;white-space:nowrap"><b>' + fmt(C.net, "MGA") + '</b></td><td>' + ircmCase(f, C) + '</td><td>' + etat + '</td>'
+      + '<td><div class="rowact"><button class="iconbtn" onclick="paieVoir(\'' + f.id + '\')" title="Voir la fiche : imprimer, PDF ou Word">👁</button><button class="iconbtn" onclick="openPaieForm(\'' + f.id + '\')" title="Modifier la fiche">✎</button>'
+      + (payee ? "" : '<button class="iconbtn del" onclick="paieSupprimer(\'' + f.id + '\')" title="Supprimer le brouillon">🗑</button>') + '</div></td></tr>';
+  }).join("");
+  return '<div class="kpis" style="margin-bottom:12px">' + kpi(fmt(tot.net, "MGA"), "Net versé en " + y) + kpi(fmt(tot.irsa, "MGA"), "IRSA retenu en " + y) + kpi(fmt(tot.cot, "MGA"), "Cotisations sociales " + y + " (salarié et employeur)") + kpi(fmt(tot.ircm, "MGA"), "IRCM retenu en " + y + " (gérant)") + '</div>'
+    + '<div class="card">' + (L.length ? '<table><thead><tr><th>N°</th><th>Mois</th><th>Bénéficiaire</th><th>Objet</th><th style="text-align:right">Brut</th><th style="text-align:right">Net à payer</th><th>IRCM</th><th>État</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>'
+      : '<div class="empty">Aucune fiche de paie. « + Fiche de paie » en prépare une : le mois, l’objet de chaque mission, le montant en ariary.</div>') + '</div>'
+    + '<div class="hint" style="margin-top:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="cta ghost sm" onclick="openPaieBareme()">⚙ Barème et cotisations</button><span>Une fiche payée entre au Budget en dépense « Salaires », avec son numéro pour pièce : elle sort au relevé des dépenses. L’IRCM du gérant se verse avant le ' + paieIrcmJour(paieBareme()) + ' du mois qui suit la paie : « IRCM versé… » l’inscrit en « Charges & taxes », avec la quittance.</span></div>';
+}
+
+/* ---- le formulaire ---- */
+function openPaieForm(id, benefId) {
+  if (!paieOngletVisible()) { toast("Fiches de paie : réservé à la direction."); return; }
+  var f = id ? paieTrouver(id) : null;
+  if (id && !f) { toast("Fiche introuvable."); return; }
+  window.__paie = f ? JSON.parse(JSON.stringify(f)) : paieNouvelle(benefId);
+  paieFormRendre();
+}
+function paieFormRendre() {
+  var f = window.__paie; if (!f) return;
+  var b = f.benef || {}, payee = f.statut === "payee", R = f.retenues || {}, P = f.paiement || {}, B = paieBareme(), AN = f.avantages || {}, K = f.conges || {};
+  var G = paieRegime(f) === "gerant", Dc = f.decision || {}, pctIrcm = String(paieIrcmTaux(paieBaremeFige(f) ? f.bareme : B)).replace(".", ",") + "&nbsp;%";
+  var radio = function (r, titre, sous) { var on = paieRegime(f) === r; return '<label style="display:block;border:' + (on ? "2px solid var(--navy)" : "1px solid var(--line)") + ';border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:400"><input type="radio" name="f-preg" id="f-preg-' + r + '" value="' + r + '" style="width:auto;margin-right:6px"' + (on ? " checked" : "") + ' onchange="paieRegimeChoisir(\'' + r + '\')"><b>' + titre + '</b><br><span style="color:var(--muted);font-size:12px">' + sous + '</span></label>'; };
+  var nb = function (id, v, ch) { return '<input type="number" step="0.25" id="' + id + '" value="' + (v == null ? "" : String(v)) + '" oninput="paieChamp(\'' + ch + '\',this.value)">'; };
+  var ben = paieBeneficiaires(), cats = MG_CATEGORIES.indexOf(b.categorie) < 0 && b.categorie ? [b.categorie].concat(MG_CATEGORIES) : MG_CATEGORIES;
+  var coche = function (k, lib) { return '<label style="display:flex;align-items:center;gap:6px;font-weight:400;white-space:nowrap"><input type="checkbox" style="width:auto"' + (R[k] ? " checked" : "") + ' onchange="paieRetenue(\'' + k + '\',this.checked)"> ' + lib + '</label>'; };
+  openModal('<span class="close" onclick="closeModal()">✕</span>'
+    + '<h2>' + (G ? (f.id ? "Rémunération du gérant " + esc(f.numero) : "Nouvelle rémunération du gérant") : (f.id ? "Fiche de paie " + esc(f.numero) : "Nouvelle fiche de paie")) + (payee ? ' <span class="badge b-actif">Payée le ' + frDate(P.date) + '</span>' : "") + '</h2>'
+    + '<div class="msub">' + (G ? "Société : " : "Employeur : ") + esc(docLegalRS()) + ' · montants en ariary</div>'
+    + '<div class="field"><label>Régime de la fiche</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + radio("gerant", "Gérant", "IRCM, " + pctIrcm + " du brut retenus") + radio("salarie", "Salarié", "Bulletin de paie : CNaPS, santé, IRSA") + '</div></div>'
+    + '<div class="field row2"><label>Bénéficiaire & mois de paie</label>'
+    + '<select id="f-pben" onchange="paieBenefChoisir(this.value)"' + (f.id ? " disabled" : "") + '>' + ben.map(function (x) { return '<option value="' + esc(x.id) + '"' + ((b.employeeId || "") === x.id ? " selected" : "") + '>' + esc(x.nom) + (x.id ? "" : " (direction)") + '</option>'; }).join("") + '</select>'
+    + '<input type="month" id="f-pmois" value="' + esc(f.periode || "") + '" oninput="paieChamp(\'periode\',this.value)"></div>'
+    + '<div class="field row2"><label>Nom & fonction sur la fiche</label><input id="f-pnom" value="' + esc(b.nom || "") + '" oninput="paieChamp(\'benef.nom\',this.value)"><input id="f-pfonc" value="' + esc(b.fonction || "") + '" oninput="paieChamp(\'benef.fonction\',this.value)"></div>'
+    + (G ? '<div class="field"><label>Adresse</label><input id="f-padr" value="' + esc(b.adresse || "") + '" placeholder="Adresse du gérant" oninput="paieChamp(\'benef.adresse\',this.value)"></div>'
+      + '<div class="field row2"><label>Décision des associés (facultatif) : date de l’AG & date d’enregistrement au bloc administratif</label><input type="date" id="f-pag" value="' + esc(Dc.ag || "") + '" oninput="paieChamp(\'decision.ag\',this.value)"><input type="date" id="f-pagr" value="' + esc(Dc.enregistre || "") + '" oninput="paieChamp(\'decision.enregistre\',this.value)"></div>' : "")
+    + (G ? "" : '<div class="field row2"><label>Catégorie & date d’entrée</label><select id="f-pcat" onchange="paieChamp(\'benef.categorie\',this.value)">' + cats.map(function (c) { return '<option' + (c === b.categorie ? " selected" : "") + '>' + esc(c) + '</option>'; }).join("") + '</select><input type="date" id="f-pemb" value="' + esc(b.embauche || "") + '" oninput="paieChamp(\'benef.embauche\',this.value)"></div>'
+    + '<div class="field row2"><label>Service & matricule</label><input id="f-pserv" value="' + esc(b.service || "") + '" placeholder="Direction, opérations…" oninput="paieChamp(\'benef.service\',this.value)"><input id="f-pmat" value="' + esc(b.matricule || "") + '" placeholder="facultatif" oninput="paieChamp(\'benef.matricule\',this.value)"></div>'
+    + '<div class="field row2"><label>Situation familiale & adresse</label><select id="f-psit" onchange="paieChamp(\'benef.situation\',this.value)">' + PAIE_SITUATIONS.map(function (s) { return '<option value="' + esc(s) + '"' + (s === (b.situation || "") ? " selected" : "") + '>' + esc(s || "—") + '</option>'; }).join("") + '</select><input id="f-padr" value="' + esc(b.adresse || "") + '" placeholder="Adresse du salarié" oninput="paieChamp(\'benef.adresse\',this.value)"></div>'
+    + '<div class="field row2"><label>N° CNaPS & personnes à charge</label><input id="f-pcnaps" value="' + esc(b.cnapsNo || "") + '" placeholder="facultatif" oninput="paieChamp(\'benef.cnapsNo\',this.value)"><input type="number" min="0" step="1" id="f-pcharges" value="' + (+b.charges || 0) + '" oninput="paieChamp(\'benef.charges\',this.value)"></div>')
+    + '<div class="field"><label>Rémunération : nature, objet, jours et taux par jour (facultatifs), montant brut en ariary</label><div id="paie-lignes">' + paieLignesHtml(f) + '</div>'
+    + '<button class="cta ghost sm" onclick="paieLigneAjouter()">+ Ligne</button></div>'
+    + '<div class="hint" style="margin:-4px 0 12px">L’objet dit ce qui a été fait, sans nom de client : la fiche sort du Cockpit (impôts, banque).</div>'
+    + '<div class="field row2"><label>Avantages en nature (facultatif) : objet & valeur ' + (G ? "estimée " : "") + 'du mois, en Ar</label><input id="f-pano" value="' + esc(AN.objet || "") + '" placeholder="Logement, véhicule, téléphone…" oninput="paieChamp(\'avantages.objet\',this.value)"><input type="number" min="0" step="1" id="f-panm" value="' + (+AN.montant || "") + '" placeholder="0" oninput="paieChamp(\'avantages.montant\',this.value)"></div>'
+    + (G ? '<div class="field"><label>Retenue</label><div id="f-pircm-ligne" style="border:1px dashed #D9B45C;background:#FBF6EA;border-radius:8px;padding:9px 12px;font-size:13px">IRCM : ' + pctIrcm + ' de la rémunération brute, avantages en nature compris</div></div>'
+      : '<div class="field"><label>Congés payés, en jours : solde précédent, acquis ce mois, pris ce mois</label><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' + nb("f-pcgp", K.precedent, "conges.precedent") + nb("f-pcga", K.acquis, "conges.acquis") + nb("f-pcgr", K.pris, "conges.pris") + '</div></div>'
+    + '<div class="field"><label>Retenues</label><div style="display:flex;gap:18px;flex-wrap:wrap">' + coche("cnaps", "CNaPS") + coche("ostie", "Santé (OSTIE)") + coche("irsa", "IRSA") + '</div></div>')
+    + '<div class="field row2"><label>Net voulu (le Cockpit calcule le brut)</label><input type="number" min="0" step="1" id="f-pnet" placeholder="Net à recevoir, en Ar"><button class="cta ghost" onclick="paieNetVise()">Calculer le brut</button></div>'
+    + '<div class="hint" id="paie-apercu" style="font-size:13px;margin:0 0 12px"></div>'
+    + '<div class="field row2"><label>Paiement : date & mode</label><input type="date" id="f-pdate" value="' + esc(P.date || "") + '" oninput="paieChamp(\'paiement.date\',this.value)"><select id="f-pmode" onchange="paieChamp(\'paiement.mode\',this.value)">' + PAYMENT_METHODS.map(function (m) { return '<option' + (m === (P.mode || "Virement") ? " selected" : "") + '>' + esc(m) + '</option>'; }).join("") + '</select></div>'
+    + '<div class="field"><label>Banque & agence du ' + (G ? "gérant" : "salarié") + '</label><input id="f-pbq" value="' + esc(P.banque || "") + '" placeholder="Banque, agence (sans numéro de compte)" oninput="paieChamp(\'paiement.banque\',this.value)"></div>'
+    + '<div class="hint">Barème ' + (f.id && payee ? "figé à la date de la fiche (changer le mois reprend celui du jour pour le nouveau mois)" : "du jour") + ' : ' + esc(G ? paieIrcmSource(paieBaremeFige(f) ? f.bareme : B) : B.source) + '</div>'
+    + '<div class="modal-actions">' + (payee ? '<button class="cta ghost" onclick="paieAnnulerPaiement(\'' + f.id + '\')">Annuler le paiement</button>' : "")
+    + '<button class="cta ghost" onclick="closeModal()">Fermer</button>'
+    + (payee ? '<button class="cta" onclick="paieEnregistrer(false)">Enregistrer</button>' : '<button class="cta ghost" onclick="paieEnregistrer(false)">Enregistrer le brouillon</button><button class="cta" onclick="paieEnregistrer(true)">Enregistrer et marquer payée</button>')
+    + '</div>');
+  paieApercu();
+}
+function paieLignesHtml(f) {
+  return (f.lignes || []).map(function (l, i) {
+    var nat = PAIE_NATURES.indexOf(l.nature) < 0 && l.nature ? [l.nature].concat(PAIE_NATURES) : PAIE_NATURES;
+    return '<div style="display:grid;grid-template-columns:170px 1fr 76px 118px 140px 30px;gap:6px;margin-bottom:6px;align-items:center">'
+      + '<select onchange="paieLigne(' + i + ',\'nature\',this.value)">' + nat.map(function (n) { return '<option' + (n === l.nature ? " selected" : "") + '>' + esc(n) + '</option>'; }).join("") + '</select>'
+      + '<input placeholder="Objet : ce qui a été fait, où, quand" value="' + esc(l.objet || "") + '" oninput="paieLigne(' + i + ',\'objet\',this.value)">'
+      + '<input type="number" min="0" step="0.5" id="f-pln' + i + '" placeholder="Jours" title="Nombre de jours (facultatif)" value="' + (+l.nombre || "") + '" oninput="paieLigne(' + i + ',\'nombre\',this.value)" style="text-align:right">'
+      + '<input type="number" min="0" step="1" id="f-plt' + i + '" placeholder="Ar par jour" title="Taux par jour (facultatif) : le montant vaut jours × taux" value="' + (+l.taux || "") + '" oninput="paieLigne(' + i + ',\'taux\',this.value)" style="text-align:right">'
+      + '<input type="number" min="0" step="1" id="f-plm' + i + '" placeholder="Brut, en Ar" value="' + (+l.montant || "") + '" oninput="paieLigne(' + i + ',\'montant\',this.value)" style="text-align:right">'
+      + '<button class="iconbtn del" title="Retirer la ligne" onclick="paieLigneRetirer(' + i + ')">✕</button></div>';
+  }).join("");
+}
+function paieLignesRendre() { var el = document.getElementById("paie-lignes"); if (el && window.__paie) el.innerHTML = paieLignesHtml(window.__paie); }
+function paieChamp(ch, v) {
+  var f = window.__paie; if (!f) return;
+  var p = String(ch).split("."), o = f;
+  for (var i = 0; i < p.length - 1; i++) { if (!o[p[i]] || typeof o[p[i]] !== "object") o[p[i]] = {}; o = o[p[i]]; }
+  var k = p[p.length - 1]; o[k] = k === "charges" ? Math.max(0, parseInt(v, 10) || 0) : p[0] === "conges" ? (parseFloat(String(v).replace(",", ".")) || 0) : ch === "avantages.montant" ? Math.max(0, Math.round(+v || 0)) : v;
+  paieApercu();
+}
+function paieRetenue(k, on) { var f = window.__paie; if (!f) return; f.retenues = f.retenues || {}; f.retenues[k] = !!on; paieApercu(); }
+/* Le régime de la fiche (patch 243d) : « Gérant » (IRCM) ou « Salarié » (bulletin) ; l’écran se refait avec ses champs. */
+function paieRegimeChoisir(r) { var f = window.__paie; if (!f) return; f.regime = r === "gerant" ? "gerant" : "salarie"; if (!f.decision) f.decision = { ag: "", enregistre: "" }; paieFormRendre(); }
+/* Une ligne : le montant se saisit, ou se calcule (jours × taux) quand les deux sont donnés ; saisir le montant efface le taux. */
+function paieLigne(i, k, v) {
+  var f = window.__paie; if (!f || !f.lignes || !f.lignes[i]) return;
+  var l = f.lignes[i], el = function (id) { return typeof document !== "undefined" ? document.getElementById(id) : null; };
+  if (k === "montant") { l.montant = Math.max(0, Math.round(+v || 0)); if (+l.taux) { l.taux = 0; var t = el("f-plt" + i); if (t) t.value = ""; } }
+  else if (k === "nombre" || k === "taux") {
+    l[k] = Math.max(0, parseFloat(String(v).replace(",", ".")) || 0); if (k === "taux") l.taux = Math.round(l.taux);
+    if (+l.nombre > 0 && +l.taux > 0) { l.montant = Math.round(l.nombre * l.taux); var m = el("f-plm" + i); if (m) m.value = l.montant; }
+  }
+  else l[k] = v;
+  paieApercu();
+}
+function paieLigneAjouter() { var f = window.__paie; if (!f) return; f.lignes = f.lignes || []; f.lignes.push({ nature: PAIE_NATURES[1], objet: "", montant: 0 }); paieLignesRendre(); paieApercu(); }
+function paieLigneRetirer(i) { var f = window.__paie; if (!f) return; f.lignes.splice(i, 1); if (!f.lignes.length) f.lignes.push({ nature: PAIE_NATURES[1], objet: "", montant: 0 }); paieLignesRendre(); paieApercu(); }
+function paieBenefChoisir(id) { var f = window.__paie; if (!f || f.id) return; var n = paieNouvelle(id); n.periode = f.periode; n.lignes = f.lignes; window.__paie = n; paieFormRendre(); }
+/* Une fiche payée garde son barème tant que son mois ne change pas ; mise à un autre mois, elle prend le barème du jour pour ce mois (patch 243c). */
+function paieBaremeFige(f) { if (!f || f.statut !== "payee" || !f.bareme) return false; var e = f.id ? paieTrouver(f.id) : null; return !e || (e.periode === f.periode && paieRegime(e) === paieRegime(f)); }
+/* Le calcul tel qu’il partira : barème du jour pour un brouillon, barème figé pour une fiche payée qui garde son mois. */
+function paieCalculForm(f) { return paieCalcul(paieBaremeFige(f) ? f : Object.assign({}, f, { bareme: paieBaremeCourant(f.periode) })); }
+function paieApercu() {
+  var el = document.getElementById("paie-apercu"), f = window.__paie; if (!el || !f) return;
+  var C = paieCalculForm(f), r = [];
+  if (C.gerant) {
+    el.innerHTML = "Brut <b>" + fmt(C.brut, "MGA") + "</b>" + (C.avantages ? " (dont avantages en nature " + fmt(C.avantages, "MGA") + ")" : "") + " · IRCM " + String(C.ircmTaux).replace(".", ",") + "&nbsp;% " + fmt(C.ircm, "MGA") + " → <b>net à payer " + fmt(C.net, "MGA") + "</b>"
+      + '<br><span style="color:var(--muted);font-size:12px">IRCM à déposer et payer avant le ' + frDate(paieIrcmEcheance(f)) + " · coût total " + fmt(C.cout, "MGA") + "</span>";
+    return;
+  }
+  if (C.cnaps) r.push("CNaPS " + fmt(C.cnaps, "MGA"));
+  if (C.ostie) r.push("santé " + fmt(C.ostie, "MGA"));
+  if ((f.retenues || {}).irsa) r.push("IRSA " + fmt(C.irsa, "MGA"));
+  el.innerHTML = "Brut <b>" + fmt(C.brut, "MGA") + "</b>" + (C.avantages ? " (dont avantages en nature " + fmt(C.avantages, "MGA") + ")" : "") + (r.length ? " · retenues : " + r.join(" + ") : " · sans retenue") + " → <b>net à payer " + fmt(C.net, "MGA") + "</b>"
+    + (C.patTotal ? '<br><span style="color:var(--muted);font-size:12px">Charges de l’employeur ' + fmt(C.patTotal, "MGA") + " · coût total " + fmt(C.cout, "MGA") + "</span>" : "");
+}
+function paieNetVise() {
+  var f = window.__paie; if (!f) return;
+  var v = Math.round(+val("f-pnet") || 0); if (v <= 0) { toast("Indiquer le net à recevoir, en ariary."); return; }
+  var brut = paieBrutPourNet(v, paieBaremeFige(f) ? f : Object.assign({}, f, { bareme: paieBaremeCourant(f.periode) }));
+  var L = (f.lignes || []).filter(function (l) { return +l.montant > 0; }), tot = L.reduce(function (s, l) { return s + (+l.montant); }, 0);
+  if (!L.length || tot <= 0) { f.lignes = f.lignes && f.lignes.length ? f.lignes : [{ nature: PAIE_NATURES[1], objet: "", montant: 0 }]; f.lignes[0].montant = brut; f.lignes[0].taux = 0; }
+  else { var reste = brut; L.forEach(function (l, k) { l.taux = 0; if (k === L.length - 1) l.montant = reste; else { l.montant = Math.round(brut * (+l.montant) / tot); reste -= l.montant; } }); }
+  paieLignesRendre(); paieApercu();
+  var C = paieCalculForm(f); toast("Brut " + fmt(C.brut, "MGA") + " pour un net à payer de " + fmt(C.net, "MGA") + ".");
+}
+
+/* ---- enregistrer, payer, annuler ---- */
+function paieTx(f) { return f && f.txId ? (DB.transactions || []).filter(function (t) { return t.id === f.txId; })[0] || null : null; }
+function paieTxObjet(f, C) {
+  var P = f.paiement || {}, nom = (f.benef || {}).nom || "";
+  return { sens: "sortant", label: (paieRegime(f) === "gerant" ? "Rémunération du gérant — " : "Salaire net — ") + nom + " — " + paieMois(f) + " (" + f.numero + ")", amount: C.net, currency: "MGA", category: "Salaires", clientId: "", missionId: "", status: "realise", date: P.date, dueDate: P.date, method: P.mode || "", nature: "", entity: "bsmac", supplier: nom, pieceNo: f.numero, paieId: f.id };
+}
+/* La dépense du Budget qui suit une fiche payée. essai : dire seulement si l’écriture est possible (mois clôturé), sans rien toucher. */
+function paieTxSynchro(f, C, essai) {
+  var t = paieTx(f), o = paieTxObjet(f, C), clos = function (d) { return typeof monthLocked === "function" && monthLocked(d); };
+  var refus = function (d) { return { erreur: "🔒 " + frMonth(d) + " est clôturé : rouvrir le mois au Budget (Clôture mensuelle) pour y enregistrer ce paiement." }; };
+  if (t) {
+    var change = ["label", "amount", "date", "method", "supplier", "pieceNo", "category", "status", "currency"].some(function (k) { return String(t[k] == null ? "" : t[k]) !== String(o[k]); });
+    if (!change) return { ok: true };
+    if (t.status === "realise" && clos(t.date)) return refus(t.date);
+    if (clos(o.date)) return refus(o.date);
+    if (essai) return { ok: true };
+    Object.assign(t, o); if (!t.fx) t.fx = txFxSnap("MGA");
+    return { ok: true, maj: true, label: o.label };
+  }
+  if (clos(o.date)) return refus(o.date);
+  if (essai) return { ok: true };
+  o.id = uid(); o.fx = txFxSnap("MGA"); DB.transactions = DB.transactions || []; DB.transactions.push(o); f.txId = o.id;
+  return { ok: true, cree: true, label: o.label };
+}
+function paieEnregistrer(payer) {
+  var w = window.__paie; if (!w) return;
+  if (!paieOngletVisible()) { toast("Fiches de paie : réservé à la direction."); return; }
+  var f = JSON.parse(JSON.stringify(w)), etait = f.id ? paieTrouver(f.id) : null, dejaPayee = !!(etait && etait.statut === "payee");
+  /* le mois changé sur une fiche enregistrée (patch 243c) : l’ancien mois et l’ancien numéro, lus avant toute écriture */
+  var moisAvant = etait && etait.periode !== f.periode ? paieMois(etait) : "", numeroAvant = f.numero || "";
+  f.benef = f.benef || {}; f.benef.nom = String(f.benef.nom || "").trim(); f.benef.charges = Math.max(0, parseInt(f.benef.charges, 10) || 0);
+  f.lignes = (f.lignes || []).map(function (l) { var n = Math.max(0, +l.nombre || 0), t = Math.max(0, Math.round(+l.taux || 0)); return { nature: l.nature || PAIE_NATURES[0], objet: String(l.objet || "").trim(), nombre: n, taux: t, montant: n > 0 && t > 0 ? Math.round(n * t) : Math.max(0, Math.round(+l.montant || 0)) }; }).filter(function (l) { return l.montant > 0 || l.objet; });
+  f.avantages = { objet: String((f.avantages || {}).objet || "").trim(), montant: Math.max(0, Math.round(+((f.avantages || {}).montant) || 0)) };
+  var K = f.conges || {}; f.conges = { precedent: Math.round((+K.precedent || 0) * 100) / 100, acquis: Math.max(0, Math.round((+K.acquis || 0) * 100) / 100), pris: Math.max(0, Math.round((+K.pris || 0) * 100) / 100) };
+  ["service", "situation", "adresse", "matricule", "cnapsNo", "fonction"].forEach(function (k) { if (f.benef[k] != null) f.benef[k] = String(f.benef[k]).trim(); });
+  /* le régime s’écrit toujours ; la décision des associés garde deux dates ou rien (patch 243d) */
+  var jour = function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || "")) ? String(x) : ""; }, Dn = f.decision || {};
+  f.regime = paieRegime(f); f.decision = { ag: jour(Dn.ag), enregistre: jour(Dn.enregistre) };
+  if (f.decision.ag && f.decision.enregistre && f.decision.enregistre < f.decision.ag) { toast("L’enregistrement de la décision ne peut précéder l’AG."); return; }
+  if (!f.benef.nom) { toast("Le nom du bénéficiaire est obligatoire."); return; }
+  if (!/^\d{4}-\d{2}$/.test(String(f.periode || ""))) { toast("Le mois de paie est obligatoire."); return; }
+  if (!f.lignes.some(function (l) { return l.montant > 0; })) { toast("Il faut au moins une ligne avec un montant."); return; }
+  if (!dejaPayee || !f.bareme || moisAvant) f.bareme = paieBaremeCourant(f.periode);
+  if (dejaPayee && etait && paieRegime(etait) !== f.regime) f.bareme = paieBaremeCourant(f.periode);
+  var C = paieCalcul(f);
+  if (C.net < 0) { toast("Le net serait négatif : revoir les montants ou les retenues."); return; }
+  /* l’IRCM déjà versé : le régime, le mois et le montant de l’IRCM restent tant que le versement n’est pas annulé */
+  var irv = etait ? paieIrcmEtat(etait) : null;
+  if (irv && irv.verse && (f.regime !== "gerant" || f.periode !== etait.periode || C.ircm !== irv.montant)) { toast("L’IRCM de la fiche " + etait.numero + " est versé : annuler d’abord le versement (colonne IRCM) pour changer le régime, le mois ou les montants."); return; }
+  var payee = dejaPayee || !!payer;
+  f.paiement = f.paiement || {}; f.paiement.banque = String(f.paiement.banque || "").trim();
+  if (payee) { f.statut = "payee"; if (!f.paiement.date) f.paiement.date = todayISO(); if (!f.paiement.mode) f.paiement.mode = "Virement"; } else f.statut = "brouillon";
+  var nouveau = !f.id;
+  if (moisAvant && /^FP-\d{4}-/.test(f.numero || "") && f.numero.slice(3, 7) !== String(f.periode).slice(0, 4)) f.numero = "";
+  if (!f.numero) f.numero = paieNumeroSuivant(String(f.periode).slice(0, 4), false);
+  if (nouveau) f.id = uid();
+  if (payee) { var e = paieTxSynchro(f, C, true); if (e.erreur) { toast(e.erreur); return; } }
+  /* rien n’a été écrit jusqu’ici : on peut écrire */
+  if (nouveau || !etait || etait.numero !== f.numero) paieNumeroSuivant(String(f.periode).slice(0, 4), true);
+  f.modifieLe = new Date().toISOString(); if (nouveau) { f.creeLe = f.modifieLe; f.creePar = (typeof currentUser !== "undefined" && currentUser && currentUser.login) || ""; }
+  var r = payee ? paieTxSynchro(f, C, false) : { ok: true };
+  DB.paies = DB.paies || [];
+  if (etait) { Object.keys(etait).forEach(function (k) { delete etait[k]; }); Object.assign(etait, f); } else DB.paies.push(f);
+  docRetoucheOublier("paie:" + f.id);
+  var renumerote = !!(numeroAvant && numeroAvant !== f.numero);
+  if (typeof logEvent === "function") logEvent("action", "Fiche de paie " + f.numero + " — " + f.benef.nom + " — " + paieMois(f) + (moisAvant ? " (mois changé : " + moisAvant + " → " + paieMois(f) + (renumerote ? ", ancien numéro " + numeroAvant : "") + ")" : "") + (payee ? " — payée " + fmt(C.net, "MGA") : " — brouillon"), false);
+  if (r.cree) notify("depense", "Dépense", r.label + " · " + fmt(C.net, "MGA"), {});
+  window.__paie = null; save(); closeModal(); refreshAll();
+  var noteMois = moisAvant ? " Mois changé : " + moisAvant + " → " + paieMois(f) + (renumerote ? " ; la fiche " + numeroAvant + " devient " + f.numero + ", le numéro suit l’année du mois" : "") + "." : "";
+  var E2 = paieIrcmEtat(f), noteIrcm = E2 && !E2.verse ? " IRCM " + fmt(E2.montant, "MGA") + " à déposer et payer avant le " + frDate(E2.echeance) + "." : "";
+  toast((payee ? "Fiche " + f.numero + " payée : " + fmt(C.net, "MGA") + " au Budget, en « Salaires », pièce " + f.numero + "." : "Brouillon " + f.numero + " enregistré.") + noteMois + noteIrcm);
+  paieVoir(f.id);
+}
+function paieAnnulerPaiement(id) {
+  var f = paieTrouver(id); if (!f || f.statut !== "payee") return;
+  var irv = paieIrcmEtat(f); if (irv && irv.verse) { toast("L’IRCM de la fiche " + f.numero + " est versé : annuler d’abord le versement (colonne IRCM)."); return; }
+  var t = paieTx(f);
+  if (t && t.status === "realise" && monthLocked(t.date)) { toast("🔒 " + frMonth(t.date) + " est clôturé : rouvrir le mois au Budget pour annuler ce paiement."); return; }
+  confirmModal("Annuler le paiement de la fiche " + f.numero + " ?", (t ? "La dépense « " + esc(t.label) + " » sort du Budget. " : "") + "La fiche redevient un brouillon et garde son numéro.", function () {
+    if (t) DB.transactions = DB.transactions.filter(function (x) { return x.id !== t.id; });
+    f.txId = ""; f.statut = "brouillon"; f.paiement = Object.assign({}, f.paiement, { date: "" }); f.modifieLe = new Date().toISOString();
+    docRetoucheOublier("paie:" + f.id);
+    if (typeof logEvent === "function") logEvent("action", "Fiche de paie " + f.numero + " — paiement annulé", false);
+    window.__paie = null; save(); closeModal(); refreshAll(); toast("Paiement annulé : la fiche " + f.numero + " est un brouillon.");
+  });
+}
+function paieSupprimer(id) {
+  var f = paieTrouver(id); if (!f) return;
+  if (f.statut === "payee") { toast("Une fiche payée ne se supprime pas : annuler d’abord son paiement."); return; }
+  confirmModal("Supprimer le brouillon " + f.numero + " ?", esc((f.benef || {}).nom || "") + " · " + esc(paieMois(f)) + ". Son numéro ne sera pas repris.", function () {
+    DB.paies = (DB.paies || []).filter(function (x) { return x.id !== id; });
+    docRetoucheOublier("paie:" + id);
+    if (typeof logEvent === "function") logEvent("action", "Fiche de paie " + f.numero + " — brouillon supprimé", false);
+    save(); refreshAll(); toast("Brouillon " + f.numero + " supprimé.");
+  });
+}
+
+/* ---- l’IRCM du gérant (patch 243d) : versé à l’administration fiscale, il entre au Budget en « Charges & taxes », la quittance pour pièce ---- */
+function paieIrcmVerser(id) {
+  if (!paieOngletVisible()) { toast("Fiches de paie : réservé à la direction."); return; }
+  var f = paieTrouver(id), E = paieIrcmEtat(f);
+  if (!E) { toast("L’IRCM se verse sur une rémunération du gérant payée."); return; }
+  var I = f.ircm || {}, tx = String(paieCalcul(f).ircmTaux).replace(".", ",");
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>IRCM de la fiche ' + esc(f.numero) + (E.verse ? ' <span class="badge b-actif">Versé le ' + frDate(E.verseLe) + '</span>' : "") + '</h2>'
+    + '<div class="msub">Rémunération du gérant · ' + esc(paieMois(f)) + ' · ' + fmt(E.montant, "MGA") + ', ' + tx + '&nbsp;% du brut, à déposer et payer avant le ' + frDate(E.echeance) + '</div>'
+    + '<div class="field row2"><label>Date du versement & n° de quittance</label><input type="date" id="f-pirv" value="' + esc(I.verseLe || todayISO()) + '"><input id="f-pirq" value="' + esc(I.quittance || "") + '" placeholder="N° de la quittance"></div>'
+    + '<div class="field"><label>Mode de paiement</label><select id="f-pirm">' + PAYMENT_METHODS.map(function (m) { return '<option' + (m === (I.mode || "Virement") ? " selected" : "") + '>' + esc(m) + '</option>'; }).join("") + '</select></div>'
+    + '<div class="hint">Le versement entre au Budget en « Charges & taxes », à sa date, avec la quittance pour pièce : il sort au relevé des dépenses.' + (E.retard ? " En retard : " + PAIE_IRCM_RETARD + "." : "") + '</div>'
+    + '<div class="modal-actions">' + (E.verse ? '<button class="cta ghost" onclick="paieIrcmAnnuler(\'' + f.id + '\')">Annuler le versement</button>' : "")
+    + '<button class="cta ghost" onclick="closeModal()">Fermer</button><button class="cta" onclick="paieIrcmEnregistrer(\'' + f.id + '\')">Enregistrer</button></div>');
+}
+function paieIrcmEnregistrer(id) {
+  if (!paieOngletVisible()) { toast("Fiches de paie : réservé à la direction."); return; }
+  var f = paieTrouver(id), E = paieIrcmEtat(f);
+  if (!E) { toast("L’IRCM se verse sur une rémunération du gérant payée."); return; }
+  var d = String(val("f-pirv") || "").trim(), q = String(val("f-pirq") || "").trim(), m = String(val("f-pirm") || "").trim() || "Virement", P = f.paiement || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { toast("La date du versement est obligatoire."); return; }
+  if (d > todayISO()) { toast("Le versement se note une fois fait : la date ne peut pas être dans le futur."); return; }
+  if (P.date && d < P.date) { toast("Le versement de l’IRCM ne peut précéder le paiement de la rémunération (le " + frDate(P.date) + ")."); return; }
+  if (!q) { toast("Le numéro de quittance est obligatoire : il sert de pièce."); return; }
+  var t = paieIrcmTx(f), o = { sens: "sortant", label: paieIrcmLibelle(f), amount: E.montant, currency: "MGA", category: "Charges & taxes", clientId: "", missionId: "", status: "realise", date: d, dueDate: E.echeance, method: m, nature: "", entity: "bsmac", supplier: "Administration fiscale", pieceNo: q, paieId: f.id, paieIrcm: true };
+  var clos = function (x) { return typeof monthLocked === "function" && monthLocked(x); };
+  var change = !t || ["label", "amount", "date", "method", "supplier", "pieceNo", "category", "status", "currency"].some(function (k) { return String(t[k] == null ? "" : t[k]) !== String(o[k]); });
+  if (change && t && t.status === "realise" && clos(t.date)) { toast("🔒 " + frMonth(t.date) + " est clôturé : rouvrir le mois au Budget (Clôture mensuelle) pour changer ce versement."); return; }
+  if (change && clos(d)) { toast("🔒 " + frMonth(d) + " est clôturé : rouvrir le mois au Budget (Clôture mensuelle) pour y enregistrer ce versement."); return; }
+  /* rien n’a été écrit jusqu’ici : on peut écrire */
+  var cree = !t;
+  if (t) { if (change) { Object.assign(t, o); if (!t.fx) t.fx = txFxSnap("MGA"); } }
+  else { o.id = uid(); o.fx = txFxSnap("MGA"); DB.transactions = DB.transactions || []; DB.transactions.push(o); t = o; }
+  f.ircm = { verseLe: d, quittance: q, mode: m, txId: t.id }; f.modifieLe = new Date().toISOString();
+  docRetoucheOublier("paie:" + f.id);
+  if (typeof logEvent === "function") logEvent("action", "IRCM de la fiche " + f.numero + " versé le " + frDate(d) + " — " + fmt(E.montant, "MGA") + ", quittance n° " + q, false);
+  if (cree) notify("depense", "Dépense", o.label + " · " + fmt(E.montant, "MGA"), {});
+  save(); closeModal(); refreshAll();
+  toast("IRCM " + f.numero + " versé : " + fmt(E.montant, "MGA") + " au Budget, en « Charges & taxes », quittance n° " + q + ".");
+}
+function paieIrcmAnnuler(id) {
+  var f = paieTrouver(id), E = paieIrcmEtat(f); if (!E || !E.verse) return;
+  var t = paieIrcmTx(f);
+  if (t && t.status === "realise" && typeof monthLocked === "function" && monthLocked(t.date)) { toast("🔒 " + frMonth(t.date) + " est clôturé : rouvrir le mois au Budget pour annuler ce versement."); return; }
+  confirmModal("Annuler le versement de l’IRCM de la fiche " + f.numero + " ?", (t ? "La dépense « " + esc(t.label) + " » sort du Budget. " : "") + "L’IRCM redevient à verser avant le " + frDate(E.echeance) + ".", function () {
+    if (t) DB.transactions = DB.transactions.filter(function (x) { return x.id !== t.id; });
+    f.ircm = { verseLe: "", quittance: "", mode: "", txId: "" }; f.modifieLe = new Date().toISOString();
+    docRetoucheOublier("paie:" + f.id);
+    if (typeof logEvent === "function") logEvent("action", "IRCM de la fiche " + f.numero + " — versement annulé", false);
+    save(); closeModal(); refreshAll(); toast("Versement annulé : l’IRCM de la fiche " + f.numero + " est à verser avant le " + frDate(E.echeance) + ".");
+  });
+}
+
+/* ---- le barème ---- */
+function openPaieBareme() {
+  if (!paieOngletVisible()) return;
+  var B = paieBareme(), L = mgLegal(), n = function (id, v, pas) { return '<input type="number" id="' + id + '" value="' + esc(v == null ? "" : v) + '"' + (pas ? ' step="' + pas + '"' : "") + '>'; };
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Barème de paie</h2>'
+    + '<div class="msub">' + esc(B.source) + (B.modifieLe ? " Modifié le " + frDate(B.modifieLe) + "." : " Vérifié le " + frDate(B.verifieLe) + ".") + '</div>'
+    + '<div class="field"><label>IRSA : tranches mensuelles (jusqu’à, en Ar ; taux en %)</label>' + B.irsa.map(function (t, i) { return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">' + (t[0] == null ? '<input disabled value="au-delà">' : n("f-pt" + i, t[0])) + n("f-pr" + i, t[1], "0.1") + '</div>'; }).join("") + '</div>'
+    + '<div class="field row2"><label>Minimum de perception & réduction par personne à charge (Ar)</label>' + n("f-pmin", B.irsaMin) + n("f-pcharge", B.irsaParCharge) + '</div>'
+    + '<div class="field row2"><label>Arrondi de la base IRSA (Ar) & plafond des cotisations, en nombre de SME (0 = aucun)</label>' + n("f-parr", B.arrondi) + n("f-pfois", B.plafondFois) + '</div>'
+    + '<div class="field"><label>SME, salaire minimum d’embauche : en vigueur depuis (date) & montant mensuel (Ar)</label>' + (B.sme || []).concat([["", ""]]).map(function (s, i) { return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px"><input type="date" id="f-psd' + i + '" value="' + esc(s[0] || "") + '">' + n("f-psm" + i, s[1]) + '</div>'; }).join("")
+    + '<div class="hint">Le plafond d’une fiche vaut ce nombre de fois le SME de son mois. Une ligne sans date vaut pour les mois d’avant ; la dernière ligne, vide, sert à en ajouter un.</div></div>'
+    + '<div class="field row2"><label>CNaPS : % salarié & % employeur</label>' + n("f-pcs", L.cnapsSal, "0.1") + n("f-pcp", L.cnapsPat, "0.1") + '</div>'
+    + '<div class="field row2"><label>Santé (OSTIE) : % salarié & % employeur</label>' + n("f-pos", L.ostieSal, "0.1") + n("f-pop", L.ostiePat, "0.1") + '</div>'
+    + '<div class="field row2"><label>Formation professionnelle (FMFP) : % employeur & n° employeur CNaPS</label>' + n("f-pfmfp", B.fmfpPat, "0.1") + '<input id="f-pemp" value="' + esc(B.employeurCnaps || "") + '" placeholder="facultatif"></div>'
+    + '<div class="field row2"><label>IRCM du gérant : taux en % & jour limite du mois qui suit le paiement</label>' + n("f-pircm", paieIrcmTaux(B), "0.1") + n("f-pircj", paieIrcmJour(B), "1") + '</div>'
+    + '<div class="hint">Une fiche payée garde le barème de sa date ; les brouillons et les nouvelles fiches prennent celui-ci. Les taux CNaPS et santé sont aussi ceux des fiches de poste. ' + esc(paieIrcmSource(B)) + '</div>'
+    + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="paieBaremeEnregistrer()">Enregistrer</button></div>');
+}
+function paieBaremeEnregistrer() {
+  var num = function (id, d) { var v = parseFloat(val(id)); return isNaN(v) ? d : v; }, B = paieBareme(), L = mgLegal();
+  var irsa = B.irsa.map(function (t, i) { return [t[0] == null ? null : num("f-pt" + i, t[0]), num("f-pr" + i, t[1])]; }), sme = [];
+  for (var s = 0; s <= (B.sme || []).length; s++) { var sd = String(val("f-psd" + s) || "").trim(), sm = parseFloat(val("f-psm" + s)); if (!isNaN(sm) && sm > 0) sme.push([sd, Math.round(sm)]); }
+  if (!sme.length) { toast("Il faut au moins un SME."); return; }
+  if (sme.filter(function (x) { return !x[0]; }).length > 1) { toast("Une seule ligne de SME peut rester sans date."); return; }
+  sme.sort(function (a, b) { return String(a[0]).localeCompare(String(b[0])); });
+  for (var i = 1; i < irsa.length; i++) { if (irsa[i][0] != null && irsa[i - 1][0] != null && irsa[i][0] <= irsa[i - 1][0]) { toast("Les tranches de l’IRSA doivent monter."); return; } }
+  var ircmT = num("f-pircm", paieIrcmTaux(B)), ircmJ = num("f-pircj", paieIrcmJour(B));
+  if (!(ircmT >= 0 && ircmT <= 100)) { toast("Le taux de l’IRCM va de 0 à 100 %."); return; }
+  if (!(ircmJ >= 1 && ircmJ <= 31 && ircmJ === Math.round(ircmJ))) { toast("Le jour limite de l’IRCM est un jour du mois, de 1 à 31."); return; }
+  DB.meta.paieMg = { irsa: irsa, irsaMin: num("f-pmin", B.irsaMin), irsaParCharge: num("f-pcharge", B.irsaParCharge), arrondi: num("f-parr", B.arrondi), sme: sme, plafondFois: num("f-pfois", B.plafondFois), fmfpPat: num("f-pfmfp", B.fmfpPat), ircmTaux: ircmT, ircmJour: ircmJ, employeurCnaps: String(val("f-pemp") || "").trim(), verifieLe: B.verifieLe, modifieLe: todayISO(), source: B.source };
+  L.cnapsSal = num("f-pcs", L.cnapsSal); L.cnapsPat = num("f-pcp", L.cnapsPat); L.ostieSal = num("f-pos", L.ostieSal); L.ostiePat = num("f-pop", L.ostiePat);
+  if (typeof logEvent === "function") logEvent("action", "Barème de paie modifié", false);
+  save(); closeModal(); refreshAll(); toast("Barème de paie enregistré.");
+}
+
+/* ---- le bulletin ---- */
+function paieVoir(id) {
+  var f = paieTrouver(id); if (!f) return;
+  openPrintable(paieDocHtml(f), { cle: "paie:" + f.id, titre: (paieRegime(f) === "gerant" ? "Rémunération du gérant " : "Bulletin de paie ") + f.numero + " · " + paieMois(f) });
+}
+function paieDocHtml(f) {
+  if (paieRegime(f) === "gerant") return paieDocGerantHtml(f);
+  var C = paieCalcul(f), B = C.B, b = f.benef || {}, P = f.paiement || {}, R = f.retenues || {}, AN = f.avantages || {}, K = f.conges, payee = f.statut === "payee" && P.date;
+  var G = "#B5923A", D = "#111827", GR = "#6B7280", LT = "#F9FAFB", mois = paieMois(f), Mois = mois.charAt(0).toUpperCase() + mois.slice(1), ch = +b.charges || 0;
+  var A = function (x) { return fmt(x, "MGA"); }, pc = function (x) { return String(x).replace(".", ",") + "&nbsp;%"; }, nbj = function (x) { return String(Math.round((+x || 0) * 100) / 100).replace(".", ","); };
+  var bd = "border:1px solid #E4E0D6;padding:3px 7px", th = 'style="' + bd + ';background:#F6F1E8;color:#102A43;font-size:9px;letter-spacing:.06em;text-transform:uppercase;text-align:left"', thr = th.replace("text-align:left", "text-align:right");
+  var td = 'style="' + bd + ';vertical-align:top"', tdr = 'style="' + bd + ';text-align:right;white-space:nowrap;vertical-align:top"', tdc = 'style="' + bd + ';color:' + GR + ';white-space:nowrap;vertical-align:top"';
+  /* une ligne d’identité porte une ou deux mentions (« Matricule : 001 · Service : Direction ») : le bulletin tient sur une page */
+  var info = function () { var p = Array.prototype.slice.call(arguments).filter(function (x) { return x[1]; }); return p.length ? '<div style="font-size:11px;margin-top:1px">' + p.map(function (x) { return '<span style="color:' + GR + '">' + x[0] + " : </span>" + esc(x[1]); }).join(" · ") + "</div>" : ""; };
+  var ligne = function (code, lib, nombre, base, taux, gain, retenue, gras) {
+    var s = gras ? "font-weight:700;" : "";
+    return '<tr style="' + (gras ? "background:#FCFBF7" : "") + '"><td ' + tdc + ">" + (code || "") + "</td><td " + td.replace('style="', 'style="' + s) + ">" + lib + "</td><td " + tdr + ">" + (nombre || "") + "</td><td " + tdr + ">" + (base || "") + "</td><td " + tdr + ">" + (taux || "") + "</td><td " + tdr.replace('style="', 'style="' + s) + ">" + (gain || "") + "</td><td " + tdr.replace('style="', 'style="' + s) + ">" + (retenue || "") + "</td></tr>";
+  };
+  var plaf = B.plafond > 0 && C.brut > B.plafond, assiette = A(C.assiette), pl = plaf ? '<span style="color:' + GR + '">, base plafonnée</span>' : "";
+  var I = C.irsaDetail, irsaLib = "IRSA, impôt sur les revenus salariaux" + (I.reduction ? '<div style="font-size:10px;color:' + GR + '">réduction de ' + A(I.reduction) + " pour " + ch + " personne" + (ch > 1 ? "s" : "") + " à charge</div>" : "") + (I.minimum ? '<div style="font-size:10px;color:' + GR + '">minimum de perception</div>' : "");
+  var rows = (f.lignes || []).filter(function (l) { return +l.montant > 0; }).map(function (l) {
+      return ligne(PAIE_CODES[l.nature] || 190, "<b>" + esc(l.nature || "") + "</b>" + (l.objet ? " — " + esc(l.objet) : ""), +l.nombre > 0 ? nbj(l.nombre) + "&nbsp;j" : "", +l.taux > 0 ? A(l.taux) : "", "", A(l.montant), "");
+    }).join("")
+    + (C.avantages ? ligne(180, "<b>Avantages en nature</b>" + (AN.objet ? " — " + esc(AN.objet) : ""), "", "", "", A(C.avantages), "") : "")
+    + ligne("", "Salaire brut", "", "", "", A(C.brut), "", true)
+    + (R.cnaps ? ligne(400, "Cotisation CNaPS, part du salarié" + pl, "", assiette, pc(B.cnapsSal), "", A(C.cnaps)) : "")
+    + (R.ostie ? ligne(401, "Cotisation santé (OSTIE), part du salarié" + pl, "", assiette, pc(B.ostieSal), "", A(C.ostie)) : "")
+    + (R.cnaps || R.ostie ? ligne("", "Total des cotisations", "", "", "", "", A(C.cotisations), true) : "")
+    + (R.irsa ? ligne(856, irsaLib, "", A(C.baseIrsa), "barème", "", A(C.irsa)) : "")
+    + (C.avantages ? ligne(980, "Avantages en nature fournis, non versés", "", "", "", "", A(C.avantages)) : "")
+    + ligne("", "Total des retenues", "", "", "", "", A(C.retenues), true);
+  var detail = R.irsa && I.tranches.length ? '<p style="font-size:9.5px;color:' + GR + ';margin-top:4px">Calcul de l’IRSA : base ' + A(C.base) + (C.baseIrsa !== C.base ? ", arrondie à " + A(C.baseIrsa) : "") + " ; "
+    + I.tranches.map(function (t) { return t.taux ? pc(t.taux) + " sur " + A(t.part) + " = " + A(t.impot) : "0&nbsp;% jusqu’à " + A(t.a); }).join(" ; ") + " ; soit " + A(I.brut) + (I.reduction ? ", moins " + A(I.reduction) : "") + (I.minimum ? ", porté au minimum de " + A(B.irsaMin) : "") + ".</p>" : "";
+  /* la période du … au … du mois de la fiche */
+  var per = String(f.periode || ""), periode = /^\d{4}-\d{2}$/.test(per) ? "du 01/" + per.slice(5, 7) + "/" + per.slice(0, 4) + " au " + new Date(Date.UTC(+per.slice(0, 4), +per.slice(5, 7), 0)).getUTCDate() + "/" + per.slice(5, 7) + "/" + per.slice(0, 4) : "";
+  var emp = paieBareme().employeurCnaps, paiement = payee ? "le " + frDate(P.date) + (P.mode ? " par " + P.mode : "") : "";
+  var titre = function (t, c) { return '<div style="font-size:9px;font-weight:700;color:' + (c || GR) + ';text-transform:uppercase;letter-spacing:.16em;margin-bottom:4px">' + t + "</div>"; };
+  var rc = function (lib, v, fort) { return '<tr><td style="padding:1px 0;' + (fort ? "font-weight:700;color:" + D : "color:" + GR) + '">' + lib + '</td><td style="padding:1px 0 1px 8px;text-align:right;white-space:nowrap;' + (fort ? "font-weight:700" : "") + '">' + v + "</td></tr>"; };
+  var patDet = [C.pat.cnaps ? "CNaPS " + pc(B.cnapsPat) : "", C.pat.ostie ? "santé " + pc(B.ostiePat) : "", C.pat.fmfp ? "FMFP " + pc(B.fmfpPat) : ""].filter(Boolean).join(", ");
+  var recap = '<div style="padding:9px 12px;border:1px solid #E5E7EB;border-radius:6px;font-size:10.5px">' + titre("Récapitulatif") + '<table style="width:100%;border-collapse:collapse">'
+    + rc("Salaire brut", A(C.brut)) + rc("Charges salariales (cotisations)", A(C.cotisations)) + rc("Charges patronales", A(C.patTotal))
+    + rc("Avantages en nature", A(C.avantages)) + rc("Net imposable", A(C.base)) + rc("Coût total pour l’employeur", A(C.cout), true) + "</table></div>";
+  var net = '<div style="padding:10px 14px;background:#0D1F45;color:#fff;border-radius:6px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:700">Net à payer</span><span style="font-size:20px;font-weight:700">' + A(C.net) + "</span></div>"
+    + '<div style="font-size:11px;margin-top:3px;text-align:right;opacity:.85">soit ' + Math.round(C.net * 5).toLocaleString("fr-FR") + " FMG en monnaie d’équivalence</div></div>";
+  var conges = K && (+K.acquis || +K.pris || +K.precedent) ? '<div style="margin-top:8px;padding:8px 12px;border:1px solid #E5E7EB;border-radius:6px;font-size:11px">' + titre("Congés payés, en jours")
+    + "Solde précédent " + nbj(K.precedent) + " · acquis ce mois " + nbj(K.acquis) + " · pris " + nbj(K.pris) + " · <b>nouveau solde " + nbj(paieCongesSolde(f)) + "</b></div>" : "";
+  var corps = (payee ? "" : '<div style="margin-bottom:12px;padding:7px 12px;border:1px dashed #B45309;color:#B45309;font-size:11px;font-weight:600;text-align:center">Brouillon — pas encore payé</div>')
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:10px">'
+    + '<div style="padding:9px 14px;background:' + LT + ";border-left:3px solid " + G + '">' + titre("Salarié", G)
+    + '<div style="font-weight:600;font-size:14px">' + esc(b.nom || "—") + "</div>" + info(["Matricule", b.matricule], ["Service", b.service]) + info(["Fonction", b.fonction]) + info(["Catégorie", b.categorie])
+    + info(["Date d’entrée", b.embauche ? frDate(b.embauche) : ""], ["Situation familiale", b.situation]) + info(["Personnes à charge", String(ch)], ["N° CNaPS", b.cnapsNo]) + info(["Adresse", b.adresse]) + "</div>"
+    + '<div style="padding:9px 14px;background:' + LT + ';border-left:3px solid #E5E7EB">' + titre("Période et paiement")
+    + '<div style="font-weight:600;font-size:14px">' + esc(Mois) + "</div>" + info(["Période", periode]) + info(["Employeur", docLegalRS()]) + info(["N° employeur CNaPS", emp]) + info(["Paiement", paiement]) + info(["Banque", P.banque]) + "</div></div>"
+    + '<table style="width:100%;border-collapse:collapse;font-size:10.5px"><thead><tr><th ' + th + ">N°</th><th " + th + ">Rubrique</th><th " + thr + ">Nombre</th><th " + thr + ">Base</th><th " + thr + ">Taux</th><th " + thr + ">À payer</th><th " + thr + ">À retenir</th></tr></thead><tbody>" + rows + "</tbody></table>"
+    + detail
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px;break-inside:avoid;page-break-inside:avoid"><div>' + recap + "</div><div>" + net + conges + "</div></div>"
+    + '<p style="font-size:12px;margin-top:6px">Arrêté le présent bulletin à la somme nette de <b>' + paieEnLettres(C.net) + " ariary</b> (" + A(C.net) + ").</p>"
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;border-top:2px solid ' + G + ';padding-top:8px;margin-top:8px;break-inside:avoid;page-break-inside:avoid">'
+    + '<div><div style="font-size:10px;font-weight:700;color:' + D + ';text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px">L’employeur — ' + esc(docLegalRS()) + '</div><div style="border-bottom:1px solid #D1D5DB;height:28px;margin-bottom:4px"></div><div style="font-size:11px;color:' + GR + '">Signature et cachet</div></div>'
+    + '<div><div style="font-size:10px;font-weight:700;color:' + D + ';text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px">Le salarié — pour acquit</div><div style="border-bottom:1px solid #D1D5DB;height:28px;margin-bottom:4px"></div><div style="font-size:11px;color:' + GR + '">' + esc(b.nom || "") + "</div></div></div>"
+    + '<p style="font-size:9.5px;color:' + GR + ';margin-top:6px">Cotisations calculées sur le salaire' + (B.plafond > 0 ? " plafonné à " + A(B.plafond) + " par mois" + (B.sme ? ", soit " + Math.round(B.plafond / B.sme) + " fois le SME de " + A(B.sme) : "") : "") + "." + (patDet ? " Charges patronales : " + patDet + "." : "") + " IRSA selon le barème mensuel en vigueur à la date de la fiche" + (B.arrondi > 1 ? ", base arrondie à la centaine d’ariary inférieure" : "") + ".</p>"
+    + '<p style="font-size:9.5px;color:' + GR + ';font-style:italic;margin-top:3px;text-align:center">' + PAIE_MENTION + "</p>";
+  return docChrome(corps, { title: "Bulletin de paie " + (f.numero || "") + " — " + mois, typeLabel: "Bulletin de paie", ref: f.numero || "Brouillon", date: frLong(payee ? P.date : todayISO()), clientName: false, serre: true, marges: "10mm 12mm" });
+}
+/* La rémunération du gérant (patch 243d) : le cadre du bulletin, une seule retenue, l’IRCM, et le cadre « IRCM du mois » avec son échéance
+   ou sa quittance ; ni cotisation, ni charge de la société, ni congés. La décision des associés s’imprime si elle est saisie. */
+function paieDocGerantHtml(f) {
+  var C = paieCalcul(f), b = f.benef || {}, P = f.paiement || {}, AN = f.avantages || {}, Dc = f.decision || {}, payee = f.statut === "payee" && P.date, E = paieIrcmEtat(f), rs = docLegalRS();
+  var G = "#B5923A", D = "#111827", GR = "#6B7280", LT = "#F9FAFB", mois = paieMois(f), Mois = mois.charAt(0).toUpperCase() + mois.slice(1);
+  var A = function (x) { return fmt(x, "MGA"); }, pc = function (x) { return String(x).replace(".", ",") + "&nbsp;%"; }, nbj = function (x) { return String(Math.round((+x || 0) * 100) / 100).replace(".", ","); };
+  var bd = "border:1px solid #E4E0D6;padding:3px 7px", th = 'style="' + bd + ';background:#F6F1E8;color:#102A43;font-size:9px;letter-spacing:.06em;text-transform:uppercase;text-align:left"', thr = th.replace("text-align:left", "text-align:right");
+  var td = 'style="' + bd + ';vertical-align:top"', tdr = 'style="' + bd + ';text-align:right;white-space:nowrap;vertical-align:top"', tdc = 'style="' + bd + ';color:' + GR + ';white-space:nowrap;vertical-align:top"';
+  var info = function (lib, v) { return v ? '<div style="font-size:11px;margin-top:1px"><span style="color:' + GR + '">' + lib + " : </span>" + esc(v) + "</div>" : ""; };
+  var ligne = function (code, lib, nombre, base, taux, gain, retenue, gras) {
+    var s = gras ? "font-weight:700;" : "";
+    return '<tr style="' + (gras ? "background:#FCFBF7" : "") + '"><td ' + tdc + ">" + (code || "") + "</td><td " + td.replace('style="', 'style="' + s) + ">" + lib + "</td><td " + tdr + ">" + (nombre || "") + "</td><td " + tdr + ">" + (base || "") + "</td><td " + tdr + ">" + (taux || "") + "</td><td " + tdr.replace('style="', 'style="' + s) + ">" + (gain || "") + "</td><td " + tdr.replace('style="', 'style="' + s) + ">" + (retenue || "") + "</td></tr>";
+  };
+  var rows = (f.lignes || []).filter(function (l) { return +l.montant > 0; }).map(function (l) {
+      return ligne(PAIE_CODES[l.nature] || 190, "<b>" + esc(l.nature || "") + "</b>" + (l.objet ? " — " + esc(l.objet) : ""), +l.nombre > 0 ? nbj(l.nombre) + "&nbsp;j" : "", +l.taux > 0 ? A(l.taux) : "", "", A(l.montant), "");
+    }).join("")
+    + (C.avantages ? ligne(180, "<b>Avantages en nature</b>" + (AN.objet ? " — " + esc(AN.objet) : "") + '<div style="font-size:10px;color:' + GR + '">valeur estimée par la société</div>', "", "", "", A(C.avantages), "") : "")
+    + ligne("", "Rémunération brute", "", "", "", A(C.brut), "", true)
+    + ligne(860, "IRCM, impôt sur les revenus des capitaux mobiliers, retenu à la source", "", A(C.brut), pc(C.ircmTaux), "", A(C.ircm))
+    + (C.avantages ? ligne(980, "Avantages en nature fournis, non versés", "", "", "", "", A(C.avantages)) : "")
+    + ligne("", "Total des retenues", "", "", "", "", A(C.retenues), true);
+  var detail = '<p style="font-size:9.5px;color:' + GR + ';margin-top:4px">Calcul de l’IRCM : ' + pc(C.ircmTaux) + " de la rémunération brute de " + A(C.brut) + ", avantages en nature compris (" + A(C.avantages) + " ce mois), soit " + A(C.ircm) + ". Aucune cotisation CNaPS ni santé : elles ne sont pas obligatoires pour le gérant.</p>";
+  var per = String(f.periode || ""), periode = /^\d{4}-\d{2}$/.test(per) ? "du 01/" + per.slice(5, 7) + "/" + per.slice(0, 4) + " au " + new Date(Date.UTC(+per.slice(0, 4), +per.slice(5, 7), 0)).getUTCDate() + "/" + per.slice(5, 7) + "/" + per.slice(0, 4) : "";
+  var paiement = payee ? "le " + frDate(P.date) + (P.mode ? " par " + P.mode : "") : "";
+  var decision = Dc.ag && Dc.enregistre ? "AG du " + frDate(Dc.ag) + ", enregistrée au bloc administratif le " + frDate(Dc.enregistre) : Dc.ag ? "AG du " + frDate(Dc.ag) : Dc.enregistre ? "enregistrée au bloc administratif le " + frDate(Dc.enregistre) : "";
+  var titre = function (t, c) { return '<div style="font-size:9px;font-weight:700;color:' + (c || GR) + ';text-transform:uppercase;letter-spacing:.16em;margin-bottom:4px">' + t + "</div>"; };
+  var rc = function (lib, v, fort) { return '<tr><td style="padding:1px 0;' + (fort ? "font-weight:700;color:" + D : "color:" + GR) + '">' + lib + '</td><td style="padding:1px 0 1px 8px;text-align:right;white-space:nowrap;' + (fort ? "font-weight:700" : "") + '">' + v + "</td></tr>"; };
+  var recap = '<div style="padding:9px 12px;border:1px solid #E5E7EB;border-radius:6px;font-size:10.5px">' + titre("Récapitulatif") + '<table style="width:100%;border-collapse:collapse">'
+    + rc("Rémunération brute", A(C.brut)) + rc("Avantages en nature", A(C.avantages)) + rc("IRCM retenu (" + pc(C.ircmTaux) + ")", A(C.ircm)) + rc("Charges sociales de la société", "aucune")
+    + rc("Coût total pour la société", A(C.cout), true) + "</table></div>";
+  var net = '<div style="padding:10px 14px;background:#0D1F45;color:#fff;border-radius:6px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:700">Net à payer</span><span style="font-size:20px;font-weight:700">' + A(C.net) + "</span></div>"
+    + '<div style="font-size:11px;margin-top:3px;text-align:right;opacity:.85">soit ' + Math.round(C.net * 5).toLocaleString("fr-FR") + " FMG en monnaie d’équivalence</div></div>";
+  var ircm = '<div style="margin-top:8px;padding:8px 12px;border:1px solid #D9B45C;background:#FBF6EA;border-radius:6px;font-size:11px;line-height:1.5">' + titre("IRCM du mois", "#8A6A1F")
+    + (E && E.verse ? "<b>" + A(C.ircm) + "</b> déclarés sur le formulaire IRCM et payés le " + frDate(E.verseLe) + (E.quittance ? ", quittance n° " + esc(E.quittance) : "") + "."
+      : "<b>" + A(C.ircm) + "</b> à déclarer sur le formulaire IRCM et à payer à l’administration fiscale <b>avant le " + frDate(paieIrcmEcheance(f)) + "</b>.") + "</div>";
+  var corps = (payee ? "" : '<div style="margin-bottom:12px;padding:7px 12px;border:1px dashed #B45309;color:#B45309;font-size:11px;font-weight:600;text-align:center">Brouillon — pas encore payé</div>')
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:10px">'
+    + '<div style="padding:9px 14px;background:' + LT + ";border-left:3px solid " + G + '">' + titre("Gérant", G)
+    + '<div style="font-weight:600;font-size:14px">' + esc(b.nom || "—") + "</div>" + info("Fonction", b.fonction) + info("Mandat", "gérant de " + rs) + info("Adresse", b.adresse) + info("Décision des associés", decision) + "</div>"
+    + '<div style="padding:9px 14px;background:' + LT + ';border-left:3px solid #E5E7EB">' + titre("Période et paiement")
+    + '<div style="font-weight:600;font-size:14px">' + esc(Mois) + "</div>" + info("Période", periode) + info("Société", rs) + info("Paiement", paiement) + info("Banque", P.banque) + "</div></div>"
+    + '<table style="width:100%;border-collapse:collapse;font-size:10.5px"><thead><tr><th ' + th + ">N°</th><th " + th + ">Rubrique</th><th " + thr + ">Nombre</th><th " + thr + ">Base</th><th " + thr + ">Taux</th><th " + thr + ">À payer</th><th " + thr + ">À retenir</th></tr></thead><tbody>" + rows + "</tbody></table>"
+    + detail
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px;break-inside:avoid;page-break-inside:avoid"><div>' + recap + "</div><div>" + net + ircm + "</div></div>"
+    + '<p style="font-size:12px;margin-top:6px">Arrêtée la présente rémunération à la somme nette de <b>' + paieEnLettres(C.net) + " ariary</b> (" + A(C.net) + ").</p>"
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;border-top:2px solid ' + G + ';padding-top:8px;margin-top:8px;break-inside:avoid;page-break-inside:avoid">'
+    + '<div><div style="font-size:10px;font-weight:700;color:' + D + ';text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px">La société — ' + esc(rs) + '</div><div style="border-bottom:1px solid #D1D5DB;height:28px;margin-bottom:4px"></div><div style="font-size:11px;color:' + GR + '">Signature et cachet</div></div>'
+    + '<div><div style="font-size:10px;font-weight:700;color:' + D + ';text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px">Le gérant — pour acquit</div><div style="border-bottom:1px solid #D1D5DB;height:28px;margin-bottom:4px"></div><div style="font-size:11px;color:' + GR + '">' + esc(b.nom || "") + "</div></div></div>"
+    + '<p style="font-size:9.5px;color:' + GR + ';margin-top:6px">Rémunération du gérant soumise à l’IRCM : ' + pc(C.ircmTaux) + " de la rémunération brute, avantages en nature compris, retenus à la source. Formulaire IRCM à déposer et impôt à payer avant le " + paieIrcmJour(C.B) + " du mois suivant.</p>"
+    + '<p style="font-size:9.5px;color:' + GR + ';font-style:italic;margin-top:3px;text-align:center">Document à conserver avec le formulaire IRCM du mois et la quittance de paiement.</p>';
+  return docChrome(corps, { title: "Rémunération du gérant " + (f.numero || "") + " — " + mois, typeLabel: "Rémunération du gérant", ref: f.numero || "Brouillon", date: frLong(payee ? P.date : todayISO()), clientName: false, serre: true, marges: "10mm 12mm" });
+}
+
 /* ===== RELEVÉ DES DÉPENSES ET REMISE À ZÉRO DES FINANCES (patch 140, v6.99.43, 14/10/2026)
    JB, 14/10 : « je dois pouvoir imprimer les dépenses pour justifier auprès des impôts » et « remets à zéro tous les
    chiffres, je suis en phase de test ».
@@ -12530,9 +13192,9 @@ function deleteReco(id){
 let rhTab="personnel";
 function empName(id){const e=DB.employees.find(x=>x.id===id);return e?e.name:"—";}
 function renderRH(){
-  const tabs=[["personnel","Personnel"],["fiches","Fiches de poste"],["primes","Primes"],["recrutement","Recrutement"],["conges","Congés & absences"],["activites","Activités"]];
-  const body={personnel:rhPersonnel,fiches:rhFiches,primes:rhPrimes,recrutement:rhRecrutement,conges:rhConges,activites:rhActivites}[rhTab]();
-  const addmap={personnel:["openEmployeeForm()","+ Collaborateur"],fiches:["openJobForm()","+ Fiche de poste"],primes:["openPrimeAttrib()","+ Attribuer une prime"],recrutement:["openRecruitForm()","+ Poste à pourvoir"],conges:["openLeaveForm()","+ Congé / absence"],activites:["openActivityForm()","+ Activité"]};
+  const tabs=[["personnel","Personnel"],["fiches","Fiches de poste"],["primes","Primes"],["recrutement","Recrutement"],["conges","Congés & absences"],["activites","Activités"]].concat(paieOngletVisible()?[["paie","Fiches de paie"]]:[]);
+  const body={personnel:rhPersonnel,fiches:rhFiches,primes:rhPrimes,recrutement:rhRecrutement,conges:rhConges,activites:rhActivites,paie:rhPaie}[rhTab]();
+  const addmap={personnel:["openEmployeeForm()","+ Collaborateur"],fiches:["openJobForm()","+ Fiche de poste"],primes:["openPrimeAttrib()","+ Attribuer une prime"],recrutement:["openRecruitForm()","+ Poste à pourvoir"],conges:["openLeaveForm()","+ Congé / absence"],activites:["openActivityForm()","+ Activité"],paie:["openPaieForm()","+ Fiche de paie"]};
   document.getElementById("scr-rh").innerHTML=`
     <div class="pagetitle"><div><h1>Équipe du cabinet</h1><div class="sub">Personnel, recrutement, congés, activités — tout modifiable</div></div>
       <button class="cta" onclick="${addmap[rhTab][0]}">${addmap[rhTab][1]}</button></div>
@@ -19337,6 +19999,12 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.60", le: "", quoi: "Fiches de paie : la fiche du gérant devient « Rémunération du gérant », avec l’IRCM de 20 % ; « IRCM versé… » l’inscrit au Budget avec sa quittance.", ou: "Équipe du cabinet · onglet « Fiches de paie » · régime de la fiche et colonne IRCM (direction seulement)", verif: "Une fiche du gérant de 4 500 000 Ar brut donne 900 000 Ar d’IRCM et 3 600 000 Ar net ; « IRCM versé… » met 900 000 Ar en « Charges & taxes ».", aller: "rh" },
+  { v: "6.100.59", le: "", quoi: "Un signalement prévient aussi BSM sur Telegram, sans rien du client. « Incidents reçus » dit qui l’a pris en charge, et quand.", ou: "Recommandations · « Incidents reçus » (avec le récepteur v53 ; le bot Telegram se met en service à part).", verif: "Un signalement pris en charge depuis Telegram porte le badge « Pris en charge » et la ligne « Suivi », avec l’heure.", aller: "" },
+  { v: "6.100.58", le: "", quoi: "Sur téléphone, la barre du bas mène à Accueil, Parc, Suivi du mois, Courrier et Menu. La barre du haut n’a plus qu’un témoin d’état.", ou: "Barre du bas sur téléphone ; barre du haut, à droite de la recherche. « Actions rapides » est en tête du menu sur téléphone.", verif: "Le témoin dit « Local · à jour » et l’heure du dernier échange ; un clic ouvre le centre de synchronisation.", aller: "" },
+  { v: "6.100.57", le: "", quoi: "Fiches de paie : le mois se change aussi sur une fiche enregistrée, même payée ; le barème suit le nouveau mois, le numéro suit son année.", ou: "Équipe du cabinet · onglet « Fiches de paie » · ✎ sur une fiche (direction seulement)", verif: "Une fiche de décembre 2026 mise en novembre garde son numéro, et sa dépense au Budget dit « novembre 2026 » ; mise en 2027, elle prend un numéro de 2027.", aller: "rh" },
+  { v: "6.100.56", le: "", quoi: "Fiches de paie : le bulletin porte la période, des rubriques numérotées, un récapitulatif, la contre-valeur en FMG, les congés ; le plafond suit le SME du mois.", ou: "Équipe du cabinet · onglet « Fiches de paie » (direction seulement)", verif: "Une fiche de novembre 2026 à 4 500 000 Ar brut : cotisations sur 2 520 000 Ar (8 fois le SME de 315 000 Ar), net 3 629 700 Ar ; le bulletin tient sur une page.", aller: "rh" },
+  { v: "6.100.55", le: "", quoi: "Fiches de paie : un bulletin par mois en ariary, avec l’objet de chaque mission, les cotisations et l’IRSA ; payé, il entre au Budget avec sa pièce.", ou: "Équipe du cabinet · onglet « Fiches de paie » (direction seulement)", verif: "Une fiche de 4 500 000 Ar brut donne 3 635 997 Ar net ; « Enregistrer et marquer payée » met la dépense au Budget, pièce FP-…", aller: "rh" },
   { v: "6.100.54", le: "2026-12-03", quoi: "Les espaces reçoivent le carnet d’entretien de chaque machine, sans montant, et le coût des maintenances des trois mois à venir, pour la direction seule.", ou: "Espaces du client · rubrique « Maintenance » de l’espace de la direction (avec le récepteur v52)", verif: "Société fictive : « Suivi des maintenances » propose le carnet d’entretien de chaque machine ; « Les trois mois à venir » donne un montant ou « à chiffrer ».", aller: "a1parc" },
   { v: "6.100.53", le: "2026-12-03", quoi: "Les plans d’entretien du constructeur arrivent dans la documentation technique, chaque ligne avec sa source ; une réserve se lit sur la page du modèle.", ou: "Programme de parc · Documentation technique · la page d’un modèle, carte « Fiche de périodicité »", verif: "Toyota Hilux 2.4 D-4D : trois lignes, deux documents, l’encart « Chargé avec réserve ». Le plan reste à confirmer avec chaque client.", aller: "a1doc" },
   { v: "6.100.52", le: "2026-12-02", quoi: "Espace du client : la période d’un rapport est celle qu’il couvre (« septembre à novembre 2026 »), et non plus le mois où il a été produit.", ou: "Espace de la direction · « En un coup d’œil », tuile du dernier rapport ; module « Suivi de parc »", verif: "Un rapport de septembre à novembre remis en décembre se lit « septembre à novembre 2026 » dans l’espace, après la prochaine poussée des accès.", aller: "a1parc" },
@@ -26095,7 +26763,7 @@ function navEssentielAppliquer(nom) {   // nom : l'écran qui s'ouvre (setScreen
   var bloc = sb.querySelector("#nav-ess");
   if (!bloc) {
     bloc = document.createElement("div"); bloc.id = "nav-ess";
-    var who = sb.querySelector(".who"); if (who && who.nextSibling) sb.insertBefore(bloc, who.nextSibling); else sb.appendChild(bloc);
+    var who = sb.querySelector(".mnav-seul") || sb.querySelector(".who"); if (who && who.nextSibling) sb.insertBefore(bloc, who.nextSibling); else sb.appendChild(bloc);
     bloc.innerHTML = NAV_ESSENTIEL.map(function (e) { return '<div data-scr="' + e.scr + '" class="navitem nav-ess" onclick="setScreen(\'' + e.scr + '\')"><span class="ic">' + e.ic + '</span><span class="lbl">' + e.lbl + '</span></div>'; }).join("")
       + '<div class="navitem nav-ess" id="nav-ess-param" onclick="openSettings()"><span class="ic">⚙</span><span class="lbl">Paramètres</span></div>'
       + '<div class="navitem nav-ess nav-ess-plus" id="nav-ess-plus" onclick="navPlusBasculer()"><span class="ic">▾</span><span class="lbl">Plus…</span></div>';
@@ -33728,15 +34396,48 @@ async function syncIncidentsFromSheet(silent){
       const key=passHash(when+"|"+client+"|"+desc.slice(0,120));
       if(DB.meta.incImported.indexOf(key)>=0) continue;
       const c=(DB.clients||[]).find(x=>norm(x.company||"")===norm(client));
-      DB.incidents.unshift({ id:uid(), key, when, clientName:client, clientId:c?c.id:"", type, gravite:grav, dateEvt, desc, consequences:cons, mesures:mes, contact, files, auteur, auteurEmail, status:"nouveau" });
+      DB.incidents.unshift({ id:uid(), key, when, clientName:client, clientId:c?c.id:"", type, gravite:grav, dateEvt, desc, consequences:cons, mesures:mes, contact, files, auteur, auteurEmail, sgId:String(r[12]||"").trim(), status:"nouveau" });
       DB.meta.incImported.push(key); added++;
       // Un incident client est un événement critique : bip + notification système + push téléphone (type "risk")
       notify("risk","🚨 Incident client — "+client, type+" ("+grav+") — "+desc.slice(0,120), {clientId:c?c.id:""}); courrierEntrant("alerte", c?c.id:"", client, type+" ("+grav+")", desc.slice(0,160));
     }
     if(DB.meta.incImported.length>600) DB.meta.incImported=DB.meta.incImported.slice(-600);
+    if(await incSuiviRelire() && !added) save();   // patch 244 : le suivi (prise en charge, traitement) relu avec les incidents
     if(added){ save(); toast("🚨 "+added+" incident(s) client importé(s) — Recommandations → 🚨 Incidents reçus."); if(typeof renderRecos==="function"&&currentScreen==="recos") renderRecos(); }
     else if(!silent) toast("Aucun nouvel incident.");
   }catch(e){ if(!silent) toast("Import des incidents : "+(e.message||e)); }
+}
+/* patch 244 : le suivi d'un signalement. Le récepteur (v53) prévient BSM sur Telegram, sans rien du client, et garde dans l'onglet
+   « INCIDENTS SUIVI » l'heure de la prise en charge et du traitement. Le Cockpit relit cet onglet avec les incidents ; « Marquer
+   traité » ouvre le lien signé du récepteur, qui met les messages à jour. Le Cockpit ne connaît ni le bot ni sa clé. */
+function incSuiviPris(x){ return !!(x&&x.suivi&&(x.suivi.prisLe||x.suivi.traiteLe)); }
+function incSuiviTexte(x){
+  const s=x&&x.suivi; if(!s) return "";
+  const qui=n=>n==="Cockpit"?"depuis le Cockpit":(n?"par "+n:""), out=[];
+  if(s.recuLe) out.push("reçu le "+s.recuLe);
+  if(s.avis) out.push("avis Telegram "+s.avis);
+  if(s.relanceLe) out.push(/^non/.test(s.relanceLe)?"relance non partie":"relancé le "+s.relanceLe);
+  if(s.prisLe) out.push(("pris en charge "+qui(s.prisPar)).trim()+" le "+s.prisLe);
+  if(s.traiteLe) out.push(("traité "+qui(s.traitePar)).trim()+" le "+s.traiteLe);
+  const t=out.join(" · "); return t?t.charAt(0).toUpperCase()+t.slice(1):"";
+}
+async function incSuiviRelire(){
+  let d; try{ d=await googleCall("readTab",{tab:"INCIDENTS SUIVI"}); }catch(e){ return false; }
+  const rows=(d&&d.rows)||[]; if(rows.length<2) return false;
+  const par={}; for(let i=1;i<rows.length;i++){ const r=rows[i]||[], id=String(r[0]||"").trim(); if(id) par[id]=r; }
+  const lu=v=>String(v==null?"":v).trim(); let change=false;
+  (DB.incidents||[]).forEach(x=>{ const r=x.sgId&&par[x.sgId]; if(!r) return;
+    const s={ recuLe:lu(r[1]), avis:lu(r[3]), prisLe:lu(r[4]), prisPar:lu(r[5]), traiteLe:lu(r[6]), traitePar:lu(r[7]), relanceLe:lu(r[8]), lien:lu(r[10]) };
+    if(JSON.stringify(x.suivi||null)!==JSON.stringify(s)){ x.suivi=s; change=true; }
+    if(s.traiteLe&&x.status!=="traite"){ x.status="traite"; change=true; }
+  });
+  return change;
+}
+/* Le lien vient de l'onglet du suivi : il ne part que vers le récepteur (script.google.com), et ne porte que l'identifiant du signalement. */
+function incSuiviPrevenir(x){
+  const s=x&&x.suivi; if(!s||!s.lien||s.traiteLe||!/^https:\/\/script\.google\.com\/[^?#]*\?tg=t&i=[A-Za-z0-9-]+&c=cockpit&s=[0-9a-f]+$/.test(s.lien)) return false;
+  try{ fetch(s.lien,{mode:"no-cors",credentials:"omit"}).catch(function(){}); }catch(e){ return false; }
+  return true;
 }
 const INC_GRAV_PI={ "Faible":[2,2], "Moyenne":[3,3], "Élevée":[4,4], "Critique":[5,4] };
 const INC_TYPE_FAM={ "Vol":"Sécurité","Accident":"Sécurité","Incendie":"Sécurité","Panne":"Opérationnel","fournisseur":"Logistique","informatique":"IT","cyber":"IT","réglementaire":"Conformité" };
@@ -33752,12 +34453,13 @@ function openIncidentsModal(){
     return `<div class="card" style="margin-bottom:10px;border-left:4px solid ${gcol}">
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
         <div><b>${esc(x.clientName||clientName(x.clientId)||"Client ?")}</b> · <span style="color:${gcol};font-weight:800">${esc(x.type||"Événement")} — ${esc(x.gravite||"")}</span>
-          <span class="badge ${x.status==="traite"?"b-green":"b-orange"}" style="margin-left:6px">${x.status==="traite"?"Traité":"Nouveau"}</span></div>
+          <span class="badge ${x.status==="traite"?"b-green":incSuiviPris(x)?"b-blue":"b-orange"}" style="margin-left:6px">${x.status==="traite"?"Traité":incSuiviPris(x)?"Pris en charge":"Nouveau"}</span></div>
         <div style="font-size:11px;color:var(--muted)">${esc(x.when||"")}${x.dateEvt?" · évènement du "+esc(frDate(x.dateEvt)||x.dateEvt):""}</div></div>
       <div style="font-size:12.5px;line-height:1.55;margin-top:6px">${esc(x.desc||"")}</div>
       ${x.consequences?`<div style="font-size:12px;color:#6B7280;margin-top:3px"><b>Conséquences :</b> ${esc(x.consequences)}</div>`:""}
       ${x.mesures?`<div style="font-size:12px;color:#6B7280;margin-top:2px"><b>Mesures prises :</b> ${esc(x.mesures)}</div>`:""}
       ${x.contact?`<div style="font-size:12px;color:#6B7280;margin-top:2px"><b>Contact :</b> ${esc(x.contact)}</div>`:""}
+      ${incSuiviTexte(x)?`<div style="font-size:12px;color:#6B7280;margin-top:2px"><b>Suivi :</b> ${esc(incSuiviTexte(x))}</div>`:""}
       ${links?`<div style="font-size:12px;margin-top:5px">${links}</div>`:""}
       ${props?`<div style="margin-top:8px;background:#FCFBF7;border:1px solid var(--line);border-radius:8px;padding:8px 10px"><div style="font-size:10.5px;color:var(--muted);letter-spacing:.04em;margin-bottom:2px">✦ RÉSILIENCE PROPOSÉE (IA) — cliquez ➕ pour ajouter au plan d'action</div>${props}</div>`:""}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px">
@@ -33820,7 +34522,7 @@ function incAddReco(id,j){
   x.aiProps.splice(j,1); save(); openIncidentsModal(); if(typeof renderRecos==="function"&&currentScreen==="recos") renderRecos();
   toast("✅ Recommandation ajoutée au plan d'action — complète la référence et l'horizon dans Recommandations.");
 }
-function incMarkDone(id){ const x=(DB.incidents||[]).find(i=>i.id===id); if(!x) return; x.status="traite"; save(); openIncidentsModal(); }
+function incMarkDone(id){ const x=(DB.incidents||[]).find(i=>i.id===id); if(!x) return; x.status="traite"; incSuiviPrevenir(x); save(); openIncidentsModal(); }
 /* 🧪 Test de la page de décision (⚙ Paramètres) : ouvre la page telle que le client la verra,
    avec des données 100 % FICTIVES — jamais un client réel (confidentialité : aucun nom de client
    ne doit apparaître dans un test ou une démo). Sert à vérifier le déploiement du récepteur. */
@@ -46766,6 +47468,7 @@ function applyRoleUI(){
     if(el.classList.contains("admin-only")) return;
     el.style.display=can(el.getAttribute("data-scr"))?"":"none";
   });
+  document.querySelectorAll(".mtab[data-mtab]").forEach(el=>{ const k=el.getAttribute("data-mtab"); el.style.display=(!PERMSCREENS.some(p=>p.key===k) || can(k))?"":"none"; });   /* patch 242 : la barre du téléphone suit les droits du rôle */
   // 3) masquer les entêtes de groupe qui n'ont plus aucun module visible
   document.querySelectorAll(".sidebar .navgroup").forEach(h=>{
     let vis=false, n=h.nextElementSibling;
