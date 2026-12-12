@@ -860,7 +860,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.61";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.101.0";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                   // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -1234,6 +1234,9 @@ function load(){
     });
     DB.meta.docTemplatesVersion=DOC_TEMPLATES_VERSION; save();
   }
+  /* Revue juridique du 12/12/2026 : les anciens modèles libres de contrat, de NDA et d'avenant portent encore « (à préciser) ».
+     Ils sont désactivés (pas supprimés) : les contrats partent des circuits du Cockpit (dossier de signature R5, contrat de parc). */
+  if(!DB.meta.jurAnciensModelesDesactives){ (DB.docTemplates||[]).forEach(t=>{ if(t && ["contrat","nda","avenant"].indexOf(t.type)>=0 && /\(à préciser\)/.test(t.body||"")) t.active=false; }); DB.meta.jurAnciensModelesDesactives=true; save(); }
   // v5.13 : note technique « permutation de groupes » ajoutée à la bibliothèque des bases existantes (une fois)
   if(!DB.meta.swapNoteSeededV1){
     try{ if(!(DB.docTemplates||[]).some(t=>/permutation de groupes/i.test(t.title||""))) DB.docTemplates.push(a1SwapNoteTemplate()); }catch(e){}
@@ -4092,7 +4095,7 @@ function openClientForm(id){
     <div class="field row2"><label>STAT & RCS</label><input id="f-stat" placeholder="STAT" value="${esc(c.stat||'')}"><input id="f-rcs" placeholder="RCS (facultatif)" value="${esc(c.rcs||'')}"></div>
     <div class="field"><label>Siège social</label><input id="f-siege" placeholder="Adresse du siège" value="${esc(c.siege||'')}"></div>
     <div class="field row2"><label>Signataire & qualité</label><input id="f-signataire" placeholder="Nom du signataire" value="${esc(c.signataire||'')}"><input id="f-signqual" placeholder="Gérant, Directeur général…" value="${esc(c.signataireQualite||'')}"></div>
-    <div class="field"><label>Secteur d'intervention BSM (principal) <span style="font-weight:400;color:var(--muted);font-size:11.5px">— exclusivité : un seul client par secteur</span></label><select id="f-sector">${c.sector&&SECTORS.indexOf(c.sector)===-1?`<option selected>${esc(c.sector)}</option>`:""}${SECTORS.map(s=>`<option ${c.sector===s?'selected':''}>${s}</option>`).join("")}</select></div>
+    <div class="field"><label>Secteur d'intervention BSM (principal) <span style="font-weight:400;color:var(--muted);font-size:11.5px">— exclusivité sectorielle : Gouvernance des risques R5 seulement</span></label><select id="f-sector">${c.sector&&SECTORS.indexOf(c.sector)===-1?`<option selected>${esc(c.sector)}</option>`:""}${SECTORS.map(s=>`<option ${c.sector===s?'selected':''}>${s}</option>`).join("")}</select></div>
     <div class="field"><label>Secteurs additionnels <span style="font-weight:400;color:var(--muted);font-size:11.5px">— si CE client étend BSM à d'autres branches (Ctrl+clic pour choisir/retirer, même règle d'exclusivité)</span></label>
       <select id="f-sectors2" multiple size="4" style="height:auto">${SECTORS.filter(s=>s!=="Autre").map(s=>`<option ${(c.sectors2||[]).indexOf(s)>-1?'selected':''}>${s}</option>`).join("")}</select></div>
     <div class="field row2"><label>Contact principal (groupe)</label>
@@ -5169,6 +5172,7 @@ table{page-break-inside:auto}tr{page-break-inside:avoid;break-inside:avoid}thead
     +`<div style="border-bottom:1px solid #D1D5DB;height:42px;margin-bottom:7px"></div>`
     +`<div style="font-size:12px;color:${D}">${esc(opt.clientContact||"")}</div>`
     +`<div style="font-size:11px;color:${GR};margin-top:4px">Date : _______________</div></div></div>`) : "")
+    +(opt.apres||"")   /* revue du 12/12/2026 : les conditions générales jointes au devis, après la signature */
     +(opt.piedCourt?"":`<div style="margin-top:20px;text-align:center;font-size:10px;color:${GR}">${esc(cabinet)} — ${esc(s.adr)} — ${esc(s.email)} — ${esc(s.tel)}</div>`)
     +`<div style="margin-top:4px;text-align:center;font-size:9px;color:${GR}">Document émis par ${esc(docLegalRS())} — « ${esc(cabinet)} » en est le nom commercial — NIF ${esc(s.nif)} · STAT ${esc(s.stat)}</div>`
     +`</div>${opt.footRef?`<div class="pfoot">${esc(opt.footRef)}</div>`:""}</body></html>`;
@@ -5221,7 +5225,7 @@ Ce devis vaut offre commerciale. Le périmètre définitif et les conditions d'e
 
 ## Prochaines étapes
 Après validation de la présente proposition, nous établissons le contrat de prestation et planifions la réunion de cadrage.`},
-  {id:uid(),type:"contrat",title:"Contrat de prestation de conseil",active:true,body:
+  {id:uid(),type:"contrat",title:"Contrat de prestation de conseil",active:false,body:
 `Entre les soussignés :
 {{cabinet}}, représenté par {{signataire}}, {{titre}} — ci-après « le Prestataire »,
 et {{client}}, représenté par {{contact}} — ci-après « le Client ».
@@ -5263,7 +5267,7 @@ Aucune partie ne pourra être tenue responsable d'un manquement dû à un cas de
 
 ## Article 11 — Différends & droit applicable
 Le présent contrat est régi par le droit malgache. En cas de différend, les parties rechercheront une solution amiable ; à défaut, les tribunaux d'Antananarivo seront seuls compétents.`},
-  {id:uid(),type:"nda",title:"Accord de confidentialité (NDA)",active:true,body:
+  {id:uid(),type:"nda",title:"Accord de confidentialité (NDA)",active:false,body:
 `Entre {{cabinet}}, représenté par {{signataire}}, et {{client}}, représenté par {{contact}} — ci-après « les Parties ».
 
 ## Article 1 — Objet
@@ -5286,7 +5290,7 @@ Le présent engagement s'applique pendant les échanges et pour une durée de (�
 
 ## Article 7 — Droit applicable
 Le présent accord est régi par le droit malgache.`},
-  {id:uid(),type:"avenant",title:"Avenant au contrat",active:true,body:
+  {id:uid(),type:"avenant",title:"Avenant au contrat",active:false,body:
 `Avenant n° (à préciser) au contrat de prestation conclu entre {{cabinet}} et {{client}}.
 
 ## Article 1 — Objet de l'avenant
@@ -6983,12 +6987,12 @@ function revuesDevisCorps(r) {
   var retrait = G ? " Ce devis couvre " + revuesPluriel(p.sites.length, "site", "sites") + ". Le retrait d’un site avant sa visite ne remet pas en cause l’accord pour les autres : ses honoraires sortent du total, et l’acompte versé, qui reste acquis, vient en déduction des soldes des sites maintenus." : "";
   var cond = '<p style="font-size:11px;color:#4B5563;line-height:1.55;margin:8px 0 0"><b>Conditions.</b> ' + T("Honoraires hors taxes" + (cur === "MGA" ? "" : ", en " + (cur === "USD" ? "dollars" : "euros")) + ". " + (String(d.fiscal || "").trim() ? String(d.fiscal).trim().replace(/[.\s]+$/, "") + ". " : "")
     + (pj > 0 ? "Factures payables à " + pj + " jours" : "Factures payables à réception") + ", par virement. Devis valable " + (+d.validite || REVUES_DEVIS.validite) + " jours. "
-    + "Le devis signé, avec la mention « Bon pour accord », vaut commande ; " + lance + "." + retrait + " Conditions générales des revues de risques de BSM, " + REVUES_CG.ref + " version " + REVUES_CG.version + ", " + (d.cgps ? "jointes à ce devis" : "disponibles sur simple demande") + ".") + "</p>";
+    + "Le devis signé, avec la mention « Bon pour accord », vaut commande ; " + lance + "." + retrait + " Conditions générales des revues de risques de BSM, " + REVUES_CG.ref + " version " + REVUES_CG.version + ", jointes à ce devis.") + "</p>";   /* revue du 12/12/2026 : toujours jointes */
   var part = String(d.conditions || "").trim() ? '<p style="font-size:11px;color:#4B5563;line-height:1.55;margin:6px 0 0"><b>Conditions particulières de la mission.</b> ' + T(String(d.conditions).trim()) + "</p>" : "";
   /* le bon pour accord ne part jamais seul sur une page : il reste avec le dernier paragraphe des conditions */
   /* un devis groupé remplit sa page : son bloc de signature garde un espace sous lui, pour ne jamais toucher le pied de page */
   h += (part ? cond : "") + '<div style="page-break-inside:avoid;break-inside:avoid' + (G ? ";padding-bottom:18px" : "") + '">' + (part || cond) + docSignatureCompacteHtml({ clientName: c.company || clientName(r.clientId), clientContact: revuesDevisAttention(r, r.devis) }) + "</div>";
-  if (d.cgps) h += '<div style="page-break-before:always;break-before:page;margin-top:30px;font-size:10.5px;line-height:1.5"><h2 class="docsec" style="margin-top:0">Conditions générales des revues de risques</h2><p style="font-size:10.5px;color:#6B7280;margin:0 0 4px">'
+  h += '<div style="page-break-before:always;break-before:page;margin-top:30px;font-size:10.5px;line-height:1.5"><h2 class="docsec" style="margin-top:0">Conditions générales des revues de risques</h2><p style="font-size:10.5px;color:#6B7280;margin:0 0 4px">'
     + T(revuesCgReference() + " Annexe au devis " + revuesDevisRef(d) + ".") + "</p>" + revuesCgHtml() + "</div>";
   return h;
 }
@@ -7129,7 +7133,7 @@ function revuesDevisFenetre(r, d, neuf, avant) {
     + '<div class="field row2"><label>Remise du rapport (jours ouvrés après la visite), et validité du devis (jours)</label><input type="number" id="rv-ddelai" min="1" max="90" value="' + (+d.delaiRapport || REVUES_DEVIS.delaiRapport) + '" oninput="revuesDevisUI()"' + dis + '><input type="number" id="rv-dvalidite" min="7" max="180" value="' + (+d.validite || REVUES_DEVIS.validite) + '"' + dis + "></div>"
     + '<div class="field"><label>Mention fiscale (facultative)</label><input id="rv-dfiscal" value="' + esc(d.fiscal || "") + '" placeholder="Sans mention, le devis dit seulement « Honoraires hors taxes »"' + dis + "></div>"
     + '<div class="field"><label>Conditions particulières de la mission (facultatives)</label><textarea id="rv-dcond" rows="3" style="' + zone + '" placeholder="Ce qui est propre à cette mission : accès au site, horaires, documents à préparer. Le reste est dans les conditions générales des revues."' + dis + ">" + esc(d.conditions || "") + "</textarea></div>"
-    + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px"><label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:0;text-transform:none;letter-spacing:0;font-size:13.5px;color:inherit"><input type="checkbox" id="rv-dcgps" style="width:auto;margin:0;flex:none"' + (d.cgps ? " checked" : "") + dis + "><span>Joindre au devis les conditions générales des revues de risques (version " + REVUES_CG.version + ")</span></label>"
+    + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px"><span style="font-size:13.5px">Les conditions générales des revues de risques (version ' + REVUES_CG.version + ") sont toujours jointes au devis.</span>"
     + '<a class="clink" style="font-size:12.5px" href="#" onclick="revuesCgOuvrir();return false" title="Les treize articles, tels qu’ils seront joints">les lire</a></div>'
     + '<div class="card" style="background:#FCFBF7" id="rv-dresume">' + revuesDevisResumeHtml(r, d) + "</div>" + (G && fige ? revuesGroupeEcheancesHtml(r) : "");
   var E = "revuesDevisEnregistrer('" + id + "'";
@@ -7239,7 +7243,7 @@ function revuesDevisEnvoyer(id) {
     + (poste ? "" : '<div class="hint" style="color:#A6641A;background:#FDF1E3;border:1px solid #F3D8B4;border-radius:8px;padding:9px;margin-bottom:10px">L’envoi se fait depuis le Cockpit du poste, par le pont Google. Ici, le devis se prépare, se relit et s’imprime.</div>')
     + '<div class="field"><label>Destinataire</label><input id="rv-dto" value="' + esc(c.contactEmail || "") + '" placeholder="L’adresse du demandeur"></div>'
     + '<div class="field"><label>Message</label><textarea id="rv-dmsg" rows="12" style="width:100%;font-family:inherit;padding:8px;border:1px solid var(--line);border-radius:8px">' + esc(revuesDevisMessage(r)) + "</textarea></div>"
-    + '<div class="hint" style="margin:-4px 0 10px">Le devis part en PDF joint' + (d.cgps ? ", avec les conditions générales" : "") + ". " + (copie ? "Copie visible à " + esc(copie) + ". " : "") + (c.contactEmail ? "" : "L’adresse sera gardée sur la fiche du demandeur. ") + "L’envoi est noté au courrier. Sans accord ni refus, le suivi des envois proposera une relance.</div>"
+    + '<div class="hint" style="margin:-4px 0 10px">Le devis part en PDF joint, avec les conditions générales. ' + (copie ? "Copie visible à " + esc(copie) + ". " : "") + (c.contactEmail ? "" : "L’adresse sera gardée sur la fiche du demandeur. ") + "L’envoi est noté au courrier. Sans accord ni refus, le suivi des envois proposera une relance.</div>"
     + '<div style="margin:0 0 12px;font-size:12.5px"><a class="clink" href="#" onclick="revuesDevisImprimer(\'' + id + '\');return false">Relire le devis</a> · <a class="clink" href="#" onclick="closeModal();revuesDevis(\'' + id + '\');return false">Modifier le devis</a></div>'
     + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button>' + (poste ? '<button class="cta" id="rv-dgo" onclick="revuesDevisEnvoyerFaire(\'' + id + '\')">Envoyer</button>' : "") + "</div>");
 }
@@ -11579,7 +11583,7 @@ var COURRIER_FLUX = {
   "parc-offre":      { lib: "Devis de suivi de parc", programme: "parc", sens: "sortant", nature: "commercial", declencheur: "Envoi manuel depuis la carte Devis", destinataire: "Contact du client", copie: "Boîte BSM", pourquoi: "Proposition au barème", aGerer: "Relancer, puis produire le contrat" },
   "parc-export":     { lib: "Export mensuel", programme: "parc", sens: "sortant", nature: "trace", declencheur: "Bouton Export du mois", destinataire: "Serveur du poste et dossier Drive du client", copie: "—", pourquoi: "La trace contractuelle du mois", aGerer: "Rien" },
   "r5-rapport":      { lib: "Rapport d'audit R5", programme: "r5", sens: "sortant", nature: "livrable", declencheur: "Envoi manuel, après validation", destinataire: "Contact du client", copie: "Boîte BSM", pourquoi: "Le livrable de l'accompagnement", aGerer: "Valider, envoyer, puis suivre les décisions" },
-  "r5-nda":          { lib: "Accord de confidentialité (NDA)", programme: "r5", sens: "sortant", nature: "commercial", declencheur: "Envoi depuis la carte Démarrage ou le devis R5", destinataire: "Contact du client", copie: "Boîte BSM", pourquoi: "Confidentialité réciproque avant le diagnostic", aGerer: "Obtenir la signature" }, "r5-devis":        { lib: "Devis de gouvernance des risques", programme: "r5", sens: "sortant", nature: "commercial", declencheur: "Envoi manuel depuis la carte Devis", destinataire: "Contact du client", copie: "Boîte BSM", pourquoi: "Diagnostic 360° ou accompagnement R5, au barème", aGerer: "Relancer, puis « Le client accepte »" }, "r5-dossier":      { lib: "Dossier de signature", programme: "r5", sens: "sortant", nature: "commercial", declencheur: "« Le client accepte » sur la fiche", destinataire: "Contact du client", copie: "Boîte BSM", pourquoi: "Livret, contrat, charte, NDA", aGerer: "Obtenir la signature" },
+  "r5-nda":          { lib: "Accord de confidentialité (NDA)", programme: "r5", sens: "sortant", nature: "commercial", declencheur: "NDA seul, à la demande du prospect (sinon il part avec le contrat, Annexe 3)", destinataire: "Contact du client", copie: "Boîte BSM", pourquoi: "Confidentialité réciproque demandée par le prospect avant le devis", aGerer: "Obtenir la signature" }, "r5-devis":        { lib: "Devis de gouvernance des risques", programme: "r5", sens: "sortant", nature: "commercial", declencheur: "Envoi manuel depuis la carte Devis", destinataire: "Contact du client", copie: "Boîte BSM", pourquoi: "Diagnostic 360° ou accompagnement R5, au barème", aGerer: "Relancer, puis « Le client accepte »" }, "r5-dossier":      { lib: "Dossier de signature", programme: "r5", sens: "sortant", nature: "commercial", declencheur: "« Le client accepte » sur la fiche", destinataire: "Contact du client", copie: "Boîte BSM", pourquoi: "Livret, contrat, charte, NDA", aGerer: "Obtenir la signature" },
   "r5-decision":     { lib: "Décisions du dirigeant", programme: "r5", sens: "entrant", nature: "a-traiter", declencheur: "Le dirigeant valide, diffère ou refuse depuis son espace", destinataire: "BSM (récepteur Google → Cockpit)", copie: "—", pourquoi: "BSM propose, le client décide", aGerer: "Intégrer les décisions, publier la feuille de route" },
   "r5-relance":      { lib: "Relance d'un responsable", programme: "r5", sens: "sortant", nature: "rappel", declencheur: "Automatisme du récepteur Google (hebdomadaire), actions validées sans avancement déclaré ; ou d'un geste depuis « À gérer », quand l'échéance d'une action est dépassée", destinataire: "Le responsable nommé", copie: "Direction du client à l'escalade", pourquoi: "Chaque responsable déclare son avancement", aGerer: "Rien — lire les déclarations reçues" },
   "r5-decision-relance": { lib: "Relance des décisions", programme: "r5", sens: "sortant", nature: "rappel", declencheur: "D'un geste depuis « À gérer », quand des recommandations attendent la décision du dirigeant depuis trente jours (délai réglable)", destinataire: "Dirigeant du client", copie: "Boîte BSM", pourquoi: "BSM propose, le client décide : sans décision, rien n'avance", aGerer: "Relancer, puis en parler à la visite suivante" },   /* patch 215 */
@@ -15031,7 +15035,7 @@ function a1GmaoSuiviCardHtml() {
     + '</div>';
 }
 
-/* ---- L'annexe 2 avant l'import : la liste que le client déclare, ou des lignes à arrêter à la signature ---- */
+/* ---- L'annexe 6 (ex-annexe 2, revue du 12/12/2026) avant l'import : la liste que le client déclare, ou des lignes à arrêter à la signature ---- */
 function a1ContratMachinesDeclarees(texte) {
   var veh = [], gen = [];
   String(texte || "").split(/\r?\n/).forEach(function (l) {
@@ -15056,7 +15060,7 @@ function a1ContratAnnexeDeclaree(o, c) {
            : '<p style="font-size:11.5px;color:#6B7280">Aucune machine de ce type dans le périmètre.</p>');
   };
   return '<div style="page-break-before:always;break-before:page"></div>'
-    + '<h2 class="docsec">Annexe 2 — Liste nominative des machines suivies</h2>'
+    + '<h2 class="docsec">Annexe 6 — Liste nominative des machines suivies</h2>'
     + '<p style="font-size:11.5px;color:#6B7280">Périmètre du contrat de suivi de parc conclu avec <b>' + esc(c.company || "") + '</b>'
     + (declaree ? ', tel que déclaré par le Client au ' + frDate(todayISO()) + '.' : '. Liste <b>arrêtée contradictoirement à la signature</b> ; à défaut, le fichier de parc remis par le Client, paraphé par les parties, en tient lieu.')
     + ' Toute entrée ou sortie de machine se constate par avenant ou à la date anniversaire (article 4). Cette liste ne nomme aucune personne.</p>'
@@ -16162,65 +16166,290 @@ function a1ContratMiseEnRouteHtml(o) {   // patch 132 : o.merJours > 0 → au te
     + 'arrête avec lui les périodicités d\'entretien de référence, produit le rapport initial, ouvre l\'espace du dirigeant et remet la fiche du mois. '
     + 'Elle est réalisée dans les trente jours suivant la réception des données. ' + ((o && +o.merJours > 0) ? a1MerContratPhrase(o) + ' ' : '') + 'Son prix figure à l\'article 4.</p>';
 }
-/* La protection des données, dite clairement : quoi, pourquoi, où, chez qui, combien de temps, quels droits. */
-function a1ContratDonneesHtml(c) {
-  return '<p>Le suivi porte sur des données d\'exploitation : machines, relevés de carburant et de compteur, entretien, factures et, si le Client les transmet, distances GPS. '
-    + 'Les seules données de personnes sont les coordonnées de l\'interlocuteur désigné et, lorsqu\'ils figurent sur les relevés transmis, les noms des conducteurs : ils servent au rapprochement des relevés et n\'apparaissent dans aucun document remis.</p>'
-    + '<p><b>Finalité.</b> Les données sont traitées pour l\'exécution du présent contrat, et pour rien d\'autre. Elles ne sont ni cédées, ni vendues, ni croisées avec celles d\'un autre client. '
-    + 'Le traitement relève de la loi malgache n° 2014-038 relative à la protection des données à caractère personnel et, pour les personnes situées dans l\'Union européenne, du règlement général sur la protection des données.</p>'
-    + '<p><b>Où elles sont, et chez qui.</b> Le traitement principal a lieu sur l\'infrastructure de BSM à Madagascar. Trois prestataires interviennent, chacun pour une seule chose : '
-    + '<b>Google</b> (espace du dirigeant, classeur de suivi, courrier, dépôt des rapports remis) ; <b>Backblaze</b> (copie de sauvegarde hors site, chiffrée) ; '
-    + '<b>Anthropic</b> (assistant de rédaction et d\'analyse : relecture des rapports, aide à l\'interprétation). Les textes qui lui sont transmis sont <b>pseudonymisés avant envoi</b> : ni raison sociale, ni immatriculation, ni nom de personne, ni site, ni coordonnées — un contrôle automatique du Cockpit le vérifie à chaque autodiagnostic. Le Client peut s\'y opposer par écrit ; BSM relit alors sans assistant. Aucun autre destinataire.</p>'
-    + '<p><b>Documents de parc.</b> Les cartes grises et les pages du carnet d\'entretien déposées dans l\'espace pour la mise en route sont lues automatiquement par le service de documents de Google ; la lecture ne retient que les données du véhicule (immatriculation, marque, modèle, châssis, énergie, mise en circulation, périodicités d\'entretien). L\'identité du titulaire n\'est ni reprise dans le parc ni transmise à l\'assistant ; les documents déposés restent dans l\'espace de stockage du cabinet, pour la durée fixée ci-dessous.</p>'
-    + '<p><b>Option GPS.</b> Si l\'option de géolocalisation est souscrite, le prestataire de pose désigné par BSM reçoit la liste des véhicules à équiper (immatriculation, marque, modèle, site) et les coordonnées de l\'interlocuteur, pour la seule pose et la maintenance des boîtiers ; il est tenu à la même confidentialité et ne reçoit aucune autre donnée.</p>'
-    + '<p><b>Suivi des envois.</b> BSM garde la trace de ses courriels et de leur réception : un retour du serveur de messagerie, l\'ouverture du courriel (une image de suivi chargée par la messagerie du destinataire), l\'ouverture des documents mis en ligne, une réponse. Ces traces servent au suivi du contrat et aux relances, à rien d\'autre, et suivent la durée fixée ci-dessous.</p>'
-    + '<p><b>Sécurité.</b> Le dispositif est décrit dans la Charte de sécurité des données (Annexe 3) : cloisonnement par client, accès par liens individuels révocables, journal des envois, sauvegardes quotidiennes, '
-    + 'réplication hors site chiffrée, information du Client sans délai injustifié en cas d\'incident touchant ses données.</p>'
-    + '<p><b>Durée.</b> Les données sont conservées pendant le contrat, puis douze mois pour la continuité du suivi et la réponse à une contestation ; elles sont ensuite supprimées, ou restituées avant suppression si le Client le demande (article 8), et BSM en délivre attestation.</p>'
-    + '<p><b>Droits des personnes.</b> L\'interlocuteur et les conducteurs peuvent demander l\'accès, la rectification ou la suppression des données qui les concernent, auprès du Client qui relaie à BSM, ou directement à BSM à l\'adresse figurant en tête du contrat. BSM répond sous un mois.</p>';
-}
-/* Annexe 1 : les conditions générales, celles du dossier de signature, une seule source. */
-function a1ContratAnnexe1Html(I) {
-  return '<div style="page-break-before:always;break-before:page"></div><h2 class="docsec">Annexe 1 — Conditions Générales de Prestation de Services</h2>'
-    + '<p style="font-size:11px;color:#6B7280">Référence BSM-CGPS-2026-001, version ' + CGPS_VERSION + ' du ' + CGPS_DATE + '. Elles s\'appliquent à tout ce que les conditions particulières ne prévoient pas ; en cas de contradiction, les conditions particulières prévalent (article 10). '
-    + 'L\'article 5, exclusivité sectorielle, ne s\'applique pas au suivi de parc (article 10).</p>'
-    + '<div style="font-size:11px;line-height:1.5">' + (cgpsArticlesHtml(I) + cgpsParticulieresHtml()).replace(/<h2>/g, '<h3 style="font-size:12px;margin:9px 0 2px;color:#0B2545">').replace(/<\/h2>/g, '</h3>') + '</div>';
-}
-/* Annexe 3 : la charte de sécurité des données, extraits opposables, la même que le dossier de signature. */
-function a1ContratAnnexe3Html() {
-  return '<div style="page-break-before:always;break-before:page"></div><h2 class="docsec">Annexe 3 — Charte de sécurité des données</h2>'
-    + '<p style="font-size:11px;color:#6B7280">Référence BSM-SEC-2026-001, version ' + CHARTE_VERSION + ' — extraits opposables ; la version intégrale est remise sur demande. Elle décrit le dispositif visé à l\'article 9.</p>'
-    + '<div style="font-size:11px;line-height:1.5">' + charteArticlesHtml().replace(/<h2>/g, '<h3 style="font-size:12px;margin:9px 0 2px;color:#0B2545">').replace(/<\/h2>/g, '</h3>').replace(/<div class="frame">/g, '<div style="border-left:3px solid #B5923A;background:#FBF9F4;padding:8px 10px;margin:6px 0">') + '</div>';
-}
-/* Les conditions générales (BSM-CGPS-2026-001 v1.1) : douze articles généraux, puis les conditions particulières par programme (cgpsParticulieresHtml, patch 195) ; douze articles, une seule source, relue par le dossier de signature et jointe au contrat de suivi. */
-/* patch 195 (22/10/2026) : version 1.1 des conditions générales : les douze articles, puis les conditions particulières par programme. */
-var CGPS_VERSION = "1.1";
-var CGPS_DATE = "22 octobre 2026";
-function cgpsArticlesHtml(I) { return `
-  <h2>1 · Définitions & champ</h2><p>« BSM » : <b>${esc(I.legal)}</b>, ${esc(I.forme)}, NIF ${esc(I.nif)}, STAT ${esc(I.stat)}, siège ${esc(I.adr)}, exerçant sous le nom commercial « ${esc(I.cab)} ». Les présentes régissent toute mission ; l'acceptation d'un devis ou le versement de l'acompte emporte adhésion pleine et entière.</p>
-  <h2>2 · Commande & lancement</h2><p>Toute mission fait l'objet d'un devis écrit. <b>La mission n'est lancée qu'après acceptation écrite ET encaissement d'un acompte de 30 % minimum.</b> Le calendrier court de l'encaissement et de la remise des informations nécessaires.</p>
-  <h2>3 · Prix & paiement</h2><p>Prix HT. Les devis, contrats et factures sont émis par ${esc(I.legal)} ${esc(I.forme)}, et les règlements libellés à son ordre. Solde échelonné selon l'échéancier du devis ; factures payables à 15 jours. Devise fixée au devis ; montants figés à leur taux d'origine (référence BSM au 1ᵉʳ du mois) ; révision des échéances restantes au-delà de ±5 % de variation. <b>Retard</b> : pénalités de 1 % par mois (tout mois commencé dû), suspension des accès en ligne et des travaux après mise en demeure, exigibilité du solde.</p>
-  <h2>4 · Nature des obligations</h2><p>BSM est tenue d'une <b>obligation de moyens</b>. <b>« BSM propose, le Client décide »</b> : les recommandations sont des avis ; leur mise en œuvre et ses conséquences relèvent du Client. Le refus ou report d'une recommandation, tracé au dossier, décharge BSM des conséquences de ce choix. Les analyses reposent sur les informations fournies par le Client.</p>
-  <h2>5 · Exclusivité sectorielle</h2><p>Pendant la relation, BSM n'accompagne pas de concurrent direct du Client sur le même secteur et le même territoire (un groupe multi-activités peut être accompagné sur des branches distinctes).</p>
-  <h2>6 · Obligations du Client</h2><p>Informations exactes et à jour ; interlocuteur décisionnaire désigné ; décisions rendues dans un délai raisonnable ; protection des accès remis ; paiement aux échéances.</p>
-  <h2>7 · Livrables & accès en ligne</h2><p>Les PDF remis sont les exemplaires d'archive du Client. Les accès en ligne (rapports interactifs, espace sécurité, fiches réflexes — documents vivants dont la version en ligne fait seule référence) sont des <b>services de consultation personnels, incessibles et révocables</b>, fournis pendant le contrat.</p>
-  <h2>8 · Propriété intellectuelle</h2><p>La Méthode R5, le BSM Cockpit, modèles, fiches et supports demeurent la <b>propriété exclusive de BSM</b>, y compris adaptés au Client. Le Client dispose d'un droit d'usage interne, non exclusif, non cessible, limité à la durée du contrat. Au terme : suspension des accès, conservation des PDF pour archives internes exclusivement. Les données brutes du Client restent siennes ; BSM peut réutiliser des enseignements strictement anonymisés.</p>
-  <h2>9 · Confidentialité</h2><p>Réciproque, pendant le contrat et 5 ans après. Dispositif de protection décrit dans la Charte de sécurité BSM-SEC-2026-001 (Annexe 2) ; NDA en Annexe 3.</p>
-  <h2>10 · Responsabilité</h2><p>Engagée sur faute prouvée uniquement ; <b>plafonnée aux montants encaissés au titre de la mission sur les 12 derniers mois</b> ; dommages indirects exclus (perte d'exploitation, image, perte de chance). Les prestations visent à réduire les risques, non à les garantir ; les sinistres eux-mêmes ne sauraient être imputés à BSM.</p>
-  <h2>11 · Durée, résiliation, force majeure</h2><p>Résiliation pour manquement grave non réparé 30 jours après mise en demeure. L'acompte est acquis dès le lancement ; les prestations exécutées restent dues. Force majeure incluant cyclones, coupures majeures d'énergie ou de télécommunications, troubles civils : délais suspendus, résiliation possible au-delà de 60 jours. Non-sollicitation du personnel pendant le contrat + 12 mois. Les articles 8, 9 et 10 survivent au terme.</p>
-  <h2>12 · Droit applicable</h2><p>Droit malgache. Règlement amiable sous 30 jours, à défaut juridictions compétentes d'Antananarivo.</p>
+/* ===== DOCUMENTS JURIDIQUES, VERSION 2 (revue du 12/12/2026, étapes 1 à 5 validées par JB) ============================
+   JB, 12/12 : « chaque document doit partir raccordé à sa fonction » ; « un client R5 seul ne reçoit ni les annexes ni les
+   infos du parc, et inversement » ; « ne nommer aucun prestataire technique » ; « la NDA part avec le contrat, une fois le
+   devis validé » ; force majeure : 90 jours, paiements jamais suspendus, impossibilité réelle. Mise en page : variante A.
+   Une seule source par texte :
+     - conditions générales : un socle commun (articles 1 à 14, 16) et les conditions particulières d'UN programme (article 15),
+       cgpsArticlesHtml(I, prog) ; prog = "r5" ou "parc" ; les revues ont leurs propres conditions (REVUES_CG) ;
+     - charte de sécurité (extraits), charteArticlesHtml(prog) ; NDA v2.0, ndaArticlesHtml(prog) ; DPA v1.1, dpaArticlesHtml(prog) ;
+     - clause « Protection des données » des contrats, donneesClauseHtml(prog).
+   Numéros d'annexes fixes dans tous les contrats : 1 conditions générales du programme · 2 charte · 3 NDA · 4 accès en ligne ·
+   5 protection des données (DPA) · 6 liste des machines (parc seulement). Aucun prestataire technique n'est nommé : leur rôle
+   seulement ; la liste nominative reste au registre interne et se communique sur demande. */
+var CGPS_VERSION = "2.0";
+var CGPS_DATE = "12 décembre 2026";
+var CHARTE_VERSION = "1.5";
+var NDA_VERSION = "2.0";
+var DPA_VERSION = "1.1";
+var DPA_DATE = "12 décembre 2026";
+var CG_PROGRAMMES = {
+  r5: { cle: "r5", nom: "Gouvernance des risques R5", court: "R5" },
+  parc: { cle: "parc", nom: "Programme de parc", court: "Parc" }
+};
+function cgProg(prog) { return CG_PROGRAMMES[prog] || CG_PROGRAMMES.r5; }
+
+/* --- Conditions générales v2.0 : le socle ------------------------------------------------------------------------- */
+function cgpsArticlesHtml(I, prog) {
+  I = I || bsmIdent(); var P = cgProg(prog);
+  return `
+  <h2>1 · Parties et champ</h2><p>« BSM » désigne <b>${esc(I.legal)}</b>, ${esc(I.forme)}, NIF ${esc(I.nif)}, STAT ${esc(I.stat)}, siège ${esc(I.adr)}, exerçant sous le nom commercial « ${esc(I.cab)} ». Les présentes s'appliquent aux missions de BSM au titre du programme « ${esc(P.nom)} ». Elles sont remises au Client avec chaque devis. L'acceptation écrite du devis, ou le versement de l'acompte, vaut acceptation des présentes.</p>
+  <h2>2 · Documents contractuels et ordre de priorité</h2><p>Le contrat se compose, par ordre de priorité décroissant : (1) les conditions particulières signées (contrat, avenants) ; (2) l'accord de protection des données (Annexe 5), pour tout ce qui touche aux données personnelles ; (3) les conditions particulières du programme (article 15) ; (4) les présentes conditions générales ; (5) l'accord de confidentialité (Annexe 3) ; (6) la charte de sécurité (Annexe 2) ; (7) le devis accepté. Les conditions générales d'achat du Client ne s'appliquent pas, sauf acceptation écrite de BSM.</p>
+  <h2>3 · Commande et lancement</h2><p>Toute mission fait l'objet d'un devis écrit, valable pendant la durée qu'il indique. La mission démarre après l'acceptation écrite du devis et l'encaissement de l'acompte prévu. Les délais courent à partir de cet encaissement et de la remise par le Client des informations nécessaires.</p>
+  <h2>4 · Prix et paiement</h2><p>Les prix sont hors taxes ; les taxes applicables s'y ajoutent au taux en vigueur. Les devis, contrats et factures sont émis par ${esc(I.legal)} ${esc(I.forme)}, et les règlements se font à son ordre, par virement. La devise est celle du devis. Pour une devise étrangère, les montants sont fixés au taux de référence de BSM au 1ᵉʳ du mois de la commande ; si le taux varie de plus de 5 %, les échéances restantes sont révisées. Sauf délai différent dans les conditions particulières, les factures sont payables à 15 jours. En cas de retard, et après une mise en demeure restée sans effet pendant 8 jours : pénalités de 1 % par mois de retard, suspension des accès en ligne et des travaux, et exigibilité immédiate du solde.</p>
+  <h2>5 · Nature des obligations</h2><p>BSM est tenue d'une <b>obligation de moyens</b>. <b>« BSM propose, le Client décide »</b> : les recommandations sont des avis, et leur mise en œuvre comme ses conséquences relèvent du Client. Un refus ou un report de recommandation, tracé au dossier, décharge BSM des conséquences de ce choix. Les analyses reposent sur les informations fournies par le Client, dont il garantit l'exactitude.</p>
+  <h2>6 · Obligations du Client</h2><p>Le Client fournit des informations exactes et à jour. Il désigne un interlocuteur qui décide, rend ses décisions dans un délai raisonnable, protège les accès qui lui sont remis et paie aux échéances.</p>
+  <h2>7 · Livrables et accès en ligne</h2><p>Les PDF remis sont les exemplaires d'archive du Client. Les accès en ligne sont des services de consultation personnels, incessibles et révocables, fournis pendant le contrat ; pour ces documents vivants, la version en ligne fait référence. Leur périmètre figure à l'Annexe 4.</p>
+  <h2>8 · Décisions en ligne et signature</h2><p>Les décisions que le Client rend en ligne depuis son espace, et les échanges écrits par courriel avec l'interlocuteur désigné, valent écrit entre les parties. Le contrat peut être signé à la main puis scanné, ou électroniquement ; l'exemplaire signé par les deux parties fait foi.</p>
+  <h2>9 · Propriété intellectuelle</h2><p>Les méthodes de BSM, dont la Méthode R5, le BSM Cockpit, ainsi que ses modèles, grilles, fiches et supports restent sa propriété exclusive, même adaptés au Client. Le Client dispose d'un droit d'usage interne, non exclusif et non cessible, pour la durée du contrat. À son terme, les accès en ligne sont suspendus et le Client conserve les PDF pour ses archives internes. Les données brutes du Client restent sa propriété. BSM peut réutiliser des enseignements rendus strictement anonymes, sans jamais permettre d'identifier le Client.</p>
+  <h2>10 · Confidentialité</h2><p>Chaque partie garde confidentielles les informations de l'autre, pendant le contrat et 5 ans après. Le régime détaillé est celui de l'accord de confidentialité (Annexe 3). Le dispositif de protection est décrit dans la charte de sécurité (Annexe 2).</p>
+  <h2>11 · Protection des données personnelles</h2><p>Pour les données personnelles que le Client lui confie, BSM agit comme sous-traitant, selon l'accord de protection des données (Annexe 5). Le cadre applicable est la loi malgache n° 2014-038 et, quand il s'applique, le règlement européen sur la protection des données.</p>
+  <h2>12 · Prestataires techniques et analyse assistée</h2><p>Pour l'hébergement, la sauvegarde hors site, la messagerie et l'analyse assistée, BSM recourt à des prestataires techniques, dont certains sont situés hors de Madagascar. Ils sont tenus par contrat à des obligations de confidentialité et de sécurité au moins équivalentes à celles de BSM et ne reçoivent que ce qui est nécessaire à leur tâche. Les textes soumis à l'analyse assistée sont rendus anonymes avant tout envoi : ni nom de société, ni nom de personne, ni immatriculation, ni lieu, ni coordonnées. La liste des prestataires est tenue au registre de BSM et communiquée au Client sur simple demande. Tout ajout ou remplacement lui est signalé par écrit 30 jours à l'avance. Le Client peut refuser l'analyse assistée pour son dossier, par écrit, sans frais.</p>
+  <h2>13 · Responsabilité</h2><p>La responsabilité de BSM n'est engagée que sur faute prouvée. Elle est plafonnée aux sommes encaissées au titre de la mission concernée sur les 12 derniers mois. Les dommages indirects sont exclus (perte d'exploitation, atteinte à l'image, perte de chance). Les prestations visent à réduire les risques, sans garantir leur absence ; les sinistres ne sont pas imputables à BSM. Le plafond ne s'applique ni à la faute lourde ou intentionnelle, ni aux cas prévus par l'accord de protection des données.</p>
+  <h2>14 · Durée, résiliation, force majeure et dispositions finales</h2><ul>
+  <li><b>Durée</b> : celle des conditions particulières.</li>
+  <li><b>Résiliation pour manquement</b> : possible lorsqu'un manquement grave n'est pas réparé 30 jours après mise en demeure.</li>
+  <li><b>Fin anticipée à l'initiative du Client</b> : hors manquement de BSM, l'acompte reste acquis, les prestations exécutées sont dues, et les conditions particulières fixent ce qui reste dû.</li>
+  <li><b>Force majeure</b> : un événement extérieur, imprévisible et irrésistible (dont cyclones, coupures majeures d'énergie ou de télécommunications, troubles civils) qui rend l'exécution réellement impossible, et non seulement plus difficile ou plus coûteuse. La partie empêchée prévient l'autre par écrit sans délai. Les délais d'exécution sont suspendus pendant l'empêchement. <b>Les obligations de paiement ne sont jamais suspendues</b>, ni pour les sommes échues, ni pour les prestations exécutées. Si l'empêchement dure plus de <b>90 jours consécutifs</b>, chaque partie peut résilier par écrit, sans indemnité ; l'acompte reste acquis et les prestations exécutées restent dues.</li>
+  <li><b>Non-sollicitation</b> : aucune partie ne débauche un salarié de l'autre pendant le contrat et 12 mois après.</li>
+  <li><b>Références</b> : BSM ne cite jamais le Client comme référence sans son accord écrit.</li>
+  <li><b>Cession</b> : le contrat ne peut être cédé sans l'accord écrit de l'autre partie.</li>
+  <li><b>Notifications</b> : elles sont faites par écrit aux adresses du contrat.</li>
+  <li><b>Clauses générales</b> : la nullité d'une clause n'entraîne pas celle des autres ; ne pas exercer un droit ne vaut pas y renoncer ; le contrat et ses annexes forment l'intégralité de l'accord ; le français fait foi.</li>
+  <li><b>Survie</b> : les articles 4 (sommes dues), 9, 10, 11, 13 et 16 restent en vigueur après le terme.</li></ul>
+  ${cgpsParticulieresHtml(prog)}
+  <h2>16 · Droit applicable et litiges</h2><p>Le contrat est soumis au droit malgache. En cas de litige, les parties recherchent d'abord un règlement amiable pendant 30 jours ; à défaut, les juridictions compétentes d'Antananarivo sont saisies.</p>
 `; }
-/* La charte de sécurité des données (BSM-SEC-2026-001), extraits opposables : même règle. Sa version ne s'écrit qu'à la ligne suivante (patch 219) : le contrat de suivi de parc, le contrat d'analyse ponctuelle et le dossier de signature la lisent là. */
-var CHARTE_VERSION = "1.4";
-function charteArticlesHtml() { return `
+/* --- Conditions générales v2.0 : l'article 15, les conditions particulières d'un seul programme ------------------------ */
+function cgpsParticulieresHtml(prog) {
+  var B = function (t, s) { return '<p><b>' + t + '.</b> ' + s + '</p>'; };
+  if (prog === "parc") return '<h2>15 · Conditions particulières — Programme de parc</h2>'
+    + '<p>Elles complètent les articles 1 à 14 pour le suivi de parc (véhicules, groupes électrogènes, engins). En cas de contradiction, elles priment.</p>'
+    + B('P1 · Prix', 'Tarif hors taxes, en ariary, par machine suivie et par mois, selon son type, au barème en vigueur à la date du devis ; remise sur le suivi selon la taille du parc, lissée pour qu’une machine ajoutée ne fasse jamais baisser le prix. Une machine ajoutée ou cédée entre ou sort de la facturation le mois suivant sa déclaration, au prix de son type. Périmètre et tarif sont revus à chaque date anniversaire.')
+    + B('P2 · Géolocalisation', 'Option par machine équipée, boîtier fourni, posé et entretenu par le prestataire désigné par BSM ; tarif communiqué sur demande, écrit au devis quand l’option est retenue. Les boîtiers restent la propriété de BSM ou de son prestataire et sont déposés au terme du contrat.')
+    + B('P3 · Mise en route', 'Facturée à sa date, sur les jours de présence estimés au devis, ou sur le relevé des jours réellement passés chez le Client, demi-journée comprise, s’il est établi avant cette date ; à défaut de jours au devis, forfait réglé à la signature.')
+    + B('P4 · Facturation et règlement', 'Mensualités facturées à terme échu, règlement à 30 jours date de facture, par virement, par dérogation à l’article 4 qui prévoit 15 jours. Les pénalités de retard de l’article 4 s’appliquent.')
+    + B('P5 · Durée', 'Engagement de 12 mois, reconduit tacitement par périodes de 12 mois, sauf dénonciation écrite 3 mois avant l’échéance. Le périmètre peut passer du suivi complet au suivi d’entretien seul par avenant, au premier jour du mois suivant. L’article 14 s’applique pour le reste.')
+    + B('P6 · Relevés et données du Client', 'Le Client transmet chaque mois, par machine, les relevés de compteur, de carburant, de coût et de charge moyenne, et déclare les interventions d’entretien. Suspension de plein droit du suivi si les relevés ne sont pas transmis deux mois de suite. Les références constructeur et les périodicités retenues sont celles confirmées avec le Client.')
+    + B('P7 · Confidentialité du parc', 'Pas d’exclusivité sectorielle : BSM peut suivre les parcs de plusieurs entreprises d’un même secteur. En contrepartie, aucune donnée du Client n’est comparée nommément à celle d’un autre client, aucun chiffre du Client ne figure dans un document remis à un tiers, et aucune mise en cause nominative d’un salarié ne figure dans un document remis.');
+  return '<h2>15 · Conditions particulières — Gouvernance des risques R5</h2>'
+    + '<p>Elles complètent les articles 1 à 14 pour le Diagnostic 360° et l’accompagnement selon la Méthode R5. En cas de contradiction, elles priment.</p>'
+    + B('R1 · Prix et règlement', 'Prix hors taxes ; règles de change de l’article 4 ; factures payables à 15 jours.')
+    + B('R2 · Durée', 'Le diagnostic est une prestation unique. L’accompagnement est conclu pour sa durée initiale, puis reconduit tacitement par périodes de 12 mois, sauf dénonciation écrite 60 jours avant l’échéance. En cas d’arrêt anticipé du Client sans manquement de BSM, les mensualités jusqu’à la fin de la période en cours restent dues.')
+    + B('R3 · Exclusivité sectorielle', 'Pendant l’accompagnement, BSM n’accompagne pas de concurrent direct du Client sur le même secteur et le même territoire. Un groupe à plusieurs activités peut être accompagné sur des branches distinctes.')
+    + B('R4 · Confidentialité', 'Les rapports sont réservés à la direction du Client.');
+}
+/* --- Charte de sécurité des données, extraits opposables (v1.5 : aucun prestataire nommé, exclusivité selon le programme) --- */
+function charteArticlesHtml(prog) {
+  var excl = prog === "parc"
+    ? "Pas d'exclusivité sectorielle pour le suivi de parc ; en contrepartie, aucune donnée d'un client n'est comparée nommément à celle d'un autre."
+    : "Pendant l'accompagnement, pas de concurrent direct accompagné en parallèle sur la Gouvernance des risques.";
+  return `
   <div class="frame"><b>L'essentiel :</b> vos données sont conservées sur une infrastructure maîtrisée par BSM, jamais revendues, jamais croisées avec celles d'un autre client. Chaque document suit un circuit de validation humain avant envoi. Chaque accès ouvert est individuel, traçable et révocable à tout instant.</div>
-  <h2>Défense en profondeur</h2><p>Aucun système ne peut prétendre au risque nul ; BSM organise plusieurs couches de protection indépendantes : traitement principal en local sur infrastructure BSM, sauvegardes quotidiennes horodatées, réplication hors-site chiffrée en transit (HTTPS) et au repos (AES-256, imposée à chaque envoi), documents clients hébergés en espaces privés cloisonnés, jamais publics ni indexables.</p>
-  <h2>Cloisonnement</h2><p>Chaque lien remis (décision, rapport, signalement, portail) embarque exclusivement les données de son destinataire — un client ne peut pas atteindre les données d'un autre. Démonstrations et tests exclusivement sur données fictives. Exclusivité sectorielle : un seul client par secteur. Les textes confiés à un assistant de rédaction externe sont pseudonymisés avant envoi — ni raison sociale, ni immatriculation, ni nom de personne, ni site, ni coordonnées — et un contrôle automatique vérifie ce qui sort (RGP-04).</p>
-  <h2>Circuit des documents</h2><p>Tout rapport naît brouillon ; l'envoi est verrouillé tant que la direction n'a pas validé ; toute modification d'un document validé le repasse en brouillon ; niveaux de confidentialité avec confirmation renforcée ; chaque envoi journalisé avec copie de preuve ; archivage numéroté opposable.</p>
-  <h2>Accès & liens</h2><p>Jetons aléatoires uniques par document ; fichiers jamais mis en partage public — servis à la volée sous contrôle ; accès révocables à effet immédiat ; sessions verrouillées après inactivité ; rôles et permissions internes ; alertes de sécurité immédiates à la direction.</p>
-  <h2>Incidents & engagements</h2><p>Détection, confinement (révocation immédiate), <b>information du client sans délai injustifié</b> en cas d'incident affectant ses données, retour d'expérience. BSM ne vend ni ne cède jamais vos données, n'en fait aucun autre usage, et ne conserve pas d'accès actifs au-delà de la relation sans base légitime.</p>
+  <h2>Défense en profondeur</h2><p>Aucun système ne peut prétendre au risque nul ; BSM organise plusieurs couches de protection indépendantes : traitement principal sur une infrastructure maîtrisée par BSM, sauvegardes quotidiennes horodatées, copie de sauvegarde hors site chiffrée, documents clients hébergés dans des espaces privés cloisonnés, jamais publics ni indexables.</p>
+  <h2>Cloisonnement</h2><p>Chaque lien remis (décision, rapport, signalement, espace) n'embarque que les données de son destinataire : un client ne peut pas atteindre les données d'un autre. Démonstrations et tests exclusivement sur données fictives. ${excl} Les textes confiés à un outil d'analyse assistée sont rendus anonymes avant envoi, et un contrôle automatique vérifie ce qui sort.</p>
+  <h2>Circuit des documents</h2><p>Tout rapport naît brouillon ; l'envoi est verrouillé tant que la direction n'a pas validé ; toute modification d'un document validé le repasse en brouillon ; niveaux de confidentialité avec confirmation renforcée ; chaque envoi est journalisé avec copie de preuve ; archivage numéroté.</p>
+  <h2>Accès et liens</h2><p>Jetons aléatoires uniques par document ; fichiers jamais mis en partage public, servis à la volée sous contrôle ; accès révocables à effet immédiat ; sessions verrouillées après inactivité ; rôles et permissions internes ; alertes de sécurité immédiates à la direction de BSM.</p>
+  <h2>Incidents et engagements</h2><p>Détection, confinement (révocation immédiate), <b>information du Client sans délai injustifié</b> en cas d'incident touchant ses données, retour d'expérience. BSM ne vend ni ne cède jamais vos données, n'en fait aucun autre usage, et ne conserve pas d'accès actifs au-delà de la relation sans base légitime.</p>
+`; }
+/* --- Accord de confidentialité réciproque v2.0 : le même texte, seul (sur demande du prospect) ou en Annexe 3 --------- */
+function ndaArticlesHtml(prog) {
+  var rel = prog === "parc" ? "une relation de suivi d'exploitation de parc" : prog === "r5" ? "une relation de conseil en gouvernance des risques" : "une relation de conseil";
+  return `
+  <h2>1 · Objet</h2><p>Les parties envisagent ou conduisent ${rel} (la « Relation »). Le présent accord protège les informations qu'elles échangent pour cette Relation. Il n'oblige aucune partie à conclure un contrat.</p>
+  <h2>2 · Informations confidentielles</h2><p>Sont confidentielles toutes les informations échangées pour la Relation, quel que soit leur support : données financières, commerciales, techniques, sociales et d'exploitation ; constats, incidents et signalements ; rapports et plans d'action ; méthodes et outils de BSM (dont la Méthode R5 et le BSM Cockpit) ; l'existence et le contenu des discussions. En sont exclues les informations : publiques sans faute de la partie qui les reçoit ; détenues licitement avant leur communication ; reçues de bonne foi d'un tiers libre de les communiquer ; développées indépendamment ; ou dont la loi ou une autorité exige la divulgation, auquel cas l'autre partie est prévenue avant, dans la mesure permise.</p>
+  <h2>3 · Engagements</h2><p>Chaque partie s'engage à :</p><ul>
+  <li>n'utiliser les informations que pour la Relation ;</li>
+  <li>ne les communiquer qu'à ses dirigeants, salariés, conseils et prestataires techniques qui ont besoin d'en connaître et sont tenus à une confidentialité au moins équivalente, la partie restant responsable de leur respect du présent accord ;</li>
+  <li>les protéger au moins comme ses propres informations sensibles ;</li>
+  <li>ne pas les copier au-delà du nécessaire ;</li>
+  <li>ne pas contourner les protections, notamment les accès personnels et les liens révocables ;</li>
+  <li>prévenir l'autre partie sans délai de toute compromission.</li></ul>
+  <h2>4 · Données personnelles</h2><p>Si des données personnelles sont échangées, elles sont traitées selon l'article 11 des conditions générales et l'accord de protection des données ou, avant tout contrat, avec les mêmes garanties.</p>
+  <h2>5 · Propriété et restitution</h2><p>L'accord ne transfère aucun droit et ne concède aucune licence. Au terme de la Relation, ou sur demande, chaque partie restitue ou détruit les informations reçues et le confirme par écrit. Restent hors de cette obligation : les archives exigées par la loi, les sauvegardes techniques jusqu'à leur effacement automatique, et les livrables définitivement remis.</p>
+  <h2>6 · Durée</h2><p>L'accord prend effet à sa signature et couvre aussi les échanges antérieurs. Il reste en vigueur pendant la Relation, puis <b>5 ans</b> après son terme, ou 5 ans après le dernier échange si aucun contrat n'est conclu.</p>
+  <h2>7 · Manquement</h2><p>Toute violation engage la responsabilité de son auteur. L'autre partie peut demander en justice toute mesure urgente utile.</p>
+  <h2>8 · Droit et litiges</h2><p>Droit malgache ; tentative de règlement amiable de 30 jours, puis juridictions d'Antananarivo.</p>
+`; }
+/* --- Clause « Protection des données » des contrats (parc : article 9 ; R5 : article 6) --------------------------------- */
+function donneesClauseHtml(prog) {
+  var parc = prog === "parc";
+  return '<p><b>Données concernées.</b> ' + (parc
+      ? 'Données d\'exploitation des machines : relevés de carburant et de compteur, entretien, factures et, si le Client les transmet, distances GPS.'
+      : 'Constats, risques, recommandations, incidents et signalements, avec leurs photographies.')
+    + ' Les seules données de personnes sont celles des interlocuteurs désignés et, quand elles apparaissent dans les éléments transmis, celles des ' + (parc ? 'conducteurs' : 'salariés ou tiers cités') + '. Elles ne figurent nommément dans aucun document remis, sauf nécessité expresse.</p>'
+    + '<p><b>Finalité.</b> L\'exécution du présent contrat, et rien d\'autre. Les données ne sont ni cédées, ni vendues, ni croisées avec celles d\'un autre client.</p>'
+    + '<p><b>Rôles et cadre.</b> Le Client est responsable de traitement ; BSM agit comme sous-traitant selon l\'accord de protection des données (Annexe 5). Le cadre est la loi malgache n° 2014-038 et, pour les personnes situées dans l\'Union européenne, le règlement européen sur la protection des données.</p>'
+    + '<p><b>Où, et chez qui.</b> Le traitement principal a lieu sur l\'infrastructure de BSM. Des prestataires techniques interviennent pour l\'hébergement, la sauvegarde hors site chiffrée, la messagerie et l\'analyse assistée, selon l\'article 12 des conditions générales. Certains sont situés hors de Madagascar ; les transferts sont encadrés par des garanties contractuelles. Les textes confiés à l\'analyse assistée sont rendus anonymes avant envoi, et un contrôle automatique du Cockpit le vérifie. La liste des prestataires est communiquée sur demande. Le Client peut refuser l\'analyse assistée.</p>'
+    + (parc ? '<p><b>Documents déposés.</b> Les cartes grises et les pages du carnet d\'entretien déposées pour la mise en route sont lues automatiquement pour ne retenir que les données du véhicule (immatriculation, marque, modèle, châssis, énergie, mise en circulation, périodicités d\'entretien). L\'identité du titulaire n\'est ni reprise ni transmise à l\'analyse assistée.</p>'
+      + '<p><b>Option de géolocalisation.</b> Si elle est souscrite, le poseur désigné par BSM reçoit seulement la liste des véhicules à équiper (immatriculation, marque, modèle, site) et les coordonnées de l\'interlocuteur, pour la pose et la maintenance des boîtiers, sous la même confidentialité.</p>' : '')
+    + '<p><b>Suivi des envois.</b> BSM garde la trace de ses courriels et de leur lecture (réception, ouverture, ouverture des documents mis en ligne, réponse), pour le suivi du contrat et les relances uniquement.</p>'
+    + '<p><b>Sécurité et incidents.</b> Le dispositif est celui de la charte de sécurité (Annexe 2). Le Client est informé sans délai injustifié de tout incident touchant ses données.</p>'
+    + '<p><b>Durée et droits.</b> Les données sont conservées pendant le contrat, puis 12 mois. Elles sont ensuite supprimées, ou restituées avant suppression si le Client le demande, avec une attestation. Les personnes concernées exercent leurs droits (accès, rectification, suppression) auprès du Client, qui les transmet à BSM, ou directement auprès de BSM à l\'adresse figurant en tête du contrat. BSM répond sous un mois.</p>';
+}
+/* L'ancien nom, gardé pour les appels existants : la clause du parc. */
+function a1ContratDonneesHtml(c) { return donneesClauseHtml("parc"); }
+/* --- Accord de protection des données (DPA) v1.1 : Annexe 5 de tout contrat client ----------------------------------- */
+function dpaArticlesHtml(prog) {
+  var parc = prog === "parc";
+  return `
+  <h2>1 · Objet et ordre de priorité</h2><p>Le présent accord encadre le traitement, par BSM pour le compte du Client, des données à caractère personnel transmises ou produites pour l'exécution du contrat auquel il est annexé (Annexe 5). En cas de contradiction, l'ordre de priorité est : (1) le présent accord, pour tout ce qui touche aux données personnelles ; (2) le contrat et les conditions générales ; (3) la charte de sécurité.</p>
+  <h2>2 · Description du traitement</h2><p><b>Nature</b> : collecte, enregistrement, organisation, consultation, analyse, rapprochement, communication au Client, conservation et effacement. <b>Finalité</b> : ${parc ? "le suivi d'exploitation du parc du Client : relevés, entretien, rapports mensuels" : "les missions de gouvernance des risques selon la Méthode R5 : cartographie des risques, recommandations, plans d'action, suivi des incidents"}. <b>Personnes concernées</b> : ${parc ? "interlocuteurs désignés par le Client et conducteurs dont le nom figure sur les relevés transmis" : "salariés, dirigeants, fournisseurs, prestataires, visiteurs et tiers du Client cités dans un constat, un risque, une recommandation ou un incident"}. <b>Données</b> : ${parc ? "identité et coordonnées professionnelles des interlocuteurs ; noms des conducteurs rattachés aux relevés de véhicule ou d'équipement" : "identité et fonction, coordonnées professionnelles, éléments de constat, de risque et d'incident (circonstances, conséquences, mesures)"}.</p>
+  <p><b>Données à protection renforcée</b> : le Client s'engage à ne pas transmettre de données de santé, de données révélant l'origine, les opinions, les convictions, l'appartenance syndicale ou la vie sexuelle, ni de données relatives à des condamnations, sauf nécessité expresse de la mission ; les parties en conviennent alors par écrit et arrêtent des mesures spécifiques.${parc ? "" : " Un signalement portant sur un accident du travail ou une suspicion d'infraction relève de ce régime et doit être annoncé comme tel."} <b>Durée</b> : celle du contrat, prolongée des durées de conservation de l'article 9.</p>
+  <h2>3 · Instructions documentées</h2><p>BSM ne traite les données que sur instruction documentée du Client : le contrat et ses annexes, le présent accord, et tout échange écrit ultérieur entre les parties. BSM informe immédiatement le Client si une instruction lui paraît contraire au droit applicable. Si BSM est tenue par la loi de transférer des données, elle en informe le Client avant le transfert, sauf interdiction légale.</p>
+  <h2>4 · Confidentialité</h2><p>Toute personne autorisée à traiter les données est soumise à une obligation de confidentialité de même portée que celle de l'accord de confidentialité (Annexe 3), qui survit 5 ans à la fin de la relation. Au sein de BSM, l'accès aux données d'un client est nominativement affecté.</p>
+  <h2>5 · Sécurité</h2><p>BSM met en œuvre des mesures techniques et organisationnelles appropriées, décrites dans la charte de sécurité (Annexe 2) et dans son document de mesures techniques, communicable sur demande. BSM teste régulièrement l'efficacité de ces mesures par un contrôle automatisé, en tient un registre horodaté et communique au Client, sur demande, le rapport du dernier contrôle.</p>
+  <h2>6 · Sous-traitance ultérieure</h2><p>Le Client autorise BSM à recourir à des sous-traitants ultérieurs pour l'hébergement, la sauvegarde, la messagerie et l'analyse assistée. Leur liste nominative est communiquée au Client à la signature s'il la demande, puis à chaque changement. BSM informe le Client de tout ajout ou remplacement au moins <b>30 jours</b> avant sa mise en service. Le Client peut s'y opposer par écrit dans ce délai, pour un motif légitime tenant à la protection des données ; à défaut d'accord, chaque partie peut résilier sans indemnité. BSM impose à chacun des obligations équivalentes à celles du présent accord et reste responsable devant le Client de leur exécution. <b>Analyse assistée</b> : le Client peut la refuser pour son dossier, sans motif, sans surcoût et sans délai ; ce refus est enregistré et appliqué.</p>
+  <h2>7 · Assistance au Client</h2><p>BSM transmet au Client, le jour même, toute demande d'exercice de droits qu'elle recevrait directement, sans y répondre elle-même, et lui apporte, sans frais, l'assistance technique nécessaire (extraction, rectification, suppression, limitation). Elle fournit les informations utiles à une analyse d'impact ou à une consultation de l'autorité de contrôle.</p>
+  <h2>8 · Violation de données</h2><p>BSM notifie au Client toute violation de données personnelles dans les meilleurs délais après en avoir pris connaissance, sans seuil de gravité : l'appréciation du risque revient au Client. La notification indique la nature de la violation, les catégories et le nombre approximatif de personnes et d'enregistrements concernés, les conséquences probables et les mesures prises ou proposées ; une notification incomplète est adressée sans attendre, puis complétée. Sa procédure de gestion des violations est communicable au Client.</p>
+  <h2>9 · Sort des données à la fin du contrat</h2><p>Au choix du Client exprimé par écrit : restitution dans un format structuré et lisible par machine, puis suppression des copies ; ou suppression, avec attestation. Exceptions : les données à conserver au titre d'une obligation légale (pièces comptables, dix ans) ; celles nécessaires à la défense d'un droit en justice ; les livrables PDF remis au Client ; les sauvegardes de sécurité, écrasées automatiquement sous 90 jours au plus et sur lesquelles toute suppression est réappliquée en cas de restauration.</p>
+  <h2>10 · Audit et vérification</h2><p>Une fois par an, ou à tout moment après une violation touchant ses données, le Client peut vérifier le respect du présent accord : communication du dossier documentaire sous 15 jours ; questionnaire écrit, réponse sous 30 jours ; ou audit sur site, avec un préavis de 30 jours, à ses frais, par un auditeur indépendant tenu à la confidentialité et non concurrent de BSM. Aucune donnée d'un autre client ne peut être consultée à cette occasion.</p>
+  <h2>11 · Transferts hors de Madagascar</h2><p>L'exécution des prestations implique des transferts vers des pays hors de Madagascar, notamment dans l'Union européenne et aux États-Unis. Ils sont encadrés par des garanties contractuelles appropriées, dont les clauses contractuelles types de la Commission européenne lorsqu'elles s'appliquent, et par les garanties exigées par la loi malgache n° 2014-038.</p>
+  <h2>12 · Responsabilité</h2><p>La responsabilité de BSM au titre du présent accord s'exerce dans les limites de l'article 13 des conditions générales. Ces limites ne s'appliquent pas à un manquement à l'obligation de notification de l'article 8, ni à un traitement fait en dehors des instructions documentées de l'article 3.</p>
+  <h2>13 · Durée, droit applicable, litiges</h2><p>Le présent accord prend effet à sa signature et dure autant que le contrat. Les articles 4, 8 et 9 survivent à son terme. Droit malgache ; règlement amiable préalable de 30 jours, puis juridictions compétentes d'Antananarivo. Lorsque le règlement européen s'applique, ses dispositions impératives prévalent.</p>
 `; }
 
+/* --- Mise en page des documents juridiques : variante A (choisie par JB le 12/12) ------------------------------------
+   Filet or, bandeau bleu nuit (nom du cabinet ; type de document, référence, version), titre en Cormorant, deux cartes
+   « Parties », titres d'articles en Cormorant, puces en tiret or, blocs de signature à en-tête bleu nuit et cadre pointillé,
+   pied : ligne légale sur fond crème et bandeau « Anticiper. Décider. Tenir. ». Couleurs de la signature et de la carte de
+   visite. Les factures, devis et rapports gardent leur cadre (docChrome). */
+function jurCss() {
+  return `<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,Arial,Helvetica,sans-serif;color:#10263B;background:#fff;font-size:11px;line-height:1.6;max-width:820px;margin:0 auto;padding:20px 26px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.doc{page-break-before:always;break-before:page}.doc.first{page-break-before:auto;break-before:auto}
+.jband{border-top:4px solid #C7A25A;background:#0E2337;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 18px;border-radius:0 0 14px 14px}
+.jmark{font-family:'Cormorant Garamond',Georgia,serif;font-size:19px;font-weight:600;letter-spacing:.01em;line-height:1.1}.jmark b{color:#C7A25A;font-weight:700}
+.jmeta{text-align:right;font-size:8.5px;line-height:1.5;color:rgba(255,255,255,.8)}.jtype{color:#C7A25A;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+.jlabel{margin-top:18px;font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#836728}
+h1{font-family:'Cormorant Garamond',Georgia,serif;font-size:26px;font-weight:600;color:#0E2337;line-height:1.15;margin:3px 0 4px}
+.jref{font-size:9.5px;color:#4a5866;margin-bottom:12px}
+.jparties{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 14px}
+.jparty{background:#FAF9F6;border:1px solid #E4DFD3;border-radius:14px;padding:11px 13px;font-size:10px;line-height:1.55}
+.jparty .jl,.jl{font-size:8.5px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#836728;margin-bottom:4px}
+h2,h2.docsec{font-family:'Cormorant Garamond',Georgia,serif;font-size:15px;font-weight:600;color:#0E2337;margin:14px 0 5px;padding-bottom:3px;border-bottom:1px solid #E4DFD3;break-after:avoid;page-break-after:avoid}
+h3{font-family:'Cormorant Garamond',Georgia,serif;font-size:13px;font-weight:600;color:#0E2337;margin:10px 0 3px}
+p{margin:5px 0;orphans:3;widows:3}b,strong{color:#0E2337}
+ul{margin:5px 0 5px 2px;list-style:none}li{padding-left:15px;position:relative;margin:3px 0}li:before{content:"";position:absolute;left:0;top:.78em;width:8px;height:1.5px;background:#C7A25A}
+.frame{background:#FAF9F6;border:1px solid #E4DFD3;border-left:4px solid #C7A25A;border-radius:12px;padding:9px 12px;margin:9px 0;page-break-inside:avoid}
+.jinfo{background:#EFEDE6;border-radius:12px;padding:8px 12px;margin:10px 0;font-size:10px;color:#4a5866}
+.jwarn{background:#FFF7E6;border:1px solid #E9C46A;border-radius:12px;padding:8px 12px;margin:10px 0;font-size:10px;color:#7A5A12}
+table{width:100%;border-collapse:collapse;font-size:10px;margin:8px 0}tr{page-break-inside:avoid;break-inside:avoid}
+th,td{border:1px solid #E4DFD3;padding:5px 8px;text-align:left;vertical-align:top}
+th{background:#EFEDE6;color:#0E2337;font-weight:700;font-size:8.5px;letter-spacing:.05em;text-transform:uppercase}
+.jsig{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px;page-break-inside:avoid;break-inside:avoid}
+.jsig>div{border:1px solid #E4DFD3;border-radius:14px;overflow:hidden}
+.jsh{background:#0E2337;color:#fff;padding:8px 12px;font-size:8.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;border-bottom:2px solid #C7A25A}
+.jsb{padding:10px 12px;font-size:10px;color:#4a5866;line-height:1.5}
+.jbox{margin-top:8px;border:1.5px dashed #C7A25A;border-radius:10px;height:74px;padding:6px 8px;font-size:8.5px;color:#836728}
+.jpar{margin-top:10px;font-size:8.5px;color:#4a5866;text-align:right}
+.jft{margin-top:18px;page-break-inside:avoid;break-inside:avoid}
+.jlegal{background:#FAF9F6;border:1px solid #E4DFD3;border-bottom:none;border-radius:12px 12px 0 0;padding:7px 12px;font-size:7.5px;color:#4a5866;text-align:center;line-height:1.5}
+.jbar{background:#0E2337;color:#fff;border-radius:0 0 12px 12px;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;font-size:8.5px}
+.jbar i{font-family:'Cormorant Garamond',Georgia,serif;font-size:13px}.jbar b{color:#C7A25A;letter-spacing:.14em;font-weight:600}
+.cover{text-align:center;padding:34px 20px 6px}.cover h1{font-size:34px}.cover .cl{font-family:'Cormorant Garamond',Georgia,serif;font-size:24px;color:#836728;margin:6px 0 14px}
+.toc{max-width:460px;margin:16px auto;text-align:left;font-size:11px}.toc div{padding:6px 4px;border-bottom:1px dashed #E4DFD3}.toc span{color:#836728;font-weight:600}
+.qrbox{width:120px;margin:14px auto 4px;background:#fff;border:1px solid #E4DFD3;border-radius:12px;padding:8px}
+.np{display:none}@page{size:A4;margin:12mm}</style>`;
+}
+function jurHd(typeLabel, ref, ver, date) {
+  var I = bsmIdent();
+  return '<div class="jband"><div class="jmark">' + esc(I.cab || "BSM Advisory & Consulting").replace(/^BSM/, "<b>BSM</b>") + '</div><div class="jmeta"><span class="jtype">' + esc(typeLabel) + '</span><br>Réf. ' + esc(ref || "") + (ver ? ' · version ' + esc(ver) : '') + (date ? '<br>' + esc(date) : '') + '</div></div>';
+}
+function jurTitre(label, titre, refLigne) {
+  return '<div class="jlabel">' + esc(label) + '</div><h1>' + esc(titre) + '</h1>' + (refLigne ? '<div class="jref">' + refLigne + '</div>' : '');
+}
+function jurBsmIdentiteHtml(I) {
+  I = I || bsmIdent();
+  return '<b>' + esc(I.legal) + '</b>, ' + esc(I.forme) + ', NIF ' + esc(I.nif) + ', STAT ' + esc(I.stat) + ', siège ' + esc(I.adr) + ', nom commercial « ' + esc(I.cab) + ' », représentée par ' + esc(I.nom || "[nom]") + (I.titre ? ', ' + esc(I.titre) : '');
+}
+function jurPartiesHtml(c, roleClient) {
+  return '<div class="jparties"><div class="jparty"><div class="jl">Le prestataire · « BSM »</div>' + jurBsmIdentiteHtml() + '</div>'
+    + '<div class="jparty"><div class="jl">' + esc(roleClient || "Le Client") + '</div>' + clientIdentiteHtml(c || {}) + '</div></div>';
+}
+function jurSigHtml(c) {
+  var I = bsmIdent(), k = clientIdentiteJuridique(c || {});
+  return '<div class="jsig"><div><div class="jsh">Pour ' + esc(I.legal) + '</div><div class="jsb">' + esc(I.nom || "") + (I.titre ? ', ' + esc(I.titre) : '') + '<br>Date : ……………………<div class="jbox">Signature et cachet</div></div></div>'
+    + '<div><div class="jsh">Pour ' + esc((c && c.company) || "le Client") + '</div><div class="jsb">' + (k.signataire ? esc(k.signataire) + (k.qualite ? ', ' + esc(k.qualite) : '') : 'Nom et qualité : ……………………') + '<br>Date : ……………………<div class="jbox">« Lu et approuvé », signature et cachet</div></div></div></div>';
+}
+function jurFtHtml(legende) {
+  var I = bsmIdent();
+  return '<div class="jft"><div class="jlegal">« ' + esc(I.cab) + ' » est le nom commercial de ' + esc(I.legal) + ' ' + esc(I.forme) + ' · NIF ' + esc(I.nif) + ' · STAT ' + esc(I.stat) + ' · ' + esc(I.adr) + (legende ? ' · ' + esc(legende) : '') + ' · Document confidentiel</div>'
+    + '<div class="jbar"><i>Anticiper. Décider. Tenir.</i><b>WWW.BSMCONSEILS.COM</b></div></div>';
+}
+function jurDocument(titre, pagesHtml) {
+  return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>' + esc(titre) + '</title>' + jurCss() + '</head><body>' + pagesHtml + '</body></html>';
+}
+/* Une annexe sur sa page, dans un document juridique. */
+function jurAnnexePage(n, typeLabel, ref, ver, date, titre, refLigne, corps, legende) {
+  return '<div class="doc">' + jurHd("Annexe " + n + " · " + typeLabel, ref, ver, date) + jurTitre("Annexe " + n, titre, refLigne) + corps + jurFtHtml(legende || ("Annexe " + n + " — " + titre)) + '</div>';
+}
+
+/* --- Les annexes 1, 2, 3 et 5, communes au contrat-cadre R5 et au contrat de parc ------------------------------------- */
+function cgAnnexePage(prog) {
+  var P = cgProg(prog);
+  return jurAnnexePage(1, "Conditions générales", "BSM-CGPS-2026-001", CGPS_VERSION, CGPS_DATE, "Conditions générales — " + P.nom,
+    "Référence BSM-CGPS-2026-001, version " + esc(CGPS_VERSION) + " du " + esc(CGPS_DATE) + ". Le socle commun (articles 1 à 14 et 16) et les conditions particulières du programme (article 15).",
+    cgpsArticlesHtml(bsmIdent(), prog), "Conditions générales v" + CGPS_VERSION + " — " + P.nom);
+}
+function charteAnnexePage(prog) {
+  return jurAnnexePage(2, "Charte de sécurité", "BSM-SEC-2026-001", CHARTE_VERSION, "", "Charte de sécurité des données",
+    "Extraits opposables. La version intégrale BSM-SEC-2026-001 v" + esc(CHARTE_VERSION) + " est remise sur demande et fait foi.",
+    charteArticlesHtml(prog), "Charte de sécurité BSM-SEC-2026-001 v" + CHARTE_VERSION);
+}
+/* ndaInfo : { ref, signeLe } d'un accord déjà enregistré pour ce client ; s'il est signé, le contrat le reprend sans nouvelle signature. */
+function ndaAnnexePage(prog, c, ndaInfo, refContrat) {
+  ndaInfo = ndaInfo || {}; var ref = ndaInfo.ref || ((refContrat || "BSM-NDA") + "-A3");
+  var deja = ndaInfo.signeLe ? '<div class="jinfo">Accord déjà signé le ' + esc(frDate(String(ndaInfo.signeLe).slice(0, 10))) + ' (réf. ' + esc(ref) + ') : il est repris tel quel par le contrat, sans nouvelle signature.</div>' : '';
+  return '<div class="doc">' + jurHd("Annexe 3 · Confidentialité", ref, NDA_VERSION, "") + jurTitre("Annexe 3", "Accord de confidentialité réciproque", "Référence " + esc(ref) + ", version " + esc(NDA_VERSION) + ". Il fait partie du contrat" + (refContrat ? " " + esc(refContrat) : "") + ".")
+    + deja + jurPartiesHtml(c) + ndaArticlesHtml(prog)
+    + (ndaInfo.signeLe ? '' : '<p style="margin-top:10px">Fait à Antananarivo, le ……………………, en deux exemplaires, ou signé électroniquement.</p>' + jurSigHtml(c))
+    + jurFtHtml("Accord de confidentialité v" + NDA_VERSION) + '</div>';
+}
+function dpaAnnexePage(prog, c) {
+  return '<div class="doc">' + jurHd("Annexe 5 · Protection des données", "BSM-DPA-2026-001", DPA_VERSION, DPA_DATE) + jurTitre("Annexe 5", "Accord de protection des données",
+    "Référence BSM-DPA-2026-001, version " + esc(DPA_VERSION) + " du " + esc(DPA_DATE) + ". Le Client est responsable de traitement, BSM sous-traitant. Documents communicables sur demande : liste nominative des sous-traitants, mesures techniques et organisationnelles, procédure de gestion d'une violation.")
+    + jurPartiesHtml(c, "Le Client · responsable de traitement") + dpaArticlesHtml(prog)
+    + '<p style="margin-top:10px">Fait à Antananarivo, le ……………………, en deux exemplaires, ou signé électroniquement.</p>' + jurSigHtml(c)
+    + jurFtHtml("Accord de protection des données v" + DPA_VERSION) + '</div>';
+}
+/* Annexe 4 du contrat de parc : l'espace du dirigeant. Celle du R5 est dans le dossier de signature. */
+function accesParcAnnexePage(c) {
+  var lig = function (s, e) { return '<tr><td>' + s + '</td><td><b>' + e + '</b></td></tr>'; };
+  return jurAnnexePage(4, "Accès en ligne", "ANNEXE-4", "1.0", "", "Périmètre des accès en ligne", "État à la signature, modifiable par accord écrit des parties.",
+    '<table><tr><th>Service</th><th>État à la signature</th></tr>'
+    + lig("Espace du dirigeant (lien personnel)", "Actif dès la mise en route")
+    + lig("Rapports mensuels de suivi, en ligne et en PDF", "Actif — un lien par rapport")
+    + lig("Fiche du mois et dépôt des relevés", "Actif")
+    + lig("Déclaration d'une machine ajoutée, cédée ou immobilisée", "Actif")
+    + lig("Dépôt des documents de mise en route (cartes grises, carnets)", "Actif pendant la mise en route") + '</table>'
+    + '<p>Tous ces services sont des accès de consultation personnels, incessibles et révocables (article 7 des conditions générales), actifs pendant le contrat et suspendus à son terme.</p>');
+}
+/* Les conditions générales jointes à un devis : à la suite du devis, sur leur propre page, en petit corps. */
+function cgDevisJointesHtml(prog) {
+  var P = cgProg(prog);
+  return '<div style="page-break-before:always;break-before:page;margin-top:24px;font-size:10.5px;line-height:1.5"><h2 class="docsec" style="margin-top:0">Conditions générales — ' + esc(P.nom) + '</h2>'
+    + '<p style="font-size:10.5px;color:#6B7280;margin:0 0 4px">Référence BSM-CGPS-2026-001, version ' + esc(CGPS_VERSION) + ' du ' + esc(CGPS_DATE) + '. Jointes au devis ; l’acceptation du devis vaut acceptation des présentes.</p>'
+    + cgpsArticlesHtml(bsmIdent(), prog).replace(/<h2>/g, '<h3 style="font-size:11.5px;margin:8px 0 2px;color:#0E2337">').replace(/<\/h2>/g, '</h3>') + '</div>';
+}
+/* Les conditions générales seules, imprimables depuis les documents du client : celles d'un programme. */
+function cgpsDoc(prog) {
+  prog = prog === "parc" ? "parc" : "r5"; var P = cgProg(prog);
+  return jurDocument("Conditions générales — " + P.nom, '<div class="doc first">' + jurHd("Conditions générales", "BSM-CGPS-2026-001", CGPS_VERSION, CGPS_DATE)
+    + jurTitre("Conditions générales de prestation de services", P.nom, "Référence BSM-CGPS-2026-001, version " + esc(CGPS_VERSION) + " du " + esc(CGPS_DATE) + ". Remises avec chaque devis, jointes à chaque contrat (Annexe 1).")
+    + cgpsArticlesHtml(bsmIdent(), prog) + jurFtHtml("Conditions générales v" + CGPS_VERSION + " — " + P.nom) + '</div>');
+}
+function openCgpsDoc(prog) { prog = prog === "parc" ? "parc" : "r5"; openPrintable(cgpsDoc(prog), { cle: "cgps:" + prog, titre: "Conditions générales — " + cgProg(prog).nom + " — v" + CGPS_VERSION }); }
+/* Le NDA seul : seulement à la demande du prospect, avant le devis. Sinon il part avec le contrat (Annexe 3). */
+function ndaSeulDoc(c, ref, prog) {
+  return jurDocument("Accord de confidentialité — " + ((c && c.company) || ""), '<div class="doc first">' + jurHd("Accord de confidentialité", ref || "BSM-NDA", NDA_VERSION, "")
+    + jurTitre("Confidentialité", "Accord de confidentialité réciproque", "Référence " + esc(ref || "BSM-NDA") + ", version " + esc(NDA_VERSION) + ". S'il est signé avant le contrat, le contrat le reprend tel quel.")
+    + jurPartiesHtml(c) + ndaArticlesHtml(prog)
+    + '<p style="margin-top:10px">Fait à Antananarivo, le ……………………, en deux exemplaires, ou signé électroniquement.</p>' + jurSigHtml(c)
+    + jurFtHtml("Accord de confidentialité v" + NDA_VERSION) + '</div>');
+}
 /* ===== PSEUDONYMISATION AVANT L'ASSISTANT (patch 77, 25/09/2026) ==============================================
    Validé par JB : « ça rajoute de la confidentialité et de la protection client / prestataire ».
    Jusqu'ici, seule la raison sociale était remplacée (codes CLI-XXX). Désormais, tout ce qui identifie passe par la
@@ -16240,30 +16469,6 @@ function aiPseudoValeurOk(v) {
   if (/^\d{1,4}$/.test(v)) return "";
   return v;
 }
-/* patch 195 : les conditions particulières par programme, après les douze articles. Elles reçoivent ce que le devis de parc
-   portait jusque-là et disent où elles dérogent aux articles généraux. Jointes avec les articles à chaque contrat et dossier. */
-function cgpsParticulieresHtml() {
-  var P = function (s) { return '<p>' + s + '</p>'; }, B = function (t, s) { return '<p><b>' + t + '.</b> ' + s + '</p>'; };
-  return '<h2>13 · Conditions particulières — Programme de parc</h2>'
-    + P('Elles complètent les articles 1 à 12 pour le suivi de parc (véhicules, groupes électrogènes, engins). En cas de contradiction, elles priment.')
-    + B('P1 · Prix', 'Tarif hors taxes, en ariary, par machine suivie et par mois, selon son type, au barème en vigueur à la date du devis ; remise sur le suivi selon la taille du parc, lissée pour qu’une machine ajoutée ne fasse jamais baisser le prix. Une machine ajoutée ou cédée entre ou sort de la facturation le mois suivant sa déclaration, au prix de son type. Périmètre et tarif sont revus à chaque date anniversaire.')
-    + B('P2 · Géolocalisation', 'Option par machine équipée, boîtier fourni, posé et entretenu par le prestataire désigné par BSM ; tarif communiqué sur demande, écrit au devis quand l’option est retenue. Les boîtiers restent la propriété de BSM ou de son prestataire et sont déposés au terme du contrat.')
-    + B('P3 · Mise en route', 'Facturée à sa date, sur les jours de présence estimés au devis, ou sur le relevé des jours réellement passés chez le Client, demi-journée comprise, s’il est établi avant cette date ; à défaut de jours au devis, forfait réglé à la signature.')
-    + B('P4 · Facturation et règlement', 'Mensualités facturées à terme échu, règlement à 30 jours date de facture, par virement, par dérogation à l’article 3 qui prévoit 15 jours. Les pénalités de retard de l’article 3 s’appliquent.')
-    + B('P5 · Durée', 'Engagement de 12 mois, renouvelable ; préavis de 3 mois. Le périmètre peut passer du suivi complet au suivi d’entretien seul par avenant, au premier jour du mois suivant. L’article 11 s’applique pour le reste.')
-    + B('P6 · Relevés et données du Client', 'Le Client transmet chaque mois, par machine, les relevés de compteur, de carburant, de coût et de charge moyenne, et déclare les interventions d’entretien. Suspension de plein droit du suivi si les relevés ne sont pas transmis deux mois de suite. Les références constructeur et les périodicités retenues sont celles confirmées avec le Client.')
-    + B('P7 · Confidentialité du parc', 'Par dérogation à l’article 5, sans exclusivité : BSM peut suivre les parcs de plusieurs entreprises d’un même secteur. Aucune donnée d’un client n’est comparée nommément à celle d’un autre, et aucune imputation n’est portée dans un document remis au Client.')
-    + '<h2>14 · Conditions particulières — Gouvernance des risques R5</h2>'
-    + B('R1 · Prix et règlement', 'Prix hors taxes ; en devise étrangère, taux du 1ᵉʳ du mois figés, clause ±5 %. Factures payables à 15 jours ; pénalités de retard selon l’article 3.')
-    + B('R2 · Durée et préavis', 'Diagnostic : prestation unique. Accompagnement : préavis de 60 jours.')
-    + B('R3 · Confidentialité', 'Confidentialité totale, accord de confidentialité joint au contrat ; rapports réservés à la direction du Client.');
-}
-/* Le document autonome, sans bloc client : imprimable depuis les documents de chaque client. */
-function cgpsDoc() {
-  var I = bsmIdent(), corps = '<p style="font-size:11px;color:#6B7280">Référence BSM-CGPS-2026-001, version ' + CGPS_VERSION + ' du ' + CGPS_DATE + '. Elles s’appliquent à tout ce que les conditions particulières de chaque contrat ne précisent pas, et sont jointes à chaque contrat et dossier de signature.</p>' + (cgpsArticlesHtml(I) + cgpsParticulieresHtml()).replace(/<h2>/g, '<h2 class="docsec">');
-  return docChrome(corps, { title: "Conditions générales de prestation de services", typeLabel: "Conditions générales", ref: "BSM-CGPS-2026-001 · v" + CGPS_VERSION, date: frLong(todayISO()), signature: "aucune", marges: "10mm 14mm", piedCourt: true, serre: true, clientName: false, objet: "Conditions générales et particulières, par programme" });
-}
-function openCgpsDoc() { openPrintable(cgpsDoc(), { cle: "cgps", titre: "Conditions générales de BSM — v" + CGPS_VERSION }); }
 function aiPseudoEchapper(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 /* Un motif tolérant : casse ignorée, espaces et traits d'union libres entre les morceaux, bornes alphanumériques.
    « 1432 TBP », « 1432TBP » et « 1432-TBP » sont la même plaque ; « 6496MD » se lit aussi « 6496 MD ». */
@@ -17683,7 +17888,8 @@ function miseEnRouteContratMailHtml(c, lien, o) {
 async function miseEnRouteLancer(cid, opt) {
   var pr = miseEnRoutePrete(cid);
   if (!pr.ok) { toast("Avant de lancer : " + pr.manquants.map(function (x) { return x.lib; }).join(" ; ") + "."); return null; }
-  var c = pr.client, o = miseEnRouteContratObjet(cid); o.ref = nextRef("CSP", DB.a1contrats || []); var doc = a1ContratParcDoc(o);
+  var c = pr.client, o = miseEnRouteContratObjet(cid); o.ref = nextRef("CSP", DB.a1contrats || []);
+  if (typeof r5NdaAssurer === "function") r5NdaAssurer(cid, o);   /* revue du 12/12/2026 : le NDA part avec le contrat de parc, en Annexe 3 */ var doc = a1ContratParcDoc(o);
   var k = a1ContratEnregistrer(cid, "suivi", o.ref, (o.veh + o.gen) + " machines · " + a1Ar(o.prix) + " HT / mois — mise en route lancée");
   if (typeof serverEnabled !== "undefined" && serverEnabled && typeof fileServerPut === "function") { try { if (await fileServerPut("contrat_" + k.id, "Contrat suivi de parc — " + (c.company || ""), "text/html", "kbtext:" + doc)) k.onServer = true; } catch (e) {} }
   pr.offre.accepteLe = pr.offre.accepteLe || todayISO(); pr.offre.contratRef = o.ref; pr.offre.contratId = k.id; var m = { id: uid(), programme: "parc", clientId: cid, offreId: pr.offre.id, contratId: k.id, lanceLe: new Date().toISOString(), lancePar: (typeof currentUser !== "undefined" && currentUser && currentUser.name) || "", statut: "contrat-envoye", contrat: o, erreur: "" };
@@ -17710,6 +17916,7 @@ async function miseEnRouteSignature(cid, contratId, source, ts) {
   var m = miseEnRouteDe(cid); if (!m || m.statut === "clos" || m.contratSigneLe) return false;
   var c = (DB.clients || []).find(function (x) { return x.id === cid; }); if (!c) return false;
   m.contratSigneLe = ts || new Date().toISOString(); m.signatureSource = source || "manuel"; m.statut = "signe"; m.erreur = "";
+  if (typeof r5NdaSigne === "function") { var kn = r5NdaDe(cid); if (kn && !kn.signeLe) r5NdaSigne(kn, "dossier", String(m.contratSigneLe).slice(0, 10)); }   /* revue du 12/12/2026 : NDA en Annexe 3 */
   var o = (DB.a1offers || []).find(function (x) { return x.id === m.offreId; }) || a1OffreAbonnement(cid);
   try { if (o && typeof syncA1OfferRecurring === "function") syncA1OfferRecurring(o); } catch (e) {}
   /* patch 93 — les dates de départ : l'abonnement part au début prévu par le contrat (jamais avant le mois de la signature),
@@ -26661,7 +26868,7 @@ function a1AvenantParcDoc(av) {
     + A("Article 1 — Objet", '<p>Par le présent avenant, les parties modifient le périmètre du contrat de suivi de parc. À compter du <b>' + esc(frDate(av.effet)) + '</b>, le Client retient le <b>' + P.lbl + '</b>. ' + (versEntretien ? 'L’analyse mensuelle est suspendue ; le suivi d’entretien se poursuit sans interruption.' : 'L’analyse mensuelle reprend, avec le suivi d’entretien, sans interruption.') + (av.motif ? ' Motif : ' + esc(av.motif) + '.' : '') + '</p>')
     + A("Article 2 — Prestations", '<p><b>' + (versEntretien ? 'Maintenu' : 'Maintenu') + ' :</b></p><ul>' + P.garde.map(function (x) { return '<li>' + x + '</li>'; }).join("") + '</ul><p><b>' + (versEntretien ? 'Suspendu à compter de la date d’effet' : 'Repris à compter de la date d’effet') + ' :</b></p><ul>' + (versEntretien ? P.arrete : P.repris).map(function (x) { return '<li>' + x + '</li>'; }).join("") + '</ul>'
       + (versEntretien ? '<p>BSM continue de recevoir les relevés et tient une <b>veille des dérives</b> (consommation, entretien). Si une machine sort du cadre de sa référence, BSM en informe le Client et lui propose la reprise de l’analyse ; cette veille ne donne lieu à aucune facturation tant que l’analyse n’est pas reprise.</p>' : '')
-      + '<p>Les machines suivies restent celles de l’annexe 2 du contrat ; une machine ajoutée ou cédée suit la règle de l’article 2 du contrat.</p>')
+      + '<p>Les machines suivies restent celles de l’annexe 6 du contrat ; une machine ajoutée ou cédée suit la règle de l’article 2 du contrat.</p>')
     + A("Article 3 — Prix", '<table style="width:100%;border-collapse:collapse;font-size:12px">' + lig("Mensualité jusqu’au " + esc(frDate(effetVeille)), mt(av.prixAvant)) + lig("Mensualité à compter du " + esc(frDate(av.effet)), mt(av.prixApres)) + (av.gps ? lig("Option géolocalisation", "inchangée, " + a1Ar(av.gps) + " HT par mois, comprise dans la mensualité") : "") + lig("Règle", versEntretien ? av.pct + " % du prix du suivi de l’article 4 du contrat, option de géolocalisation inchangée" : "retour au prix du contrat (article 4)") + lig("Règlement", "inchangé : mensualités à " + BAREME_PARC.reglementJours + " jours date de facture") + '</table>')
     + A("Article 4 — Autres clauses", '<p>Toutes les autres stipulations du contrat et de ses annexes demeurent inchangées. Le Client peut revenir au programme complet, ou au suivi d’entretien seul, à tout moment par un nouvel avenant, à effet au premier jour du mois suivant.</p>')
     + '<div style="margin-top:26px;display:flex;gap:24px"><div style="flex:1;border:1px solid #D8D2C4;border-radius:6px;padding:12px;min-height:88px"><div style="font-size:9.5px;font-weight:700;color:#111827;text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Pour le Client — bon pour accord</div><div style="color:#A08F6A;font-size:11.5px">Nom et qualité : ……………………<br><br>Date : …………<br><br>Signature et cachet :</div></div>'
@@ -28791,7 +28998,7 @@ function a1OfferConditionsRows(o) {
 }
 function a1OfferConditionsTexte(o) {   /* patch 195 : une phrase ; le détail vit dans les conditions générales jointes au contrat ; le RIB est sur la facture */
   var ponctuel = (o.mode || "abonnement") === "ponctuel", vd = docValidite(o.validite) || docValidite("30 jours");   /* patch 205 */
-  return '<p style="font-size:11px;color:#4B5563;line-height:1.55;margin:8px 0 0"><b>Conditions.</b> Devis valable ' + (vd.duree ? esc(vd.texte) + ' à compter de son émission' : 'jusqu’au ' + esc(vd.texte)) + '. Prix hors taxes, en ariary (1 € = ' + a1TauxAr(o.taux).toLocaleString("fr-FR") + ' Ar de référence, montants arrondis au millier). Conditions générales de prestation de services de BSM, BSM-CGPS-2026-001 version ' + CGPS_VERSION + (ponctuel ? '' : ', dont les conditions particulières du Programme de parc') + ' : jointes au contrat, disponibles sur simple demande.</p>';
+  return '<p style="font-size:11px;color:#4B5563;line-height:1.55;margin:8px 0 0"><b>Conditions.</b> Devis valable ' + (vd.duree ? esc(vd.texte) + ' à compter de son émission' : 'jusqu’au ' + esc(vd.texte)) + '. Prix hors taxes, en ariary (1 € = ' + a1TauxAr(o.taux).toLocaleString("fr-FR") + ' Ar de référence, montants arrondis au millier). Conditions générales du Programme de parc, BSM-CGPS-2026-001 version ' + CGPS_VERSION + ' : jointes à ce devis ; l’acceptation du devis vaut acceptation des conditions générales.</p>';
 }
 function a1OfferBody(o) {
   return '<p style="line-height:1.5;margin:0">' + esc(o.intro || a1ProductDef(o.product).pitch) + '</p>'
@@ -28925,7 +29132,11 @@ function clientDocumentsLignes(cid) {
   });
   if (typeof clientDevis === "function" && clientDevis(cid)) { var d0 = clientDevis(cid); L.push({ type: "Devis (ancien simulateur)", ref: d0.ref || "", date: d0.date || "", etat: "archivé", ton: "muet", gestes: "" }); }
   L.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
-  L.push({ type: "Conditions générales de BSM", ref: "BSM-CGPS-2026-001 · v" + CGPS_VERSION, date: "", etat: "jointes à chaque contrat et dossier de signature", ton: "ok", gestes: '<button class="cta ghost sm" onclick="openCgpsDoc()">👁</button>' });   /* patch 195 */
+  /* revue du 12/12/2026 : les conditions générales du seul programme du client (R5 ou parc), jamais celles de l'autre */
+  var aParc = (DB.a1offers || []).some(function (o) { return o.clientId === cid; }) || (DB.a1contrats || []).some(function (k) { return k.clientId === cid && (k.type === "suivi" || k.type === "ponctuel"); });
+  var aR5 = (DB.r5devis || []).some(function (d) { return d.clientId === cid; }) || (DB.a1contrats || []).some(function (k) { return k.clientId === cid && k.type === "r5"; });
+  if (aR5) L.push({ type: "Conditions générales — Gouvernance des risques R5", ref: "BSM-CGPS-2026-001 · v" + CGPS_VERSION, date: "", etat: "jointes au devis et au contrat (Annexe 1)", ton: "ok", gestes: '<button class="cta ghost sm" onclick="openCgpsDoc(\'r5\')">👁</button>' });
+  if (aParc) L.push({ type: "Conditions générales — Programme de parc", ref: "BSM-CGPS-2026-001 · v" + CGPS_VERSION, date: "", etat: "jointes au devis et au contrat (Annexe 1)", ton: "ok", gestes: '<button class="cta ghost sm" onclick="openCgpsDoc(\'parc\')">👁</button>' });
   return L;
 }
 function clientDocumentsCardHtml(c) {
@@ -29069,13 +29280,13 @@ function r5DevisBody(d) {
     body += ligne("Acompte à la signature (30 %)", esc(fmt(k.ac, cur)));
     body += ligne("Solde", esc(fmt(k.solde, cur)) + " en " + k.n + " mensualité" + (k.n > 1 ? "s" : "") + " de ≈ " + esc(fmt(k.mens, cur)));
   }
-  body += '</table><p style="font-size:11px;color:#4B5563;line-height:1.55;margin:8px 0 0"><b>Conditions.</b> Prix hors taxes' + (cur === "MGA" ? "" : ", en " + (cur === "USD" ? "dollars" : "euros") + " (politique de change BSM : taux du 1ᵉʳ du mois figés, clause ±5 %)") + '. ' + ((+d.paiementJours || 15) !== 15 ? 'Factures payables à ' + (+d.paiementJours) + ' jours. ' : '') + ((d.type === "acc" && (+d.preavisJours || 60) !== 60) ? 'Préavis de ' + (+d.preavisJours) + ' jours. ' : '') + 'Devis valable ' + (+d.validite || 30) + ' jours. Conditions générales de prestation de services de BSM, BSM-CGPS-2026-001 version ' + CGPS_VERSION + ', dont les conditions particulières de la Gouvernance des risques R5 : jointes au contrat, disponibles sur simple demande.</p>';   /* patch 195 */
+  body += '</table><p style="font-size:11px;color:#4B5563;line-height:1.55;margin:8px 0 0"><b>Conditions.</b> Prix hors taxes' + (cur === "MGA" ? "" : ", en " + (cur === "USD" ? "dollars" : "euros") + " (politique de change BSM : taux du 1ᵉʳ du mois figés, clause ±5 %)") + '. ' + ((+d.paiementJours || 15) !== 15 ? 'Factures payables à ' + (+d.paiementJours) + ' jours. ' : '') + ((d.type === "acc" && (+d.preavisJours || 60) !== 60) ? 'Préavis de ' + (+d.preavisJours) + ' jours. ' : '') + 'Devis valable ' + (+d.validite || 30) + ' jours. Conditions générales de la Gouvernance des risques R5, BSM-CGPS-2026-001 version ' + CGPS_VERSION + ' : jointes à ce devis ; l’acceptation du devis vaut acceptation des conditions générales.</p>';   /* patch 195 */
   return body;
 }
 function r5DevisDoc(d) {
   var c = (DB.clients || []).find(function (x) { return x.id === d.clientId; }) || {};
   return docChrome(r5DevisBody(d), { title: "Devis — Gouvernance des risques — " + (c.company || ""), famille: "r5", typeLabel: "Devis", ref: d.ref || "", date: frLong(todayISO()), validite: (+d.validite || 30) + " jours", clientName: c.company || "",
-    clientContact: (typeof docClientSignataire === "function") ? docClientSignataire(c) : (c.contactName || ""), clientEmail: c.contactEmail || "", objet: "Gouvernance des risques — " + r5DevisTypeLibelle(d), signature: "compacte", marges: "10mm 16mm", piedCourt: true, serre: true });
+    clientContact: (typeof docClientSignataire === "function") ? docClientSignataire(c) : (c.contactName || ""), clientEmail: c.contactEmail || "", objet: "Gouvernance des risques — " + r5DevisTypeLibelle(d), signature: "compacte", marges: "10mm 16mm", piedCourt: true, serre: true, apres: cgDevisJointesHtml("r5") });
 }
 function printR5Devis(id) { var d = r5DevisParId(id); if (!d) { toast("Devis introuvable."); return; } openPrintable(r5DevisDoc(d), { cle: "r5devis:" + d.id, titre: "Devis " + (d.ref || "") }); }   /* patch 167 */
 function mailR5Devis(id) {
@@ -29095,11 +29306,11 @@ function mailR5Devis(id) {
 /* La carte du devis R5 sur la fiche, la même que celle du parc. */
 function r5DevisCardHtml(cid) {
   var c = (DB.clients || []).find(function (x) { return x.id === cid; }) || {}, d = r5DevisDe(cid);
-  if (!d) return '<div class="card" style="border-left:3px solid var(--gold)"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">🛡️ Gouvernance des risques — devis à créer</h2><div class="msub" style="margin:2px 0 0">Diagnostic 360° d’abord, ou accompagnement R5 directement : le périmètre fixe le prix au barème, les prix restent modifiables.</div></div><div><button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Accord de confidentialité réciproque, souvent signé avant le diagnostic">🔏 NDA' + (typeof r5NdaEtatCourt === "function" ? r5NdaEtatCourt(cid) : "") + '</button> <button class="cta sm" onclick="openR5Devis(\'' + esc(cid) + '\')">+ Créer le devis</button></div></div></div>';
+  if (!d) return '<div class="card" style="border-left:3px solid var(--gold)"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">🛡️ Gouvernance des risques — devis à créer</h2><div class="msub" style="margin:2px 0 0">Diagnostic 360° d’abord, ou accompagnement R5 directement : le périmètre fixe le prix au barème, les prix restent modifiables.</div></div><div><button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Le NDA part avec le contrat (Annexe 3). Un NDA seul, seulement si le prospect le demande avant le devis">🔏 NDA' + (typeof r5NdaEtatCourt === "function" ? (r5NdaEtatCourt(cid) || " sur demande") : "") + '</button> <button class="cta sm" onclick="openR5Devis(\'' + esc(cid) + '\')">+ Créer le devis</button></div></div></div>';
   var k = r5DevisCalc(d), cur = d.devise || "EUR";
   return '<div class="card" style="border-left:3px solid ' + (d.accepteLe ? "var(--green)" : "var(--gold)") + '"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">'
     + '<div><h2 style="margin:0">🛡️ Gouvernance des risques — devis</h2><div class="msub" style="margin:2px 0 0">' + esc(c.company || "") + ' · ' + esc(d.ref || "") + (d.emailedAt ? " · ✉️ envoyé le " + frDate(d.emailedAt) : " · pas encore envoyé") + (d.accepteLe ? " · ✓ accepté le " + frDate(d.accepteLe) + (d.contratRef ? " — contrat " + esc(d.contratRef) : "") : "") + '</div></div>'
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="cta ghost sm" onclick="openR5Devis(\'' + esc(cid) + '\',\'' + esc(d.id) + '\')">✎ Modifier</button><button class="cta ghost sm" onclick="printR5Devis(\'' + esc(d.id) + '\')">🖨 PDF</button><button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Accord de confidentialité réciproque : à produire, envoyer et faire signer — diagnostic et accompagnement seulement">🔏 NDA' + (typeof r5NdaEtatCourt === "function" ? r5NdaEtatCourt(cid) : "") + '</button>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="cta ghost sm" onclick="openR5Devis(\'' + esc(cid) + '\',\'' + esc(d.id) + '\')">✎ Modifier</button><button class="cta ghost sm" onclick="printR5Devis(\'' + esc(d.id) + '\')">🖨 PDF</button><button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Le NDA part avec le contrat (Annexe 3). Un NDA seul, seulement si le prospect le demande">🔏 NDA' + (typeof r5NdaEtatCourt === "function" ? (r5NdaEtatCourt(cid) || " sur demande") : "") + '</button>'
     + (d.accepteLe ? "" : '<button class="cta sm" onclick="mailR5Devis(\'' + esc(d.id) + '\')">✉️ Envoyer</button>' + (d.emailedAt ? '<button class="cta sm" onclick="ficheFaireAccepter(\'' + esc(cid) + '\',\'r5\')" title="Le dossier de signature part au client avec son espace ; à la signature, mission, facturation et démarrage suivent seuls">✓ Le client accepte</button>' : ""))
     + (d.accepteLe ? "" : '<button class="cta ghost sm" onclick="r5DevisSupprimer(\'' + esc(d.id) + '\')">🗑 Supprimer</button>') + '</div></div>'
     + '<div class="mini-list" style="margin-top:8px"><div class="li"><span>Formule</span><b>' + esc(r5DevisTypeLibelle(d)) + (d.type === "diag" ? " — l’accompagnement proposé en suite" : "") + '</b></div>'
@@ -29245,9 +29456,10 @@ function r5LancementCardHtml(cid) {
     var tx = m.factureTxId ? (DB.transactions || []).find(function (t) { return t.id === m.factureTxId; }) : null, ech = (DB.transactions || []).filter(function (t) { return mission && t.missionId === mission.id && t.sens === "entrant"; });
     var ligne = function (lib, etat, detail, geste) { return (typeof miseEnRouteLigne === "function") ? miseEnRouteLigne(lib, etat, detail, geste) : '<div class="li"><span>' + lib + '<br><span class="muet">' + detail + '</span></span><span>' + etat + geste + '</span></div>'; };
     corps = '<div class="mini-list">'
-      + (typeof r5NdaLigneHtml === "function" ? r5NdaLigneHtml(cid, ligne, ok, att, non, dir) : "") + ligne("<b>1 · Contrat</b>", m.contratSigneLe ? ok("signé le " + frDate(String(m.contratSigneLe).slice(0, 10))) : (m.contratEnvoyeLe ? att("à signer") : (m.statut === "contrat-prepare" ? att("à relire et envoyer") : ko("non envoyé"))),
+      + ligne("<b>1 · Contrat</b>", m.contratSigneLe ? ok("signé le " + frDate(String(m.contratSigneLe).slice(0, 10))) : (m.contratEnvoyeLe ? att("à signer") : (m.statut === "contrat-prepare" ? att("à relire et envoyer") : ko("non envoyé"))),
         (m.contratEnvoyeLe ? "envoyé le " + frDate(String(m.contratEnvoyeLe).slice(0, 10)) + " à " + esc(m.contratEnvoyeA || "") : "") + (m.contratSigneLe ? " · " + (m.signatureSource === "depot" ? "déposé dans l’espace" : m.signatureSource === "piece-jointe" ? "reçu en pièce jointe du courriel" : "marqué signé") : (m.contratEnvoyeLe ? " · relance automatique à sept jours" : "")),
         dir ? ((!m.contratSigneLe && k ? '<button class="cta sm" onclick="a1ContratMarquerSigne(\'' + esc(k.id) + '\')">✍ Marquer signé</button> ' : '') + (!m.contratSigneLe ? '<button class="cta ghost sm" onclick="r5RenvoyerContrat(\'' + esc(m.id) + '\')">' + (m.contratEnvoyeLe ? "✉️ Renvoyer" : "✉️ Envoyer") + '</button>' : '') + (k && k.onServer && typeof miseEnRouteVoirContrat === "function" ? ' <button class="cta ghost sm" onclick="miseEnRouteVoirContrat(\'' + esc(k.id) + '\')">👁</button>' : '')) : "")
+      + (typeof r5NdaLigneHtml === "function" ? r5NdaLigneHtml(cid, ligne, ok, att, non, dir) : "")
       + ligne("<b>2 · Facturation</b>", m.factureEnvoyeeLe ? ok("acompte facturé") : (m.bienvenueEnvoyeeLe ? ok("bienvenue envoyée") : (m.contratSigneLe ? (m.erreur ? ko("en échec") : att("en cours")) : non("après signature"))),
         (tx ? "facture " + esc(tx.invoiceNo || "") + " · " + esc(fmt(tx.amount, tx.currency)) + " HT" + (tx.status === "realise" ? " · réglée" : "") + "<br>" : "") + (ech.length ? ech.length + " échéance(s) posée(s) au financier" : "échéancier posé à la signature") + (m.erreur ? '<br><span style="color:#B91C1C">' + esc(m.erreur) + '</span>' : ''),
         dir && m.erreur ? '<button class="cta sm" onclick="r5Reprendre(\'' + esc(m.id) + '\')">↻ Reprendre</button>' : "")
@@ -29393,7 +29605,7 @@ function docEditionRetablir() {
   });
 }
 /* Les documents par clé : le devis du parc, la facture, la proposition, l'avenant, le contrat archivé. */
-function a1OfferDoc(o) { return docChrome(a1OfferBody(o), a1OfferDocOpt(o)); }
+function a1OfferDoc(o) { var opt = a1OfferDocOpt(o); opt.apres = cgDevisJointesHtml("parc"); return docChrome(a1OfferBody(o), opt); }   /* revue du 12/12/2026 : le devis part avec ses conditions générales */
 function invoiceDocRetouche(t, d) { return docAvecRetouche("facture:" + t.id, invoiceDoc(t, d)); }
 function propositionOuvrir(cid) {
   var o = (typeof a1PropositionOffre === "function") ? a1PropositionOffre(cid) : null; if (!o) { toast("Pas de devis d’abonnement : la proposition en vient."); return; }
@@ -29423,26 +29635,32 @@ function r5NdaOnb(cid) {
   var d = (typeof r5DevisDe === "function") ? r5DevisDe(cid) : null;
   return d ? r5DevisOnb(d) : { clientId: cid, type: "r5", sites: 1, branches: 1, crise: false, montant: 0, priceMode: "mensuel", prixMensuel: 0, dureeMois: 12, rythme: "mensuel", comite: "trimestriel", nEch: 0, paiement: "5050", delaiJours: 20, paiementJours: 15, preavisJours: 60, gifts: [], giftOther: "", devise: "EUR", remise: 0, remiseMode: "pct", deductionDiag: 0, missionId: "", formule: "", ref: "" };
 }
-/* Le NDA seul : la page « Accord de confidentialité réciproque » du dossier de signature, avec ses styles. */
+/* Le NDA seul (v2.0, revue du 12/12/2026) : seulement à la demande du prospect ; sinon il part avec le contrat, en Annexe 3.
+   Le texte est celui de ndaArticlesHtml, le même que l'annexe ; le programme suit le devis du client (R5 si rien). */
+function r5NdaProg(cid) {
+  var r5 = (DB.r5devis || []).some(function (d) { return d.clientId === cid; }), parc = (DB.a1offers || []).some(function (o) { return o.clientId === cid; });
+  return (parc && !r5) ? "parc" : (r5 && !parc) ? "r5" : "";
+}
 function r5NdaDoc(cid, ref) {
-  var c = (DB.clients || []).find(function (x) { return x.id === cid; }) || {}, o = r5NdaOnb(cid); o.ndaRef = ref || (r5NdaDe(cid) || {}).ref || "";
-  var tout = dossierSignatureHtml(o), style = (tout.match(/<style>[\s\S]*?<\/style>/) || [""])[0];
-  var pages = tout.split('<div class="doc'), nda = "";
-  for (var i = 1; i < pages.length; i++) if (/<h1>Accord de confidentialité réciproque<\/h1>/.test(pages[i])) { nda = '<div class="doc' + pages[i]; break; }
-  nda = nda.replace(/<\/body>[\s\S]*$/, "").replace(/^<div class="doc">/, '<div class="doc first">');
-  return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Accord de confidentialité — ' + esc(c.company || "") + '</title>' + style + '</head><body>' + nda + '</body></html>';
+  var c = (DB.clients || []).find(function (x) { return x.id === cid; }) || {};
+  return ndaSeulDoc(c, ref || (r5NdaDe(cid) || {}).ref || "", r5NdaProg(cid));
 }
 function r5NdaAssurer(cid, o) {
   var k = r5NdaDe(cid);
   if (!k) {
-    k = a1ContratEnregistrer(cid, "nda", nextRef("NDA", DB.a1contrats || []), "Accord de confidentialité réciproque — diagnostic et accompagnement");
+    k = a1ContratEnregistrer(cid, "nda", nextRef("NDA", DB.a1contrats || []), o ? "Accord de confidentialité réciproque — Annexe 3 du contrat" : "Accord de confidentialité réciproque — seul, à la demande du prospect");
     var c = (DB.clients || []).find(function (x) { return x.id === cid; }) || {};
     if (typeof serverEnabled !== "undefined" && serverEnabled && typeof fileServerPut === "function") { try { k.archivage = fileServerPut("contrat_" + k.id, "NDA — " + (c.company || ""), "text/html", "kbtext:" + r5NdaDoc(cid, k.ref)).then(function (ok) { if (ok) { k.onServer = true; try { save(); } catch (_e) { } } return ok; }, function () { return false; }); } catch (e) { } }
   }
   if (o) { k.envoyeDans = k.envoyeDans || "dossier"; o.ndaRef = k.ref; }
   return k;
 }
-async function r5NdaOuvrir(cid) {
+async function r5NdaOuvrir(cid, confirme) {
+  /* JB, 12/12 : le devis d'abord ; le NDA part avec le contrat. Un NDA seul ne se prépare qu'à la demande du prospect. */
+  if (!r5NdaDe(cid) && !confirme) {
+    confirmModal("Préparer un NDA seul ?", "Le NDA part normalement avec le contrat, en Annexe 3, une fois le devis accepté. Ne le préparer seul que si le prospect le demande avant le devis.", function () { closeModal(); r5NdaOuvrir(cid, true); });
+    return null;
+  }
   var k = r5NdaDe(cid) || r5NdaAssurer(cid); if (k.archivage) { try { await k.archivage; } catch (e) { } }
   save(); if (typeof refreshAll === "function") { try { refreshAll(); } catch (_e) { } }
   openPrintable(r5NdaDoc(cid, k.ref), { cle: "nda:" + k.id, titre: "NDA " + (k.ref || "") });
@@ -29452,10 +29670,10 @@ function r5NdaEnvoyer(kid) {
   var k = (DB.a1contrats || []).find(function (x) { return x.id === kid && x.type === "nda"; }); if (!k) { toast("NDA introuvable."); return; }
   var c = (DB.clients || []).find(function (x) { return x.id === k.clientId; }), to = (c && c.contactEmail) || "";
   if (!to) { toast("Renseigne l’e-mail du client dans sa fiche."); return; }
-  confirmModal("Envoyer l’accord de confidentialité ?", "Destinataire : " + esc(to) + " — " + esc(k.ref || ""), async function () {
+  confirmModal("Envoyer l’accord de confidentialité seul ?", "À faire seulement si le prospect l’a demandé : sinon il part avec le contrat. Destinataire : " + esc(to) + " — " + esc(k.ref || ""), async function () {
     closeModal();
     var doc = docAvecRetouche("nda:" + k.id, r5NdaDoc(k.clientId, k.ref)), A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
-    var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Veuillez trouver ci-joint notre <b>accord de confidentialité réciproque</b> (' + esc(k.ref || "") + ') : il couvre tout ce que nous échangerons, dès maintenant et pendant cinq ans après la fin de notre relation.</p><p>Un exemplaire signé en retour suffit — en réponse à ce message ou déposé dans votre espace.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+    var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Comme vous nous l’avez demandé, veuillez trouver ci-joint notre <b>accord de confidentialité réciproque</b> (' + esc(k.ref || "") + ') : il couvre tout ce que nous échangerons, dès maintenant et pendant cinq ans après la fin de notre relation. Si nous travaillons ensemble, le contrat le reprendra tel quel.</p><p>Un exemplaire signé en retour suffit, en réponse à ce message ou déposé dans votre espace.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
     try {
       await bsmClientMail({ to: to, subject: "[BSM] Accord de confidentialité — " + (c.company || ""), html: corps, pdfHtml: doc, pdfName: k.ref || "NDA", client: c.company || "", clientId: k.clientId, categorie: "r5-nda", contratId: k.id });
       k.envoyeLe = new Date().toISOString(); k.envoyeA = to; save(); if (typeof refreshAll === "function") refreshAll(); toast("NDA envoyé à " + to + " ✅");
@@ -29469,18 +29687,18 @@ function r5NdaSigne(k, source, jour) {
   if (c) { c.ndaSigned = true; c.ndaDate = k.signeLe; }
   return true;
 }
-function r5NdaEtatCourt(cid) { var k = r5NdaDe(cid); return k ? (k.signeLe ? " · signé" : ((k.envoyeLe || k.envoyeDans) ? " · à signer" : " · à envoyer")) : ""; }
+function r5NdaEtatCourt(cid) { var k = r5NdaDe(cid); return k ? (k.signeLe ? " · signé" : ((k.envoyeLe || k.envoyeDans) ? " · à signer" : " · préparé")) : ""; }
 function r5NdaGestesHtml(k) {
   var dir = typeof isDirection !== "function" || isDirection(); if (!k) return "";
   return '<button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(k.clientId) + '\')" title="Relire, modifier, imprimer">👁</button>'
-    + (dir && !k.signeLe ? '<button class="cta ghost sm" onclick="r5NdaEnvoyer(\'' + esc(k.id) + '\')">✉️ ' + ((k.envoyeLe || k.envoyeDans) ? "Renvoyer" : "Envoyer") + '</button><button class="cta sm" onclick="a1ContratMarquerSigne(\'' + esc(k.id) + '\')">✍ Marquer signé</button>' : "");
+    + (dir && !k.signeLe ? (k.envoyeDans && !k.envoyeLe ? '' : '<button class="cta ghost sm" onclick="r5NdaEnvoyer(\'' + esc(k.id) + '\')" title="Seulement à la demande du prospect">✉️ ' + (k.envoyeLe ? "Renvoyer" : "Envoyer seul") + '</button>') + '<button class="cta sm" onclick="a1ContratMarquerSigne(\'' + esc(k.id) + '\')">✍ Marquer signé</button>' : "");
 }
 function r5NdaLigneHtml(cid, ligne, ok, att, non, dir) {
   var k = r5NdaDe(cid);
   var etat = !k ? non("à produire") : (k.signeLe ? ok("signé le " + frDate(String(k.signeLe).slice(0, 10))) : ((k.envoyeLe || k.envoyeDans) ? att("à signer") : att("à envoyer")));
-  var detail = "accord de confidentialité réciproque, cinq ans — diagnostic et accompagnement, jamais le parc" + (k ? " · " + esc(k.ref || "") + (k.envoyeLe ? " · envoyé le " + frDate(String(k.envoyeLe).slice(0, 10)) : (k.envoyeDans ? " · parti dans le dossier de signature" : "")) + (k.signeLe && k.signatureSource === "dossier" ? " · signé avec le dossier" : "") : "");
-  var gestes = dir ? (k ? r5NdaGestesHtml(k) : '<button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')">🔏 Préparer le NDA</button>') : "";
-  return ligne("<b>0 · Confidentialité (NDA)</b>", etat, detail, gestes);
+  var detail = "accord de confidentialité réciproque, cinq ans — Annexe 3 du contrat" + (k ? " · " + esc(k.ref || "") + (k.envoyeLe ? " · envoyé le " + frDate(String(k.envoyeLe).slice(0, 10)) : (k.envoyeDans ? " · parti dans le dossier de signature" : "")) + (k.signeLe && k.signatureSource === "dossier" ? " · signé avec le dossier" : "") : "");
+  var gestes = dir ? (k ? r5NdaGestesHtml(k) : '<button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Seulement à la demande du prospect">🔏 NDA seul</button>') : "";
+  return ligne("<b>1 bis · Confidentialité (NDA, Annexe 3)</b>", etat, detail, gestes);
 }
 
 /* ===== L'ONGLET « CIRCUIT » DE LA FICHE CLIENT (patch 168, v6.99.71, 15/10/2026) ==============================================
@@ -29520,10 +29738,10 @@ function circuitEtapesR5(c) {
   var d = modeAcc ? dAcc : (dDiag || dAcc), diag = !modeAcc, accDevis = !!dAcc;
   var encore = c.diagBridgeUntil && new Date(c.diagBridgeUntil) >= new Date(todayISO());
   var etapes = [
-    { lib: "NDA", fait: !!(kn && kn.signeLe) || !!c.ndaSigned, detail: kn ? esc(kn.ref || "") + (kn.signeLe ? " · signé le " + frDate(String(kn.signeLe).slice(0, 10)) : ((kn.envoyeLe || kn.envoyeDans) ? " · à signer" : " · à envoyer")) : (c.ndaSigned ? "signé" + (c.ndaDate ? " le " + frDate(c.ndaDate) : "") : "confidentialité réciproque, à produire") },
     { lib: "Devis", fait: !!(d && d.emailedAt) || legacyEnvoye, detail: d ? esc(d.ref || "") + " · " + (d.type === "acc" ? "accompagnement" : "diagnostic d’abord") + (d.emailedAt ? " · envoyé le " + frDate(d.emailedAt) : " · pas encore envoyé") : (legacyEnvoye ? "dossier envoyé avant le circuit" : "pas de devis") },
     { lib: "Accepté", fait: !!(d && d.accepteLe) || legacySigne, detail: d && d.accepteLe ? "le " + frDate(d.accepteLe) : "un mot du client suffit" },
     { lib: "Contrat", fait: !!(k && k.signeLe) || legacySigne, detail: k ? esc(k.ref || "") + (k.signeLe ? " · signé le " + frDate(k.signeLe) : (m && m.contratEnvoyeLe ? " · envoyé le " + frDate(String(m.contratEnvoyeLe).slice(0, 10)) + ", à signer" : " · produit, à relire et envoyer")) : (legacySigne ? esc(c.contractType || "") + " · " + frDate(c.signatureDate) : "dossier de signature, part à l’acceptation") },
+    { lib: "NDA", fait: !!(kn && kn.signeLe) || !!c.ndaSigned, detail: kn ? esc(kn.ref || "") + (kn.signeLe ? " · signé le " + frDate(String(kn.signeLe).slice(0, 10)) : ((kn.envoyeLe || kn.envoyeDans) ? " · à signer" : " · à envoyer")) : (c.ndaSigned ? "signé" + (c.ndaDate ? " le " + frDate(c.ndaDate) : "") : "part avec le contrat (Annexe 3)") },
     { lib: diag ? "Diagnostic 360°" : "Accompagnement R5", fait: !!(mission && /termin/i.test(mission.status || "")), detail: mission ? esc(mission.ref || "") + (/termin/i.test(mission.status || "") ? " · terminé" : " · en cours" + (diag && m && m.contrat ? " · rapport sous " + (+m.contrat.delaiJours || 20) + " j ouvrés" : "")) : "mission créée à la signature" }];
   if (diag) etapes.push({ lib: "→ Accompagnement", fait: accDevis, detail: accDevis ? "devis " + esc(dAcc.ref || "") + (dAcc.emailedAt ? " envoyé le " + frDate(dAcc.emailedAt) : " préparé, à envoyer") : (c.diagBridgeUntil ? "diagnostic déduit (" + esc(fmt(c.diagBridgeAmount || 0, c.diagBridgeCurrency || "EUR")) + ") jusqu’au " + frDate(c.diagBridgeUntil) + (encore ? "" : " — fenêtre fermée") : "après le rapport du diagnostic") });
   return circuitEtatsPoser(etapes);
@@ -38382,12 +38600,9 @@ function a1ContratParcDoc(o) {
   var A = function (t, corps) { return '<h2 class="docsec">' + t + '</h2>' + corps; };
   var lig = function (g, d) { return '<tr><td style="padding:5px 8px;border-bottom:1px solid #E9E5DA;color:#6B7280;width:44%">' + g + '</td><td style="padding:5px 8px;border-bottom:1px solid #E9E5DA"><b>' + d + '</b></td></tr>'; };
 
-  var body = '<h1 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;margin:0 0 6px">Conditions particulières — Suivi de parc</h1>' + (o.ref ? '<div style="font-size:11px;color:#6B7280;margin:0 0 8px">Référence du contrat : <b>' + esc(o.ref) + '</b></div>' : '')
-    + '<div style="font-size:11.5px;color:#6B7280;line-height:1.6;margin-bottom:6px">Entre <b>' + esc(I.legal) + '</b> ' + esc(I.forme)
-    + ', NIF ' + esc(I.nif) + ', STAT ' + esc(I.stat) + ', siège ' + esc(I.adr)
-    + ', exerçant sous le nom commercial <b>' + esc(I.cab) + '</b>, ci-après « BSM »,<br>et '
-    + clientIdentiteHtml(c)   // patch 76 : forme, NIF, STAT, siège, signataire — depuis la fiche client, « à compléter » sinon
-    + ', ci-après « le Client ».</div>'
+  /* Revue du 12/12/2026 : variante A, annexes 1 à 6 dans l'ordre fixe, rien d'un autre programme. */
+  var D = frLong(todayISO()) || frDate(todayISO()), kn = (typeof r5NdaDe === "function") ? r5NdaDe(c.id) : null;
+  var body = jurPartiesHtml(c)   // patch 76 : forme, NIF, STAT, siège, signataire — depuis la fiche client, « à compléter » sinon
 
     + A("Article 1 — Objet", '<p><b>Suivi de parc</b> : BSM assure, dans la durée, la collecte structurée, le contrôle et '
       + 'l\'analyse des données d\'exploitation du parc du Client — véhicules, groupes électrogènes et engins de chantier — et remet chaque mois '
@@ -38399,7 +38614,7 @@ function a1ContratParcDoc(o) {
       + lig("Total machines suivies", String(n))
       + lig("Période de référence", "Mois civil")
       + lig("Sites concernés", esc(o.sites || "[·]")) + '</table>'
-      + '<p style="margin-top:8px">Le périmètre est celui des machines <b>nommément listées en annexe 2</b>. '
+      + '<p style="margin-top:8px">Le périmètre est celui des machines <b>nommément listées à l\'Annexe 6</b>. '
       + 'Une machine ajoutée entre dans le suivi et dans la facturation au mois suivant sa déclaration, au prix de son type (article 4) ; une machine cédée en sort au mois suivant sa déclaration. '
       + (oGps > 0 ? '<b>Géolocalisation (option retenue) :</b> ' + (oGps) + ' machine' + (oGps > 1 ? 's' : '') + ' reçoi' + (oGps > 1 ? 'vent' : 't') + ' un boîtier GPS fourni, posé et entretenu par le prestataire désigné par BSM, dans les ' : '<b>Géolocalisation :</b> option non retenue à la signature ; elle peut être ajoutée par avenant, par machine équipée. Le cas échéant, les boîtiers sont posés dans les ') + ((typeof gpsPrestataire === "function" && +gpsPrestataire().delaiJours) || 10) + ' jours suivant la signature ; les boîtiers restent la propriété de BSM ou de son prestataire et sont déposés au terme du contrat.</p>'
       + '<p style="margin-top:6px;font-size:11.5px;color:#6B7280"><b>Hors périmètre :</b> '
@@ -38426,8 +38641,8 @@ function a1ContratParcDoc(o) {
 
     + A("Article 5 — Durée, reconduction, résiliation",
       '<p>Conclu pour <b>' + o.duree + ' mois</b> à compter du <b>' + (o.debut ? frDate(o.debut) : "[date]") + '</b>, '
-      + 'reconductible par accord exprès. Chaque partie peut y mettre fin à l\'échéance par écrit avec accusé de réception, '
-      + 'moyennant un préavis de <b>' + o.preavis + ' mois</b>.</p>'
+      + 'puis reconduit tacitement par périodes de 12 mois, sauf dénonciation écrite, avec accusé de réception, '
+      + '<b>' + (o.preavis || 3) + ' mois</b> avant l\'échéance (conditions générales, condition P5).</p>'
       + '<p>En cas de résiliation anticipée par le Client sans manquement de BSM, les mensualités restant à courir demeurent dues. '
       + 'En cas de manquement de BSM constaté et non corrigé sous trente jours après mise en demeure, le Client résilie sans indemnité.</p>')
 
@@ -38451,8 +38666,8 @@ function a1ContratParcDoc(o) {
 
     + A("Article 8 — Confidentialité, données, personnes",
       '<p>Les données transmises sont traitées aux <b>seules fins du présent contrat</b>. Elles ne sont ni cédées, ni exploitées à '
-      + 'd\'autres fins, ni communiquées à un tiers autre que les prestataires nommés à l\'article 9. Un accord de confidentialité est signé '
-      + 'préalablement à toute transmission ; la protection des données est réglée à l\'article 9.</p>'
+      + 'd\'autres fins, ni communiquées à un tiers autre que les prestataires techniques décrits à l\'article 9. L\'accord de confidentialité réciproque (Annexe 3) s\'applique ; '
+      + 's\'il a été signé avant le présent contrat, il est repris tel quel. La protection des données est réglée à l\'article 9.</p>'
       + '<p><b>Aucune comparaison nominative.</b> BSM suit les parcs de plusieurs clients, y compris dans un même secteur d\'activité. '
       + 'Les données d\'un client ne servent jamais à établir un classement, un comparatif ou une référence identifiant un autre client. '
       + 'Aucun chiffre du Client ne figure dans un document remis à un tiers, sous quelque forme que ce soit.</p>'
@@ -38464,28 +38679,32 @@ function a1ContratParcDoc(o) {
       + 'des systèmes de BSM, qui en délivre attestation.</p>')
 
     + A("Article 9 — Protection des données", a1ContratDonneesHtml(c))   // patch 76
-    + A("Article 10 — Renvoi",
-      '<p>Pour tout ce qui n\'est pas prévu aux présentes, les <b>Conditions Générales de Prestation de Services</b> de BSM (Annexe 1) '
-      + 's\'appliquent. En cas de contradiction, les présentes conditions particulières prévalent. '
-      + '<b>L\'exclusivité sectorielle prévue par les Conditions Générales ne s\'applique pas au suivi de parc</b>, '
-      + 'dont la nature récurrente et la protection décrite à l\'article 8 permettent l\'exercice auprès de plusieurs opérateurs d\'un même secteur.</p>')
+    + A("Article 10 — Documents contractuels",
+      '<p>Font partie intégrante des présentes : les conditions générales et les conditions particulières du Programme de parc (Annexe 1), '
+      + 'la charte de sécurité des données (Annexe 2), l\'accord de confidentialité (Annexe 3), le périmètre des accès en ligne (Annexe 4), '
+      + 'l\'accord de protection des données (Annexe 5) et la liste nominative des machines suivies (Annexe 6). Pour tout ce qui n\'est pas prévu aux présentes, '
+      + 'les conditions générales s\'appliquent ; en cas de contradiction, les présentes prévalent. <b>Pas d\'exclusivité sectorielle</b> (conditions générales, condition P7) : '
+      + 'la protection décrite à l\'article 8 permet à BSM de suivre plusieurs opérateurs d\'un même secteur.</p>')
+    + A("Article 11 — Signature",
+      '<p>Le présent contrat et ses annexes peuvent être signés à la main puis scannés, ou électroniquement ; l\'exemplaire signé par les deux parties fait foi. '
+      + 'La signature du contrat vaut signature de l\'accord de confidentialité (Annexe 3) et de l\'accord de protection des données (Annexe 5) lorsqu\'ils sont paraphés.</p>')
 
-    + '<div style="margin-top:26px;display:flex;gap:24px">'
-    + '<div style="flex:1;border:1px solid #D8D2C4;border-radius:6px;padding:12px;min-height:88px">'
-    + '<div style="font-size:9.5px;font-weight:700;color:#111827;text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Pour le Client — bon pour accord</div>'
-    + '<div style="color:#A08F6A;font-size:11.5px">Nom et qualité : ……………………<br><br>Date : …………<br><br>Signature et cachet :</div></div>'
-    + '<div style="flex:1;border:1px solid #D8D2C4;border-radius:6px;padding:12px;min-height:88px">'
-    + '<div style="font-size:9.5px;font-weight:700;color:#111827;text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Pour ' + esc(I.legal) + '</div>'
-    + '<div style="color:#A08F6A;font-size:11.5px">' + esc(docIdentity().nom || "") + (docIdentity().titre ? ", " + esc(docIdentity().titre) : "") + '<br><br>Date : …………<br><br>Signature et cachet :</div></div></div>'
+    + '<p style="margin-top:10px">Fait à Antananarivo, le ' + esc(D) + ', en deux exemplaires originaux, ou signé électroniquement.</p>'
+    + jurSigHtml(c) + '<div class="jpar">Paraphes — Client : ………… · BSM : …………</div>';
 
-    + '<p style="margin-top:14px;font-size:10.5px;color:#6B7280">Document émis le ' + frDate(todayISO())
-    + ' · Annexe 1 : Conditions Générales de Prestation de Services · Annexe 2 : liste nominative des machines suivies · Annexe 3 : Charte de sécurité des données</p>'
-    + a1ContratAnnexe1Html(I) + a1ContratAnnexeMachines(o, c) + a1ContratAnnexe3Html();   // patch 63 puis 76 : annexes 1, 2 et 3 jointes, chacune sur sa page
-
-  return docChrome(body, { title: "Conditions particulières — Suivi de parc — " + (c.company || ""), typeLabel: "Contrat de suivi de parc", clientName: c.company || "", clientContact: docClientSignataire(c), objet: "Contrat de suivi de parc — " + (o.veh + o.gen) + " machine" + ((o.veh + o.gen) > 1 ? "s" : "") + ", abonnement mensuel" + (o.mer ? ", mise en route" : "") });
+  var machines = a1ContratAnnexeMachines(o, c).replace('<div style="page-break-before:always;break-before:page"></div>', '');
+  var ref = o.ref || "BSM-CSP";
+  var pages = '<div class="doc first">' + jurHd("Contrat de suivi de parc", ref, "2.0", D)
+    + jurTitre("Programme de parc", "Conditions particulières — Suivi de parc", "Référence " + esc(ref) + " · établies le " + esc(D))
+    + docVirgules(body) + jurFtHtml("Contrat de suivi de parc") + '</div>'
+    + cgAnnexePage("parc") + charteAnnexePage("parc")
+    + ndaAnnexePage("parc", c, { ref: o.ndaRef || (kn && kn.ref) || "", signeLe: (kn && kn.signeLe && kn.signatureSource !== "dossier") ? kn.signeLe : "" }, ref)
+    + accesParcAnnexePage(c) + dpaAnnexePage("parc", c)
+    + '<div class="doc">' + jurHd("Annexe 6 · Machines suivies", ref, "", "") + machines + jurFtHtml("Annexe 6 — Liste nominative des machines suivies") + '</div>';
+  return jurDocument("Conditions particulières — Suivi de parc — " + (c.company || ""), pages);
 }
 
-/* ===== ANNEXE 2 DU CONTRAT DE SUIVI — la liste nominative des machines (patch 63, 23/09/2026) =========
+/* ===== ANNEXE 6 (ex-annexe 2) DU CONTRAT DE SUIVI — la liste nominative des machines (patch 63, 23/09/2026) =========
    L'article 2 renvoyait à une annexe que le document ne produisait pas (constat de JB sur le contrat test
    ASSISTANCE PLUS). Elle sort maintenant avec le contrat, sur sa propre page : les machines de la base pour
    ce client, plaque par plaque. Aucun conducteur n'y figure — l'annexe est signée par le client et peut
@@ -38509,7 +38728,7 @@ function a1ContratAnnexeMachines(o, c) {
            : '<p style="font-size:11.5px;color:#6B7280">Aucune machine de ce type dans le périmètre.</p>');
   };
   return '<div style="page-break-before:always;break-before:page"></div>'
-    + '<h2 class="docsec">Annexe 2 — Liste nominative des machines suivies</h2>'
+    + '<h2 class="docsec">Annexe 6 — Liste nominative des machines suivies</h2>'
     + '<p style="font-size:11.5px;color:#6B7280">Périmètre du contrat de suivi de parc conclu avec <b>' + esc(c.company || "") + '</b>, arrêté au ' + frDate(todayISO()) + '. Toute entrée ou sortie de machine se constate par avenant ou à la date anniversaire (article 4). Cette liste ne nomme aucune personne.</p>'
     + ecart
     + tbl("Véhicules", th("N°") + th("Immatriculation") + th("Marque et modèle") + th("Type") + th("Énergie") + th("Site"), lv, veh.length)
@@ -38524,7 +38743,8 @@ function a1ContratPonctuelDoc(o){
   var n = o.veh + o.gen, prix = fmt(o.prix, o.devise) + " HT";
   var A = function(t, corps){ return '<h2 class="docsec">' + t + '</h2>' + corps; };
   var lig = function(g, d){ return '<tr><td style="padding:5px 8px;border-bottom:1px solid #E9E5DA;color:#6B7280;width:44%">' + g + '</td><td style="padding:5px 8px;border-bottom:1px solid #E9E5DA"><b>' + d + '</b></td></tr>'; };
-  var body = '<h1 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;margin:0 0 6px">Conditions particulières — Programme de parc (ancienne formule ponctuelle)</h1>'
+  var body = '<div style="background:#FFF7E6;border:1px solid #E9C46A;border-radius:12px;padding:8px 12px;margin:0 0 10px;font-size:11.5px;color:#7A5A12"><b>Ancienne formule.</b> Ce document ne sert plus qu’aux offres déjà émises ; les nouvelles offres de parc sont des abonnements de suivi. Les annexes citées sont celles en vigueur à la date d’émission de l’offre.</div>'
+    + '<h1 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;margin:0 0 6px">Conditions particulières — Programme de parc (ancienne formule ponctuelle)</h1>'
     + '<div style="font-size:11.5px;color:#6B7280;line-height:1.6;margin-bottom:6px">Entre <b>' + esc(I.legal) + '</b> ' + esc(I.forme)
     + ', NIF ' + esc(I.nif) + ', STAT ' + esc(I.stat) + ', siège ' + esc(I.adr)
     + ', exerçant sous le nom commercial <b>' + esc(I.cab) + '</b>, ci-après « BSM »,<br>et '
@@ -45083,25 +45303,31 @@ function bridgeWatch(){
 
 /* ---- Le Dossier de signature : un seul document PDF relié, chaque pièce sur sa page ---- */
 function dossierSignatureHtml(o){
+  /* Revue du 12/12/2026 (variante A) : le dossier d'UN programme, ses annexes dans l'ordre fixe 1 à 5, rien d'un autre programme.
+     Diagnostic 360° et contrat-cadre R5 : conditions générales R5. Ancienne formule ponctuelle du parc : conditions générales du parc. */
   const c=DB.clients.find(x=>x.id===o.clientId)||{}; const I=bsmIdent(); const k=onbCalc(o); ensureFiches();
   const D=frLong(todayISO())||frDate(todayISO());
+  const prog=o.type==="a1"?"parc":"r5";
   const acc=c.fichesAccess==="ALL"?DB.fiches.map(f=>f.ref+" — "+f.titre):(Array.isArray(c.fichesAccess)?c.fichesAccess.map(r=>{const f=DB.fiches.find(x=>x.ref===r);return f?f.ref+" — "+f.titre:r;}):[]);
   // Même QR que la carte métal : le lien du dirigeant, remis à la signature.
   let qr=""; try{ const u=lienDirection(c.id)||portalUrl(c.id); if(u&&typeof qrcode==="function"){ const q=qrcode(0,"M"); q.addData(u); q.make(); qr=q.createSvgTag({cellSize:3,margin:2,scalable:true}); } }catch(_e){}
-  const hd=(ref,ver)=>`<div class="dhd"><div><div class="dcab">${esc(I.cab)}</div><div class="dtag">Risk Governance · Operational Resilience · Crisis Management</div></div><div class="dmeta">${esc(I.legal)} ${esc(I.forme)} — NIF ${esc(I.nif)} · STAT ${esc(I.stat)}<br>${esc(I.adr)}<br>Réf. <b>${esc(ref)}</b> · v${esc(ver)} — ${esc(D)}</div></div>`;
-  const dft=t=>`<div class="dft">« ${esc(I.cab)} » est le nom commercial de ${esc(I.legal)} ${esc(I.forme)} — NIF ${esc(I.nif)} · STAT ${esc(I.stat)} — ${esc(I.adr)} · ${esc(t)} · Document confidentiel, propriété exclusive de ${esc(I.legal)} ${esc(I.forme)}</div>`;
-  const sig=`<div class="sig"><div><b>Pour ${esc(I.legal)} ${esc(I.forme)}</b> (${esc(I.cab)})<br>${esc(I.nom||"")}${I.titre?", "+esc(I.titre):""}<br><br><br>Signature et cachet :</div><div><b>Pour ${esc(c.company||"le Client")}</b><br>${esc(c.contactName||"[Nom, qualité]")}<br><br><br>Signature et cachet :</div></div>`;
+  const code=((c.company||"CLI").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,3));
+  const refContrat=o.ref||(o.type==="diag"?("BSM-D360-"+(new Date().getFullYear())+"-"+code):o.type==="a1"?("BSM-PARC-"+(new Date().getFullYear())+"-"+code):("BSM-CC-"+(new Date().getFullYear())+"-"+code));
+  const kn=(typeof r5NdaDe==="function")?r5NdaDe(c.id):null;
+  const ndaInfo={ref:o.ndaRef||(kn&&kn.ref)||"", signeLe:(kn&&kn.signeLe&&kn.signatureSource!=="dossier")?kn.signeLe:""};
   const giftsAll=(o.gifts||[]).concat((o.giftOther||"").trim()?[o.giftOther.trim()]:[]);
-  const remRows=(k.rem||k.ded)?`<tr><td>Prix catalogue</td><td>${fmt(k.brut,o.devise)} HT</td></tr>${k.rem?`<tr><td>Remise commerciale${o.remiseMode==="pct"?" ("+o.remise+" %)":""}</td><td style="color:#2F855A"><b>− ${fmt(k.rem,o.devise)}</b></td></tr>`:""}${k.ded?`<tr><td>Diagnostic 360° déjà réglé — déduit</td><td style="color:#2F855A"><b>− ${fmt(k.ded,o.devise)}</b></td></tr>`:""}`:"";
-  const giftRows=giftsAll.length?`<tr><td>🎁 Services inclus sans supplément</td><td><b>${giftsAll.map(esc).join("<br>")}</b> — <span style="color:#2F855A">OFFERT</span></td></tr>`:"";
+  const remRows=(k.rem||k.ded)?`<tr><td>Prix catalogue</td><td>${fmt(k.brut,o.devise)} HT</td></tr>${k.rem?`<tr><td>Remise commerciale${o.remiseMode==="pct"?" ("+o.remise+" %)":""}</td><td style="color:#2F855A"><b>− ${fmt(k.rem,o.devise)}</b></td></tr>`:""}${k.ded?`<tr><td>Diagnostic 360° déjà réglé, déduit</td><td style="color:#2F855A"><b>− ${fmt(k.ded,o.devise)}</b></td></tr>`:""}`:"";
+  const giftRows=giftsAll.length?`<tr><td>Services inclus sans supplément</td><td><b>${giftsAll.map(esc).join("<br>")}</b> — <span style="color:#2F855A">offert</span></td></tr>`:"";
   const bridgeDate=frDate(isoPlus(todayISO(),90));
-  // Le document contractuel du dossier dépend du TYPE : contrat-cadre R5 (récurrent) ou conditions A1 (ponctuel).
   const perD=calcPerimetre(o.sites,o.branches,o.crise);
+  const sig=jurSigHtml(c), fait=`<p style="margin-top:10px">Fait à Antananarivo, le ${esc(D)}, en deux exemplaires originaux, ou signé électroniquement.</p>`;
+  const par=`<div class="jpar">Paraphes — Client : ………… · BSM : …………</div>`;
+  const annexesTxt=`les conditions générales et les conditions particulières de la Gouvernance des risques R5 (Annexe 1), la charte de sécurité des données (Annexe 2), l'accord de confidentialité (Annexe 3), le périmètre des accès en ligne (Annexe 4) et l'accord de protection des données (Annexe 5)`;
   /* patch 171 : la fenêtre de déduction court depuis la remise du rapport (r5DiagnosticRemis), plus depuis la signature */
   const contratDoc = (o.type==="diag") ? `
-<div class="doc">${hd(o.ref||("BSM-D360-"+(new Date().getFullYear())+"-"+((c.company||"CLI").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,3))),"1.0")}
-  <h1>Conditions particulières — Diagnostic 360°</h1>
-  <div class="sub">Entre <b>${esc(I.legal)}</b>, ${esc(I.forme)}, NIF ${esc(I.nif)}, STAT ${esc(I.stat)}, siège ${esc(I.adr)}, exerçant sous le nom commercial « ${esc(I.cab)} », représentée par ${esc(I.nom||"")} (« BSM »)<br>et <b>${esc(c.company||"[CLIENT]")}</b>${c.sector?" — secteur "+esc(c.sector):""}, représentée par <b>${esc(c.contactName||"[représentant]")}</b> (« le Client ») — rattachées aux CGPS (Annexe 1)</div>
+<div class="doc">${jurHd("Conditions particulières",refContrat,"1.1",D)}
+  ${jurTitre("Gouvernance des risques R5","Conditions particulières — Diagnostic 360°","Référence "+esc(refContrat)+" · établies le "+esc(D))}
+  ${jurPartiesHtml(c)}
   <h2>Article 1 — Objet</h2><p>Diagnostic 360° de la gouvernance des risques du Client selon la <b>Méthode R5</b> : révélation des risques non formulés, clarification des risques connus, enseignements tirés des incidents subis, et hiérarchisation des priorités de traitement.</p>
   <h2>Article 2 — Périmètre</h2>
   <table><tr><td>Sites couverts</td><td><b>${perD.sites}</b></td></tr>
@@ -45110,140 +45336,105 @@ function dossierSignatureHtml(o){
   <tr><td>Charge prévisionnelle</td><td>${perD.diagJours} jours d'intervention</td></tr></table>
   <p style="margin-top:8px">Toute extension du périmètre (site ou branche supplémentaire) fait l'objet d'un avenant chiffré selon le même barème. <b>Aucune extension n'est engagée sans accord écrit préalable.</b></p>
   <h2>Article 3 — Livrables</h2><p>Un <b>rapport de diagnostic</b> remettant : la cartographie des risques identifiés, leur cotation, les interdépendances relevées, et les priorités de traitement recommandées. Remise sous <b>${o.delaiJours||20} jours ouvrés</b> à compter du dernier entretien. <b>Le rapport devient la propriété du Client</b> ; la Méthode R5 et les outils qui l'ont produit demeurent ceux de BSM.</p>
-  <h2>Article 4 — Prix & paiement</h2>
+  <h2>Article 4 — Prix et paiement</h2>
   <table>${remRows}<tr><td><b>Prix ferme HT</b></td><td><b>${fmt(k.m,o.devise)}</b></td></tr>
   <tr><td>À la commande</td><td><b>${fmt(k.ac,o.devise)}</b>${o.paiement==="5050"?" — solde <b>"+fmt(k.solde,o.devise)+"</b> à la remise du rapport":" (intégral)"}</td></tr></table>
-  <p style="margin-top:8px">Prix <b>ferme et définitif</b> pour le périmètre de l'article 2. Le diagnostic démarre à l'encaissement du premier versement.</p>
+  <p style="margin-top:8px">Prix <b>ferme et définitif</b> pour le périmètre de l'article 2. Le diagnostic démarre à l'encaissement du premier versement (conditions générales, article 3).</p>
   <h2>Article 5 — Déduction en cas d'accompagnement</h2>
   <p><b>Le prix du présent diagnostic est intégralement déduit</b> de la première année d'accompagnement R5, à condition que celui-ci démarre <b>dans les ${BAREME_R5.passerelleJours} jours qui suivent la remise du rapport de diagnostic</b>.</p>
-  <p style="margin-top:6px">Cette déduction <b>s'acquiert mois par mois sur ${BAREME_R5.deductionMois} mois</b> d'accompagnement. En cas d'arrêt avant ce terme, la part non acquise est refacturée au prorata des mois restants. <i>Exemple : diagnostic de ${fmt(k.m,o.devise)}, arrêt au 5ᵉ mois — ${fmt(Math.round(k.m*7/12),o.devise)} refacturés.</i></p>
+  <p style="margin-top:6px">Cette déduction <b>s'acquiert mois par mois sur ${BAREME_R5.deductionMois} mois</b> d'accompagnement. En cas d'arrêt avant ce terme, la part non acquise est refacturée au prorata des mois restants. <i>Exemple : diagnostic de ${fmt(k.m,o.devise)}, arrêt au 5ᵉ mois : ${fmt(Math.round(k.m*7/12),o.devise)} refacturés.</i></p>
   <h2>Article 6 — Absence d'engagement de suite</h2><p><b>Le présent contrat n'emporte aucune obligation de poursuivre.</b> Le Client reste libre d'exploiter le rapport par ses propres moyens. BSM ne conserve aucun droit de suite sur les mesures qu'il déciderait de mettre en œuvre seul.</p>
   <h2>Article 7 — Obligations du Client</h2><p>Accès aux sites et aux interlocuteurs des cinq niveaux ; informations exactes ; désignation d'un interlocuteur décisionnaire. <b>La qualité du diagnostic dépend de l'accès réellement accordé au terrain</b> : tout refus d'accès est tracé au rapport.</p>
-  <h2>Article 8 — Nature de l'obligation</h2><p>BSM est tenue d'une <b>obligation de moyens</b>. Le diagnostic identifie et hiérarchise des risques ; il ne les supprime pas et ne garantit pas l'absence de sinistre. <b>« BSM propose, le Client décide »</b> — les recommandations sont des avis dont la mise en œuvre relève du Client.</p>
+  <h2>Article 8 — Nature de l'obligation</h2><p>BSM est tenue d'une <b>obligation de moyens</b>. Le diagnostic identifie et hiérarchise des risques ; il ne les supprime pas et ne garantit pas l'absence de sinistre. <b>« BSM propose, le Client décide »</b> : les recommandations sont des avis dont la mise en œuvre relève du Client.</p>
   <h2>Article 9 — Exclusivité sectorielle</h2><p>Pendant la durée du diagnostic et les ${BAREME_R5.passerelleJours} jours suivant sa remise, BSM n'engage pas de diagnostic pour un concurrent direct du Client sur le même secteur et le même territoire.</p>
-  <h2>Article 10 — Renvoi</h2><p>Pour tout ce qui n'est pas prévu ici, les <b>Conditions Générales de Prestation de Services</b> (Annexe 1) s'appliquent : confidentialité, propriété intellectuelle, responsabilité, droit applicable.</p>
-  <p style="margin-top:10px">Fait à Antananarivo, le ${esc(D)}, en deux exemplaires originaux.</p>${sig}
-  ${dft("Conditions particulières Diagnostic 360° v1.0")}</div>` : (o.type==="a1") ? `
-<div class="doc">${hd("BSM-PARC-"+(new Date().getFullYear())+"-"+((c.company||"CLI").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,3)),"1.0")}
-  <h1>Conditions particulières — Programme de parc (ancienne formule ponctuelle)</h1>
-  <div class="sub">Entre <b>${esc(I.legal)}</b>, ${esc(I.forme)}, NIF ${esc(I.nif)}, STAT ${esc(I.stat)}, siège ${esc(I.adr)}, exerçant sous le nom commercial « ${esc(I.cab)} », représentée par ${esc(I.nom||"")} (« BSM »)<br>et <b>${esc(c.company||"[CLIENT]")}</b>${c.sector?" — secteur "+esc(c.sector):""}, représentée par <b>${esc(c.contactName||"[représentant]")}</b> (« le Client ») — rattachées aux CGPS (Annexe 1)</div>
-  <h2>Article 1 — Objet</h2><p>Prestation ponctuelle d'analyse énergétique et d'exploitation (Programme de parc (ancienne formule ponctuelle)) : mesure des coûts réels, détection des dérives et gisements d'économie, recommandations chiffrées. Première étape du Programme de parc, sans obligation de suite : le contrat de suivi de parc en est la suite naturelle.</p>
+  <h2>Article 10 — Protection des données</h2>${donneesClauseHtml("r5")}
+  <h2>Article 11 — Documents contractuels</h2><p>Font partie intégrante des présentes ${annexesTxt}. Pour tout ce qui n'est pas prévu ici, les conditions générales s'appliquent ; en cas de contradiction, les présentes prévalent.</p>
+  ${fait}${sig}${par}
+  ${jurFtHtml("Conditions particulières Diagnostic 360° v1.1")}</div>` : (o.type==="a1") ? `
+<div class="doc">${jurHd("Conditions particulières",refContrat,"1.0",D)}
+  ${jurTitre("Programme de parc","Conditions particulières — analyse ponctuelle (ancienne formule)","Référence "+esc(refContrat)+" · établies le "+esc(D))}
+  <div class="jwarn"><b>Ancienne formule.</b> Ce document ne sert plus qu'aux offres déjà émises. Les nouvelles offres de parc sont des abonnements de suivi (contrat de suivi de parc).</div>
+  ${jurPartiesHtml(c)}
+  <h2>Article 1 — Objet</h2><p>Prestation ponctuelle d'analyse énergétique et d'exploitation : mesure des coûts réels, détection des dérives et gisements d'économie, recommandations chiffrées. Première étape du Programme de parc, sans obligation de suite : le contrat de suivi de parc en est la suite naturelle.</p>
   <h2>Article 2 — Formule et conditions financières</h2>
   <table><tr><th>Élément</th><th>Détail</th></tr>
-  <tr><td>Formule retenue</td><td><b>${esc((A1_FORMULES.find(f=>f.k===o.formule)||{}).label||"Programme de parc (ancienne formule ponctuelle)")}</b></td></tr>
+  <tr><td>Formule retenue</td><td><b>${esc((A1_FORMULES.find(f=>f.k===o.formule)||{}).label||"Analyse ponctuelle (ancienne formule)")}</b></td></tr>
   ${remRows}
   <tr><td>Prix net</td><td><b>${fmt(k.m,o.devise)} HT</b></td></tr>
-  <tr><td>Paiement</td><td>${o.paiement==="5050"?("50 % à la commande ("+fmt(k.ac,o.devise)+"), solde à la remise du rapport"):("<b>Intégral à la commande ("+fmt(k.m,o.devise)+")</b>")} — l'analyse démarre à l'encaissement</td></tr>
+  <tr><td>Paiement</td><td>${o.paiement==="5050"?("50 % à la commande ("+fmt(k.ac,o.devise)+"), solde à la remise du rapport"):("<b>Intégral à la commande ("+fmt(k.m,o.devise)+")</b>")} ; l'analyse démarre à l'encaissement</td></tr>
   <tr><td>Remise du rapport</td><td>Sous <b>${o.delaiJours} jours ouvrés</b> après réception complète des données et encaissement</td></tr>
   ${giftRows}</table>
   <h2>Article 3 — Crédit-passerelle vers le suivi de parc</h2>
   <div class="frame"><p><b>Si le Client signe un contrat de suivi de parc au plus tard le ${esc(bridgeDate)}</b> (90 jours après l'émission des présentes), <b>100 % du montant net réglé au titre de la présente analyse est déduit</b> de la mise en route du suivi de parc, puis, pour le solde éventuel, de ses premières mensualités. Sans suite, le rapport reste un livrable complet, définitivement acquis au Client.</p></div>
   <h2>Article 4 — Données, livrables, rattachement</h2>
-  <p>Le Client fournit sous 10 jours les factures d'énergie/carburant, relevés d'exploitation et caractéristiques des équipements — l'analyse repose sur ces données. Livrables : rapport exécutif PDF (archive) + version interactive en ligne (consultation personnelle révocable). La méthodologie du Programme de parc, ses modèles et ses outils demeurent la propriété exclusive de BSM. Pour tout le reste, les CGPS (Annexe 1) s'appliquent ; en cas de contradiction, les présentes prévalent.</p>
-  <p style="margin-top:10px">Fait à Antananarivo, le ${esc(D)}, en deux exemplaires originaux.</p>${sig}
-  ${dft("Conditions particulières Programme de parc (ancienne formule ponctuelle) v1.0")}</div>` : "";
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Dossier de signature — ${esc(c.company||"")}</title>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Raleway:wght@300;400;600;800&display=swap" rel="stylesheet">
-<style>*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Raleway,Arial,Helvetica,sans-serif;color:#1F2937;background:#fff;font-size:11.5px;line-height:1.6;max-width:820px;margin:0 auto;padding:24px 28px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.doc{page-break-before:always;padding-top:8px}.doc.first{page-break-before:auto}
-.dhd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #C7A25A;padding-bottom:10px}
-.dcab{font-family:'Cormorant Garamond',Georgia,serif;font-size:21px;font-weight:600;color:#0B1B3A}
-.dtag{font-size:8.5px;color:#6B7280;letter-spacing:.1em;text-transform:uppercase;margin-top:2px}
-.dmeta{text-align:right;font-size:8.5px;color:#6B7280;line-height:1.55}
-h1{font-family:'Cormorant Garamond',Georgia,serif;font-size:23px;font-weight:600;color:#0B1B3A;margin:16px 0 3px;line-height:1.15}
-.sub{font-size:10.5px;color:#6B7280;margin-bottom:10px}
-h2{font-family:'Cormorant Garamond',Georgia,serif;font-size:14px;font-weight:600;color:#0B1B3A;border-bottom:1px solid #E4E0D6;padding-bottom:3px;margin:13px 0 6px}
-p{margin:5px 0}ul{margin:5px 0 5px 18px}li{margin:2.5px 0}strong{color:#0B1B3A}
-.frame{background:#F6F1E8;border:1px solid #E4D8BC;border-left:4px solid #C7A25A;border-radius:8px;padding:9px 12px;margin:9px 0;page-break-inside:avoid}
-table{width:100%;border-collapse:collapse;font-size:10px;margin:8px 0}
-th,td{border:1px solid #E4E0D6;padding:5px 8px;text-align:left;vertical-align:top}
-th{background:#F6F1E8;color:#0B1B3A;font-weight:800;font-size:8.5px;letter-spacing:.04em;text-transform:uppercase}
-.sig{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;page-break-inside:avoid}
-.sig div{border:1px solid #E4E0D6;border-radius:10px;padding:12px;min-height:96px;font-size:10px;color:#6B7280}
-.dft{margin-top:18px;padding-top:8px;border-top:2px solid #C7A25A;text-align:center;font-size:7.5px;color:#6B7280;line-height:1.5}
-.cover{text-align:center;padding:40px 20px 10px}
-.cover h1{font-size:34px}.cover .cl{font-family:'Cormorant Garamond',Georgia,serif;font-size:24px;color:#B5923A;margin:6px 0 14px}
-.toc{max-width:430px;margin:16px auto;text-align:left;font-size:11.5px}.toc div{padding:6px 4px;border-bottom:1px dashed #E4E0D6}
-.qrbox{width:120px;margin:14px auto 4px;background:#fff;border:1px solid #E4E0D6;border-radius:10px;padding:8px}
-@page{margin:13mm}</style></head><body>
-<div class="doc first">${hd("BSM-DOS-"+(new Date().getFullYear()),"1.0")}
-  <div class="cover"><div style="font-size:9px;letter-spacing:.24em;color:#C7A25A;font-weight:800;text-transform:uppercase">Dossier de signature</div>
-  <h1>Votre partenariat BSM</h1><div class="cl">${esc(c.company||"")}</div>
-  <div style="font-size:11px;color:#6B7280">Établi le ${esc(D)} · à l'attention de ${esc(c.contactName||"la Direction")}</div>
-  <div class="toc">
-    <div>1 · Livret d'accueil — votre partenariat au quotidien</div>
-    <div>2 · ${o.type==="a1"?"Conditions particulières Programme de parc (ancienne formule ponctuelle) (pré-remplies)":o.type==="diag"?"Conditions particulières du Diagnostic 360° (pré-remplies)":"Contrat-cadre d'accompagnement Méthode R5 (pré-rempli)"}</div>
-    <div>3 · Conditions Générales de Prestation de Services (Annexe 1)</div>
-    <div>4 · Accord de confidentialité réciproque (Annexe 3)</div>
-    <div>5 · Charte de sécurité des données (Annexe 2)</div>
-    <div>6 · Périmètre de vos accès en ligne (Annexe 4)</div></div>
-  ${qr?`<div class="qrbox">${qr}</div><div style="font-size:9.5px;color:#6B7280">Votre espace sécurité — actif dès la signature</div>`:""}
-  <div class="frame" style="text-align:left;margin-top:18px"><b>Pour démarrer :</b> ${o.type==="a1"
-    ?`signez les conditions particulières du Programme de parc (page suivante), réglez <b>${fmt(k.ac,o.devise)}</b>${o.paiement==="5050"?" (50 %)":""} — l'analyse démarre dès l'encaissement, rapport sous ${o.delaiJours} jours ouvrés. Et si vous poursuivez en accompagnement R5 avant le ${esc(bridgeDate)}, <b>ce montant vous est intégralement déduit</b>.`
-    :o.type==="diag"?`signez les conditions du diagnostic (page suivante), réglez <b>${fmt(k.ac,o.devise)}</b>${o.paiement==="5050"?" (50 %)":""} — le diagnostic démarre dès l'encaissement, rapport sous ${o.delaiJours} jours ouvrés ; l'accompagnement peut suivre dans les ${BAREME_R5.passerelleJours} jours qui suivent la remise du rapport, diagnostic intégralement déduit.`:`signez le contrat-cadre (page suivante), réglez l'acompte de <b>${fmt(k.ac,o.devise)}</b> (30 %) — la mission et vos accès sont lancés dès son encaissement.`}</div></div>
-  ${dft("Dossier de signature")}</div>
-<div class="doc">${hd(o.ref||"BSM-ACC-2026-001","1.0")}
-  <h1>Livret d'accueil</h1><div class="sub">Votre partenariat BSM au quotidien — 5 minutes de lecture</div>
-  <div class="frame"><b>Notre principe : BSM propose, vous décidez.</b> Nous révélons vos risques, chiffrons les réponses, suivons leur mise en œuvre — chaque décision reste la vôtre, tracée noir sur blanc.</div>
-  <h2>La méthode R5</h2><p><b>RÉVÉLER</b> (vos risques réels) · <b>RELIER</b> (à vos enjeux) · <b>RÉPONDRE</b> (réponses chiffrées) · <b>RENFORCER</b> (mise en œuvre mesurée) · <b>RÉVISER</b> (revue — les risques bougent). Vos <b>scores R5</b> sur 100 mesurent votre trajectoire d'un rapport à l'autre.</p>
-  <h2>Ce que vous recevez</h2>
-  <table><tr><th>Vous recevez</th><th>Le bon réflexe</th></tr>
-  <tr><td><b>Rapport interactif</b> (bouton doré de l'e-mail) : scores animés, cartographie, plan d'action, simulateur, analyse complète</td><td>10 minutes à l'écran pour l'essentiel</td></tr>
-  <tr><td><b>Rapport PDF</b> joint : votre exemplaire d'archive</td><td>À classer — il fait foi</td></tr>
-  <tr><td><b>Fiche de décision</b> : valider / différer / refuser chaque recommandation en 3 clics</td><td>Décidez dans la semaine — vos décisions sont suivies</td></tr>
-  <tr><td><b>Espace sécurité</b> (QR permanent) : signalement d'événement, fiches réflexes, ligne de crise</td><td>Affichez le QR sur site — scannez au moindre événement</td></tr></table>
-  <h2>Le signalement — votre bouton panique</h2><p>Vol, panne, accident, constat : scannez, décrivez en 2 minutes, joignez photos. BSM est <b>alerté immédiatement</b> et revient avec des mesures correctives. <b>Aucun événement n'est trop petit</b> : les petits incidents répétés dessinent les grandes failles.</p>
-  <h2>Engagements réciproques</h2><ul>
-  <li><b>BSM</b> : confidentialité (charte annexée), un seul client par secteur, aucun document sans validation de la direction, traçabilité complète.</li>
-  <li><b>Vous</b> : informations exactes, décisions rendues, protection de vos liens d'accès (personnels, à ne pas faire circuler).</li></ul>
-  <h2>Conditions pratiques</h2><p>Acompte de 30 % à la commande avant lancement, solde échelonné ; montants figés à leur taux d'origine, révision au-delà de ±5 % de variation de change ; en fin de contrat, vous conservez vos PDF, les accès en ligne sont suspendus, méthode et supports restent la propriété de BSM.</p>
-  ${dft("Livret d'accueil BSM-ACC-2026-001 v1.0")}</div>
-${(o.type==="a1"||o.type==="diag")?contratDoc:`<div class="doc">${hd("BSM-CC-"+(new Date().getFullYear())+"-"+((c.company||"CLI").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,3)),"1.0")}
-  <h1>Contrat-cadre d'accompagnement — Méthode R5</h1>
-  <div class="sub">Entre <b>${esc(I.legal)}</b>, ${esc(I.forme)}, NIF ${esc(I.nif)}, STAT ${esc(I.stat)}, siège ${esc(I.adr)}, exerçant sous le nom commercial « ${esc(I.cab)} », représentée par ${esc(I.nom||"")} (« BSM »)<br>et <b>${esc(c.company||"[CLIENT]")}</b>${c.sector?" — secteur "+esc(c.sector):""}, représentée par <b>${esc(c.contactName||"[représentant]")}</b> (« le Client »)</div>
-  <h2>Article 1 — Objet</h2><p>Le présent contrat-cadre organise l'accompagnement du Client selon la Méthode R5. Les CGPS (Annexe 1), la Charte de sécurité (Annexe 2), le NDA (Annexe 3) et le Périmètre des accès en ligne (Annexe 4) en font partie intégrante.</p>
-  <h2>Article 2 — Périmètre</h2><p>Entités couvertes : ${esc(c.company||"[à préciser]")}. Secteur d'exclusivité (art. 6 CGPS) : <b>${esc(c.sector||"[secteur]")}</b>. Interlocuteur décisionnaire : ${esc(c.contactName||"[nom]")} — ${esc(c.contactEmail||"")}.</p>
-  <h2>Article 3 — Prestations et restitutions</h2><p>Accompagnement complet selon les cinq temps R5 (audit, cartographie P×I, plan d'action chiffré, suivi de mise en œuvre, revue). Restitutions <b>${esc(o.rythme)}les</b> : rapport PDF (archive) + rapport interactif en ligne (consultation). Comité de suivi <b>${esc(o.comite)}</b> : revue des risques, décisions, arbitrages. Les décisions rendues par le Client via sa fiche de décision en ligne sont tracées à son dossier et <b>font foi entre les parties</b>.</p>
+  <p>Le Client fournit sous 10 jours les factures d'énergie et de carburant, les relevés d'exploitation et les caractéristiques des équipements ; l'analyse repose sur ces données. Livrables : rapport exécutif PDF (archive) et version interactive en ligne (consultation personnelle révocable). La méthodologie du Programme de parc, ses modèles et ses outils demeurent la propriété exclusive de BSM. Pour tout le reste, les conditions générales du Programme de parc (Annexe 1) s'appliquent ; en cas de contradiction, les présentes prévalent.</p>
+  ${fait}${sig}${par}
+  ${jurFtHtml("Conditions particulières, analyse ponctuelle (ancienne formule)")}</div>` : `
+<div class="doc">${jurHd("Contrat-cadre",refContrat,"1.1",D)}
+  ${jurTitre("Gouvernance des risques R5","Contrat-cadre d'accompagnement — Méthode R5","Référence "+esc(refContrat)+" · établi le "+esc(D))}
+  ${jurPartiesHtml(c)}
+  <h2>Article 1 — Objet et documents contractuels</h2><p>Le présent contrat-cadre organise l'accompagnement du Client selon la Méthode R5. En font partie intégrante ${annexesTxt}.</p>
+  <h2>Article 2 — Périmètre</h2><p>Entités couvertes : ${esc(c.company||"[à préciser]")}. Secteur d'exclusivité (conditions générales, condition R3) : <b>${esc(c.sector||"[secteur]")}</b>. Interlocuteur décisionnaire : ${esc(c.contactName||"[nom]")}${c.contactEmail?" — "+esc(c.contactEmail):""}.</p>
+  <h2>Article 3 — Prestations et restitutions</h2><p>Accompagnement selon la Méthode R5 (Révéler, Relier, Répondre, Renforcer, Réviser) : audit, cartographie des risques, plan d'action chiffré, suivi de mise en œuvre, revue. Restitutions <b>${esc(o.rythme)}les</b> : rapport PDF (archive) et rapport interactif en ligne (consultation). Comité de suivi <b>${esc(o.comite)}</b> : revue des risques, décisions, arbitrages. Les décisions rendues par le Client depuis sa fiche de décision en ligne sont tracées à son dossier et valent écrit entre les parties (conditions générales, article 8).</p>
   <h2>Article 4 — Conditions financières</h2>
   <table><tr><th>Élément</th><th>Montant</th></tr>
   ${remRows}
-  <tr><td>Montant net de l'accompagnement (${o.dureeMois} mois)</td><td><b>${fmt(k.m,o.devise)} HT</b> — soit une redevance indicative de <b>≈ ${fmt(k.parMois,o.devise)} / mois</b></td></tr>
-  <tr><td>Acompte à la signature (30 %) — avant lancement</td><td><b>${fmt(k.ac,o.devise)}</b></td></tr>
-  <tr><td>Solde en ${k.n} mensualité${k.n>1?"s":""}</td><td><b>≈ ${fmt(k.mens,o.devise)} / mois</b></td></tr>
-  <tr><td>Paiement des factures</td><td>${o.paiementJours} jours — pénalités de retard : 1 % par mois, tout mois commencé étant dû</td></tr>
+  <tr><td>Montant net de l'accompagnement (${o.dureeMois} mois)</td><td><b>${fmt(k.m,o.devise)} HT</b>, soit une redevance indicative de <b>≈ ${fmt(k.parMois,o.devise)} par mois</b></td></tr>
+  <tr><td>Acompte à la signature (30 %), avant lancement</td><td><b>${fmt(k.ac,o.devise)}</b></td></tr>
+  <tr><td>Solde en ${k.n} mensualité${k.n>1?"s":""}</td><td><b>≈ ${fmt(k.mens,o.devise)} par mois</b></td></tr>
+  <tr><td>Paiement des factures</td><td>${o.paiementJours} jours ; en cas de retard, pénalités selon l'article 4 des conditions générales</td></tr>
   ${giftRows}</table>
-  <p>Devise : ${esc(o.devise)} — montants figés à leur taux d'origine, révision des échéances restantes au-delà de ±5 % de variation (art. 4.3 CGPS). La Mission est lancée à l'encaissement de l'acompte (art. 3.2 CGPS).</p>
-  <h2>Article 5 — Durée</h2><p>Durée initiale : <b>${o.dureeMois} mois</b> à compter de l'encaissement de l'acompte, renouvelable tacitement par périodes de 12 mois sauf dénonciation avec préavis de ${o.preavisJours} jours. À l'échéance : suspension des accès en ligne, conservation des PDF par le Client, survie des clauses de confidentialité et de propriété intellectuelle.</p>
-  <p style="margin-top:10px">Fait à Antananarivo, le ${esc(D)}, en deux exemplaires originaux.</p>${sig}
-  ${dft("Contrat-cadre R5 v1.0")}</div>`}
-<div class="doc">${hd("BSM-CGPS-2026-001",CGPS_VERSION)}
-  <h1>Conditions Générales de Prestation de Services</h1><div class="sub">Annexe 1 du contrat-cadre — applicables à toute mission BSM</div>
-  ${cgpsArticlesHtml(I)}${cgpsParticulieresHtml()}
-  ${dft("CGPS BSM-CGPS-2026-001 v" + CGPS_VERSION)}</div>
-<div class="doc">${hd(o.ndaRef||("BSM-NDA-"+(new Date().getFullYear())),"1.0")}
-  <h1>Accord de confidentialité réciproque</h1><div class="sub">Annexe 3 — entre ${esc(I.legal)} ${esc(I.forme)} (nom commercial « ${esc(I.cab)} ») et ${esc(c.company||"[CLIENT]")}</div>
-  <h2>1 · Informations confidentielles</h2><p>Toutes informations échangées à l'occasion de la relation, quel qu'en soit le support : données financières, commerciales, techniques et sociales ; cartographies, incidents et signalements ; rapports et plans d'action ; méthodes et outils (dont la Méthode R5 et le BSM Cockpit) ; l'existence des discussions. <b>Exclusions</b> : informations publiques sans faute, licitement détenues avant communication, reçues d'un tiers de bonne foi, développées indépendamment, ou dont la loi exige la divulgation (information préalable de l'autre partie dans la mesure permise).</p>
-  <h2>2 · Engagements</h2><p>Usage aux seules fins de la relation ; divulgation limitée aux collaborateurs et conseils au besoin d'en connaître, tenus d'obligations équivalentes ; protection au moins égale à celle de ses propres informations sensibles ; pas de copie au-delà du nécessaire ; pas de contournement des mesures de protection (accès personnels, liens révocables) ; notification immédiate de toute compromission.</p>
-  <h2>3 · Propriété & restitution</h2><p>Aucune cession ni licence n'est consentie. Au terme ou sur demande : restitution ou destruction certifiée, hors archives légales et livrables définitivement remis (régime du contrat principal).</p>
-  <h2>4 · Durée & sanctions</h2><p>Effet à la signature, couvre les échanges antérieurs, demeure en vigueur pendant la relation puis <b>5 ans</b>. Toute violation engage la responsabilité de son auteur et justifie toute mesure d'urgence utile.</p>
-  <h2>5 · Droit applicable</h2><p>Droit malgache — juridictions d'Antananarivo après tentative amiable de 30 jours.</p>
-  <p style="margin-top:10px">Fait à Antananarivo, le ${esc(D)}, en deux exemplaires originaux.</p>${sig}
-  ${dft("NDA réciproque v1.0")}</div>
-<div class="doc">${hd("BSM-SEC-2026-001",CHARTE_VERSION)}
-  <h1>Charte de sécurité des données</h1><div class="sub">Annexe 2 — dispositif de protection des informations clients (extraits opposables ; version intégrale remise sur demande)</div>
-  ${charteArticlesHtml()}
-  ${dft("Charte de sécurité BSM-SEC-2026-001 v" + CHARTE_VERSION)}</div>
-<div class="doc">${hd("ANNEXE-4","1.0")}
-  <h1>Périmètre des accès en ligne</h1><div class="sub">Annexe 4 — état contractuel initial, modifiable par accord des parties (mise à jour à effet immédiat côté BSM)</div>
-  <table><tr><th>Service</th><th>État à la signature</th></tr>
-  <tr><td>🚨 Signalement d'événement (bouton panique, QR)</td><td><b>${c.incidentAccessOff?"Désactivé":"ACTIF"}</b></td></tr>
-  <tr><td>📕 Fiches réflexes accessibles</td><td><b>${acc.length?acc.map(esc).join("<br>"):"Aucune à ce stade"}</b></td></tr>
-  <tr><td>☎ Ligne de crise BSM</td><td><b>${c.crisisLine?"ACTIVE":"Non activée"}</b></td></tr>
-  <tr><td>📊 Rapports interactifs en ligne</td><td><b>ACTIF</b> — un lien individuel par rapport</td></tr>
-  <tr><td>🗳 Fiche de décision en ligne</td><td><b>ACTIF</b> — jointe à chaque plan d'action</td></tr></table>
-  <p>Tous ces services sont des accès de consultation personnels, incessibles et révocables (art. 7 CGPS), actifs pendant la durée du contrat et suspendus à son terme.</p>
-  ${dft("Annexe 4 — Périmètre des accès en ligne")}</div>
+  <p>Devise : ${esc(o.devise)} ; montants figés à leur taux d'origine, révision des échéances restantes au-delà de 5 % de variation (conditions générales, article 4). La mission est lancée à l'encaissement de l'acompte (conditions générales, article 3).</p>
+  <h2>Article 5 — Durée</h2><p>Durée initiale : <b>${o.dureeMois} mois</b> à compter de l'encaissement de l'acompte, puis reconduction tacite par périodes de 12 mois, sauf dénonciation écrite <b>${o.preavisJours||60} jours</b> avant l'échéance (conditions générales, condition R2). À l'échéance : suspension des accès en ligne, conservation des PDF par le Client, survie des clauses de confidentialité et de propriété intellectuelle.</p>
+  <h2>Article 6 — Protection des données</h2>${donneesClauseHtml("r5")}
+  <h2>Article 7 — Signature</h2><p>Le présent contrat et ses annexes peuvent être signés à la main puis scannés, ou électroniquement ; l'exemplaire signé par les deux parties fait foi. La signature du contrat vaut signature de l'accord de confidentialité (Annexe 3) et de l'accord de protection des données (Annexe 5) lorsqu'ils sont paraphés.</p>
+  ${fait}${sig}${par}
+  ${jurFtHtml("Contrat-cadre R5 v1.1")}</div>`;
+  const libContrat=o.type==="a1"?"Conditions particulières, analyse ponctuelle (ancienne formule)":o.type==="diag"?"Conditions particulières du Diagnostic 360°":"Contrat-cadre d'accompagnement, Méthode R5";
+  const accesR5=jurAnnexePage(4,"Accès en ligne","ANNEXE-4","1.1","","Périmètre des accès en ligne","État contractuel initial, modifiable par accord des parties (mise à jour à effet immédiat côté BSM).",
+    `<table><tr><th>Service</th><th>État à la signature</th></tr>
+  <tr><td>Signalement d'événement (QR et lien personnel)</td><td><b>${c.incidentAccessOff?"Désactivé":"Actif"}</b></td></tr>
+  <tr><td>Fiches réflexes accessibles</td><td><b>${acc.length?acc.map(esc).join("<br>"):"Aucune à ce stade"}</b></td></tr>
+  <tr><td>Ligne de crise BSM</td><td><b>${c.crisisLine?"Active":"Non activée"}</b></td></tr>
+  <tr><td>Rapports interactifs en ligne</td><td><b>Actif</b>, un lien individuel par rapport</td></tr>
+  <tr><td>Fiche de décision en ligne</td><td><b>Actif</b>, jointe à chaque plan d'action</td></tr></table>
+  <p>Tous ces services sont des accès de consultation personnels, incessibles et révocables (conditions générales, article 7), actifs pendant la durée du contrat et suspendus à son terme.</p>`);
+  const livret=`<div class="doc">${jurHd("Livret d'accueil","BSM-ACC-2026-001","1.1",D)}
+  ${jurTitre("Information","Livret d'accueil","Votre partenariat BSM au quotidien, en 5 minutes de lecture.")}
+  <div class="jinfo">Document d'information, sans valeur contractuelle. Les engagements des parties sont ceux du contrat et de ses annexes.</div>
+  <div class="frame"><b>Notre principe : BSM propose, vous décidez.</b> Nous révélons vos risques, chiffrons les réponses, suivons leur mise en œuvre ; chaque décision reste la vôtre, tracée noir sur blanc.</div>
+  ${prog==="parc"?`<h2>Ce que vous recevez</h2><p>Un rapport exécutif daté, en PDF (votre exemplaire d'archive) et en version interactive en ligne, puis une restitution de vive voix.</p>`:`<h2>La Méthode R5</h2><p><b>Révéler</b> (vos risques réels) · <b>Relier</b> (à vos enjeux) · <b>Répondre</b> (réponses chiffrées) · <b>Renforcer</b> (mise en œuvre mesurée) · <b>Réviser</b> (les risques bougent). Vos <b>scores R5</b> sur 100 mesurent votre trajectoire d'un rapport à l'autre.</p>
+  <h2>Ce que vous recevez</h2>
+  <table><tr><th>Vous recevez</th><th>Le bon réflexe</th></tr>
+  <tr><td><b>Rapport interactif</b> (bouton doré du courriel) : scores, cartographie, plan d'action, simulateur, analyse complète</td><td>10 minutes à l'écran pour l'essentiel</td></tr>
+  <tr><td><b>Rapport PDF</b> joint : votre exemplaire d'archive</td><td>À classer, il fait foi</td></tr>
+  <tr><td><b>Fiche de décision</b> : valider, différer ou refuser chaque recommandation en 3 clics</td><td>Décidez dans la semaine ; vos décisions sont suivies</td></tr>
+  <tr><td><b>Espace sécurité</b> (QR permanent) : signalement d'événement, fiches réflexes</td><td>Affichez le QR sur site ; scannez au moindre événement</td></tr></table>
+  <h2>Le signalement</h2><p>Vol, panne, accident, constat : scannez, décrivez en 2 minutes, joignez des photos. Votre signalement arrive aussitôt chez BSM, qui en accuse réception et revient vers vous avec des mesures correctives, dans les délais de votre accompagnement. <b>Aucun événement n'est trop petit</b> : les petits incidents répétés dessinent les grandes failles.</p>`}
+  <h2>Engagements réciproques</h2><ul>
+  <li><b>BSM</b> : confidentialité (charte en annexe), ${prog==="parc"?"aucune comparaison nominative avec un autre client":"pas de concurrent direct accompagné en parallèle sur la Gouvernance des risques"}, aucun document sans validation de la direction, traçabilité complète.</li>
+  <li><b>Vous</b> : informations exactes, décisions rendues, protection de vos liens d'accès (personnels, à ne pas faire circuler).</li></ul>
+  <h2>Conditions pratiques</h2><p>Acompte à la commande avant lancement, solde échelonné ; montants figés à leur taux d'origine, révision au-delà de 5 % de variation de change ; en fin de contrat, vous conservez vos PDF, les accès en ligne sont suspendus, méthode et supports restent la propriété de BSM.</p>
+  ${jurFtHtml("Livret d'accueil BSM-ACC-2026-001 v1.1")}</div>`;
+  const toc=[["","Livret d'accueil (information)"],["",libContrat+" (pré-rempli)"],["Annexe 1","Conditions générales — "+cgProg(prog).nom],["Annexe 2","Charte de sécurité des données"],["Annexe 3","Accord de confidentialité réciproque"],["Annexe 4","Périmètre des accès en ligne"],["Annexe 5","Accord de protection des données"]];
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Dossier de signature — ${esc(c.company||"")}</title>${jurCss()}</head><body>
+<div class="doc first">${jurHd("Dossier de signature",refContrat,"",D)}
+  <div class="cover"><div class="jlabel" style="margin-top:0">Dossier de signature</div>
+  <h1>Votre partenariat BSM</h1><div class="cl">${esc(c.company||"")}</div>
+  <div style="font-size:11px;color:#4a5866">Établi le ${esc(D)} · à l'attention de ${esc(c.contactName||"la Direction")}</div>
+  <div class="toc">${toc.map((t,i)=>`<div>${i+1} · ${t[0]?`<span>${esc(t[0])}</span> · `:""}${esc(t[1])}</div>`).join("")}</div>
+  ${qr?`<div class="qrbox">${qr}</div><div style="font-size:9.5px;color:#4a5866">Votre espace — actif dès la signature</div>`:""}
+  <div class="frame" style="text-align:left;margin-top:18px"><b>Pour démarrer :</b> ${o.type==="a1"
+    ?`signez les conditions particulières (page 3), réglez <b>${fmt(k.ac,o.devise)}</b>${o.paiement==="5050"?" (50 %)":""} : l'analyse démarre dès l'encaissement, rapport sous ${o.delaiJours} jours ouvrés. Si vous poursuivez par un contrat de suivi de parc avant le ${esc(bridgeDate)}, <b>ce montant vous est intégralement déduit</b>.`
+    :o.type==="diag"?`signez les conditions du diagnostic (page 3) et paraphez les annexes, réglez <b>${fmt(k.ac,o.devise)}</b>${o.paiement==="5050"?" (50 %)":""} : le diagnostic démarre dès l'encaissement, rapport sous ${o.delaiJours} jours ouvrés ; l'accompagnement peut suivre dans les ${BAREME_R5.passerelleJours} jours qui suivent la remise du rapport, diagnostic intégralement déduit.`:`signez le contrat-cadre (page 3) et paraphez les annexes, réglez l'acompte de <b>${fmt(k.ac,o.devise)}</b> (30 %) : la mission et vos accès sont lancés dès son encaissement.`}</div></div>
+  ${jurFtHtml("Dossier de signature")}</div>
+${livret}
+${contratDoc}
+${cgAnnexePage(prog)}
+${charteAnnexePage(prog)}
+${ndaAnnexePage(prog,c,ndaInfo,refContrat)}
+${accesR5}
+${dpaAnnexePage(prog,c)}
 </body></html>`;
 }
 /* 🎬 DÉMO COMMERCIALE (bouton dans l'Agenda) : ouvre l'expérience premium avec des données
