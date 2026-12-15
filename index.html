@@ -860,7 +860,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.63";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.67";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                   // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -2982,7 +2982,7 @@ async function googleCall(action, payload){
    précise cc lui-même (fenêtre du devis) garde son choix, vide compris ; jamais si l'adresse est le destinataire ; la copie boîte BSM n'en remet pas. */
 function copieAssocieAdresse(){ return String((DB.meta&&DB.meta.copieAssocie)||"").trim(); }
 function copieAssocieFamille(cat){ return ["parc-offre","r5-devis","revue-devis","parc-contrat","facture"].indexOf(String(cat||""))>=0; }
-async function bsmClientMail(payload){
+async function bsmClientMail(payload){ try{ payload=mailAvecSignature(payload); }catch(_s){}   /* patch 251 : la signature de la boîte de JB, sous le message, avant les pieds */
   // 🚨 Chaque mail client porte le lien de signalement d'incident (bouton panique) en pied de message,
   // et 📕 le lien de son PORTAIL documentaire (fiches réflexes, ligne de crise) dès qu'un accès lui est ouvert.
   try{
@@ -2994,7 +2994,7 @@ async function bsmClientMail(payload){
     const durl=(pc&&purl&&clientParcAccesOuvert(pc)&&typeof lienDirection==="function"&&String(payload.to||"").trim().toLowerCase()===String(pc.contactEmail||"").trim().toLowerCase())?lienDirection(pc.id):"";   // patch 113 : au dirigeant seul, ses deux espaces
     if(durl) foot+='<div style="max-width:820px;margin:16px auto 0;padding:10px 14px;border-top:1px solid #E5E7EB;font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center">🖥 <b>Votre espace dirigeant</b> — rapports, plan d\'entretien, suivi des maintenances, ce que votre équipe a noté : <a href="'+durl+'" style="color:#0D1F45;font-weight:bold">Ouvrir mon espace</a><br>👥 <b>Le portail de vos équipes</b> — compteur et pleins du mois, contrôle du mois, entretiens, dépôts de documents : <a href="'+purl+'" style="color:#0D1F45;font-weight:bold">Ouvrir le portail</a> — ce lien est à transmettre à vos équipes.</div>';
     else if(purl) foot+='<div style="max-width:820px;margin:16px auto 0;padding:10px 14px;border-top:1px solid #E5E7EB;font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center">📕 Vos fiches réflexes et procédures d\'urgence sont disponibles à tout moment : <a href="'+purl+'" style="color:#0D1F45;font-weight:bold">Accéder à mon espace BSM</a> — toujours à jour, sans fichier à conserver.</div>';
-    if(iurl) foot+='<div style="max-width:820px;margin:'+(purl?'6px':'16px')+' auto 0;padding:10px 14px;'+(purl?'':'border-top:1px solid #E5E7EB;')+'font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center">🚨 Un événement s\'est produit (vol, panne, accident, constat…) ? <a href="'+iurl+'" style="color:#C0392B;font-weight:bold">Signalez-le à BSM en 2 minutes</a> — nous sommes alertés immédiatement et corrigeons pour la suite.</div>';
+    if(iurl && mailSignalementVoulu(pc) /* patch 252 : ni un prospect, ni un demandeur, tant que rien n'est signé */) foot+='<div style="max-width:820px;margin:'+(purl?'6px':'16px')+' auto 0;padding:10px 14px;'+(purl?'':'border-top:1px solid #E5E7EB;')+'font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center">🚨 Un événement s\'est produit (vol, panne, accident, constat…) ? <a href="'+iurl+'" style="color:#C0392B;font-weight:bold">Signalez-le à BSM en 2 minutes</a> — nous sommes alertés immédiatement et corrigeons pour la suite.</div>';
     if(foot && payload.html) payload=Object.assign({}, payload, { html: payload.html+foot });
   }catch(_e){}
   if(typeof mailAvecBandeau==="function") payload=mailAvecBandeau(payload);   // patch 110 : la famille du courriel en tête, l'expéditeur nommé par famille
@@ -6992,7 +6992,7 @@ function revuesDevisCorps(r) {
   /* le bon pour accord ne part jamais seul sur une page : il reste avec le dernier paragraphe des conditions */
   /* un devis groupé remplit sa page : son bloc de signature garde un espace sous lui, pour ne jamais toucher le pied de page */
   h += (part ? cond : "") + '<div style="page-break-inside:avoid;break-inside:avoid' + (G ? ";padding-bottom:18px" : "") + '">' + (part || cond) + docSignatureCompacteHtml({ clientName: c.company || clientName(r.clientId), clientContact: revuesDevisAttention(r, r.devis) }) + "</div>";
-  h += '<div style="page-break-before:always;break-before:page;margin-top:30px;font-size:10.5px;line-height:1.5"><h2 class="docsec" style="margin-top:0">Conditions générales des revues de risques</h2><p style="font-size:10.5px;color:#6B7280;margin:0 0 4px">'
+  if (!pieceSeuleEnCours()) h += '<div data-piece="cg" style="page-break-before:always;break-before:page;margin-top:30px;font-size:10.5px;line-height:1.5"><h2 class="docsec" style="margin-top:0">Conditions générales des revues de risques</h2><p style="font-size:10.5px;color:#6B7280;margin:0 0 4px">'
     + T(revuesCgReference() + " Annexe au devis " + revuesDevisRef(d) + ".") + "</p>" + revuesCgHtml() + "</div>";
   return h;
 }
@@ -7229,10 +7229,10 @@ function revuesDevisMessage(r) {
   var objet = p.groupe ? "les revues de risques de " + revuesPluriel(noms.length, "site", "sites") + " : " + (noms.length > 1 ? noms.slice(0, -1).join(", ") + " et " + noms[noms.length - 1] : noms.join(""))
     : "la " + (p.suivi ? "revue de suivi" : "revue de risques") + " du site " + (p.site || "") + (p.entite ? " (" + p.entite + ")" : "") + (p.date ? ", prévue le " + frDate(p.date) : "");
   return f(["Bonjour" + (qui ? " " + qui : "") + ",",
-    "Veuillez trouver ci-joint notre devis " + revuesDevisRef(d) + " pour " + objet + ".",
+    "Veuillez trouver ci-joint notre devis " + revuesDevisRef(d) + " pour " + objet + ". Les conditions générales l’accompagnent.",
     (k.frais ? "Total : " + fmt(k.total, cur) + " HT, frais de déplacement compris." : "Honoraires : " + fmt(k.honoraires, cur) + " HT" + (k.reel ? ", frais de déplacement en sus, au réel sur justificatifs." : ", frais de déplacement compris.")) + " Règlement : " + revuesDevisReglement(d) + ".",
     "Le devis est valable " + (+d.validite || REVUES_DEVIS.validite) + " jours. Pour l’accepter, il suffit de nous le retourner signé, avec la mention « Bon pour accord ».",
-    "Bien cordialement," + nl + (s.nom || revuesCabinet()) + nl + revuesCabinet()].join(nl + nl)) + (s.tel ? " · " + s.tel : "");
+    "Bien cordialement,"].join(nl + nl));   /* patch 252 : le nom, le cabinet et le téléphone viennent de la signature, posée à l'envoi */
 }
 function revuesDevisEnvoyer(id) {
   var r = revuesDevisPorteur(id); if (!r || !r.devis) return;
@@ -7245,7 +7245,7 @@ function revuesDevisEnvoyer(id) {
     + (poste ? "" : '<div class="hint" style="color:#A6641A;background:#FDF1E3;border:1px solid #F3D8B4;border-radius:8px;padding:9px;margin-bottom:10px">L’envoi se fait depuis le Cockpit du poste, par le pont Google. Ici, le devis se prépare, se relit et s’imprime.</div>')
     + '<div class="field"><label>Destinataire</label><input id="rv-dto" value="' + esc(c.contactEmail || "") + '" placeholder="L’adresse du demandeur"></div>'
     + '<div class="field"><label>Message</label><textarea id="rv-dmsg" rows="12" style="width:100%;font-family:inherit;padding:8px;border:1px solid var(--line);border-radius:8px">' + esc(revuesDevisMessage(r)) + "</textarea></div>"
-    + '<div class="hint" style="margin:-4px 0 10px">Le devis part en PDF joint, avec les conditions générales. ' + (copie ? "Copie visible à " + esc(copie) + ". " : "") + (c.contactEmail ? "" : "L’adresse sera gardée sur la fiche du demandeur. ") + "L’envoi est noté au courrier. Sans accord ni refus, le suivi des envois proposera une relance.</div>"
+    + '<div class="hint" style="margin:-4px 0 10px">Le devis part en PDF joint, avec les conditions générales. Ta signature s’ajoute sous le message, à l’envoi. ' + (copie ? "Copie visible à " + esc(copie) + ". " : "") + (c.contactEmail ? "" : "L’adresse sera gardée sur la fiche du demandeur. ") + "L’envoi est noté au courrier. Sans accord ni refus, le suivi des envois proposera une relance.</div>"
     + '<div style="margin:0 0 12px;font-size:12.5px"><a class="clink" href="#" onclick="revuesDevisImprimer(\'' + id + '\');return false">Relire le devis</a> · <a class="clink" href="#" onclick="closeModal();revuesDevis(\'' + id + '\');return false">Modifier le devis</a></div>'
     + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button>' + (poste ? '<button class="cta" id="rv-dgo" onclick="revuesDevisEnvoyerFaire(\'' + id + '\')">Envoyer</button>' : "") + "</div>");
 }
@@ -7255,11 +7255,11 @@ async function revuesDevisEnvoyerFaire(id) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { toast("Indique l’adresse du destinataire."); return false; }
   if (!msg) { toast("Écris un mot d’accompagnement."); return false; }
   revuesDevisAJour(r);
-  var site = revuesDevisSiteLib(r), ref = revuesDevisRef(d), doc = docAvecRetouche(revuesDevisCle(r), revuesDevisDoc(r));
+  var site = revuesDevisSiteLib(r), ref = revuesDevisRef(d), pcs = devisPieces(revuesDevisCle(r), function () { return revuesDevisDoc(r); }, revuesCgPiece());   /* patch 249 : le devis et ses conditions générales, chacun dans son PDF */
   var corps = '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.7">' + msg.split(/\n\s*\n/).map(function (p) { return "<p>" + esc(p.trim()).replace(/\n/g, "<br>") + "</p>"; }).join("") + "</div>";
   var bouton = document.getElementById("rv-dgo"); if (bouton) { bouton.disabled = true; bouton.textContent = "Envoi…"; }
   try {
-    await bsmClientMail({ to: to, subject: "[BSM] Devis " + ref + " — " + (r.groupe ? "Revues de risques" : r.precedente ? "Revue de suivi" : "Revue de risques") + " — " + site, html: corps, pdfHtml: doc, pdfName: ref, clientId: r.clientId, categorie: REVUES_COURRIER_DEVIS });
+    await mailAvecPieces({ to: to, subject: "[BSM] Devis " + ref + " — " + (r.groupe ? "Revues de risques" : r.precedente ? "Revue de suivi" : "Revue de risques") + " — " + site, html: corps, pdfHtml: pcs.seul, pdfName: ref, clientId: r.clientId, categorie: REVUES_COURRIER_DEVIS }, pcs.entier, pcs.pieces);
   } catch (e) {
     if (bouton) { bouton.disabled = false; bouton.textContent = "Envoyer"; }
     toast("Échec de l’envoi : " + ((e && e.message) || e)); return false;
@@ -10991,6 +10991,7 @@ function openSettings(){
     <div class="field"><label>Assistant IA — Clé API Claude (Anthropic) <span style="color:var(--gold)">(prioritaire — recommandé pour les rapports)</span></label>${aiKeyInputHtml("s-claude", DB.meta.claudeKey, _srvAI.claude, "Colle ta clé Claude (sk-ant-…)")}</div>
     <div class="field"><label>Modèle Claude</label><select id="s-claude-model">
       ${[["claude-opus-5-5","Claude Opus 5.5 (meilleure qualité, rapports — recommandé)"],["claude-sonnet-5-5","Claude Sonnet 5.5 (équilibré)"],["claude-haiku-5-5","Claude Haiku 5.5 (rapide / éco)"],["claude-sonnet-5","Claude Sonnet 5"],["claude-opus-5","Claude Opus 5"],["claude-haiku-4-5-20251001","Claude Haiku 4.5"]].map(m=>`<option value="${m[0]}" ${(DB.meta.claudeModel||'claude-sonnet-5')===m[0]?'selected':''}>${m[1]}</option>`).join("")}</select></div>
+    ${typeof mailSignatureParamBlocHtml==="function"?mailSignatureParamBlocHtml():""}
     ${typeof facturationParamBlocHtml==="function"?facturationParamBlocHtml():""}
     ${typeof a1BaremeParamBlocHtml==="function"?a1BaremeParamBlocHtml():""}
     ${typeof rechercheParamBlocHtml==="function"?rechercheParamBlocHtml():""}
@@ -11093,6 +11094,7 @@ function saveSettings(){
   DB.meta.reportEmail=val("s-reportmail").trim();
   DB.meta.mailCopyTo=(val("s-mailcopy")||"").trim(); DB.meta.copieAssocie=(val("s-copie-associe")||"").trim();   /* patch 190 */
   if (typeof jbInformerParamLire === "function") jbInformerParamLire();   // patch 132
+  if (typeof mailSignatureParamLire === "function") mailSignatureParamLire();   // patch 252 : les liens et la devise de la signature
   const rm=parseInt(val("s-reviewmonths")); if(rm>=1&&rm<=24) DB.meta.reviewMonths=rm;
   const rh=parseInt(val("s-recurhorizon")); if(!isNaN(rh)&&rh>=1&&rh<=120){ DB.meta.recurHorizonMonths=rh; generateRecurring(); }
   DB.meta.identity={ nom:val("s-id-nom").trim(), titre:val("s-id-titre").trim(), rs:val("s-id-rs").trim(),
@@ -11658,7 +11660,7 @@ function courrierEntreeSortante(payload, resultat, detail){
   var c = courrierClientDe(payload), cat = courrierCategorie(payload), flux = COURRIER_FLUX[cat] || COURRIER_FLUX.autre;
   var prog = flux.programme !== "tous" ? flux.programme : (c ? (clientProgrammes(c)[0] || "tous") : "tous");
   return { sens: "sortant", categorie: cat, nature: flux.nature, programme: prog, clientId: c ? c.id : "", client: c ? (c.company || "") : String(payload.client || ""), cc: String(payload.cc || ""),
-    to: String(payload.to || ""), copie: String((DB.meta && DB.meta.mailCopyTo) || ""), subject: String(payload.subject || ""), htmlName: String(payload.htmlName || payload.pdfName || ""), pieces: [payload.pdfName ? "PDF" : "", payload.htmlAttach ? "rapport interactif" : ""].filter(Boolean).join(", "),
+    to: String(payload.to || ""), copie: String((DB.meta && DB.meta.mailCopyTo) || ""), subject: String(payload.subject || ""), htmlName: String(payload.htmlName || payload.pdfName || ""), pieces: [payload.pdfName ? mailPiecesLibelle(payload) /* patch 252 : « 2 PDF », « 5 PDF » */ : "", payload.htmlAttach ? "rapport interactif" : ""].filter(Boolean).join(", "),
     par: (typeof currentUser !== "undefined" && currentUser && (currentUser.name || currentUser.login)) || "", resultat: resultat || "ok", detail: String(detail || "") };
 }
 /* Une ligne pour ce qui arrive du récepteur (signalement, décisions…). */
@@ -16391,7 +16393,7 @@ function jurDocument(titre, pagesHtml) {
 }
 /* Une annexe sur sa page, dans un document juridique. */
 function jurAnnexePage(n, typeLabel, ref, ver, date, titre, refLigne, corps, legende) {
-  return '<div class="doc">' + jurHd("Annexe " + n + " · " + typeLabel, ref, ver, date) + jurTitre("Annexe " + n, titre, refLigne) + corps + jurFtHtml(legende || ("Annexe " + n + " — " + titre)) + '</div>';
+  return '<div class="doc" data-piece="annexe' + n + '">' /* patch 250 : le repère qui détache la page à l'envoi */ + jurHd("Annexe " + n + " · " + typeLabel, ref, ver, date) + jurTitre("Annexe " + n, titre, refLigne) + corps + jurFtHtml(legende || ("Annexe " + n + " — " + titre)) + '</div>';
 }
 
 /* --- Les annexes 1, 2, 3 et 5, communes au contrat-cadre R5 et au contrat de parc ------------------------------------- */
@@ -16410,13 +16412,13 @@ function charteAnnexePage(prog) {
 function ndaAnnexePage(prog, c, ndaInfo, refContrat) {
   ndaInfo = ndaInfo || {}; var ref = ndaInfo.ref || ((refContrat || "BSM-NDA") + "-A3");
   var deja = ndaInfo.signeLe ? '<div class="jinfo">Accord déjà signé le ' + esc(frDate(String(ndaInfo.signeLe).slice(0, 10))) + ' (réf. ' + esc(ref) + ') : il est repris tel quel par le contrat, sans nouvelle signature.</div>' : '';
-  return '<div class="doc">' + jurHd("Annexe 3 · Confidentialité", ref, NDA_VERSION, "") + jurTitre("Annexe 3", "Accord de confidentialité réciproque", "Référence " + esc(ref) + ", version " + esc(NDA_VERSION) + ". Il fait partie du contrat" + (refContrat ? " " + esc(refContrat) : "") + ".")
+  return '<div class="doc" data-piece="annexe3">' + jurHd("Annexe 3 · Confidentialité", ref, NDA_VERSION, "") + jurTitre("Annexe 3", "Accord de confidentialité réciproque", "Référence " + esc(ref) + ", version " + esc(NDA_VERSION) + ". Il fait partie du contrat" + (refContrat ? " " + esc(refContrat) : "") + ".")
     + deja + jurPartiesHtml(c) + ndaArticlesHtml(prog)
     + (ndaInfo.signeLe ? '' : '<p style="margin-top:10px">Fait à Antananarivo, le ……………………, en deux exemplaires, ou signé électroniquement.</p>' + jurSigHtml(c))
     + jurFtHtml("Accord de confidentialité v" + NDA_VERSION) + '</div>';
 }
 function dpaAnnexePage(prog, c) {
-  return '<div class="doc">' + jurHd("Annexe 5 · Protection des données", "BSM-DPA-2026-001", DPA_VERSION, DPA_DATE) + jurTitre("Annexe 5", "Accord de protection des données",
+  return '<div class="doc" data-piece="annexe5">' + jurHd("Annexe 5 · Protection des données", "BSM-DPA-2026-001", DPA_VERSION, DPA_DATE) + jurTitre("Annexe 5", "Accord de protection des données",
     "Référence BSM-DPA-2026-001, version " + esc(DPA_VERSION) + " du " + esc(DPA_DATE) + ". Le Client est responsable de traitement, BSM sous-traitant. Documents communicables sur demande : liste nominative des sous-traitants, mesures techniques et organisationnelles, procédure de gestion d'une violation.")
     + jurPartiesHtml(c, "Le Client · responsable de traitement") + dpaArticlesHtml(prog)
     + '<p style="margin-top:10px">Fait à Antananarivo, le ……………………, en deux exemplaires, ou signé électroniquement.</p>' + jurSigHtml(c)
@@ -16434,10 +16436,206 @@ function accesParcAnnexePage(c) {
     + lig("Dépôt des documents de mise en route (cartes grises, carnets)", "Actif pendant la mise en route") + '</table>'
     + '<p>Tous ces services sont des accès de consultation personnels, incessibles et révocables (article 7 des conditions générales), actifs pendant le contrat et suspendus à son terme.</p>');
 }
+/* ===== UN COURRIEL COURT, UN PDF PAR DOCUMENT (patch 249, demande de JB du 15/12/2026) =====================================
+   Le courriel d'un devis dit l'essentiel en quelques lignes ; le devis part dans un PDF, ses conditions générales dans un autre.
+   Le document qu'on imprime ne change pas : le devis, suivi de ses conditions. Seul l'envoi les sépare.
+   - pieceSeule(f) produit un document sans ses conditions générales (cgDevisJointesHtml et revuesDevisCorps la lisent) ;
+   - le bloc des conditions porte data-piece="cg" : un devis retouché à la main s'en défait par pieceOter ;
+   - un pont d'avant la version 13 ne joint qu'un PDF : tout part alors d'un seul tenant, comme avant ce patch. */
+function pieceSeule(f) { pieceSeule.n = (pieceSeule.n || 0) + 1; try { return f(); } finally { pieceSeule.n--; } }
+function pieceSeuleEnCours() { return (pieceSeule.n || 0) > 0; }
+/* Ôte d'un document les blocs <div data-piece="cle"> ; n : combien en sont sortis. */
+function pieceOter(html, cle) { var s = pieceSortir(html, cle); return { html: s.html, n: s.blocs.length }; }   /* patch 250 : la découpe est celle de pieceSortir */
+/* Une retouche faite avant ce patch porte les conditions sans repère : on les reconnaît à leur titre. */
+function pieceCgDedans(html) { return /<h2[^>]*>\s*Conditions générales (—|des revues de risques)/.test(String(html || "")); }
+function pieceNom(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9.-]+/g, "_").replace(/^_+|_+$/g, ""); }
+/* Les conditions générales d'un programme, et celles des revues de risques, prêtes à joindre. */
+function cgPiece(prog) { return { name: pieceNom("Conditions générales " + cgProg(prog).nom + " v" + CGPS_VERSION), html: cgpsDoc(prog) }; }
+function revuesCgPiece() { return { name: pieceNom("Conditions générales Revues de risques v" + REVUES_CG.version), html: revuesCgDoc() }; }
+/* Un devis prêt à partir : seul (sans ses conditions), entier (tel qu'on l'imprime), et ce qui part à côté de lui.
+   Un devis retouché garde sa retouche : si elle porte les conditions avec leur repère, elles en sortent ; sans repère, il part
+   d'un seul tenant ; si elle ne les porte pas du tout (retouche d'avant le 12/12/2026), elles sont jointes à part. */
+function devisPieces(cle, faire, cg) {
+  var r = docRetouche(cle); if (r && r.html) r = { html: pieceRepererAncien(r.html) };   /* patch 252 : une retouche d'avant le patch 249 se découpe aussi */
+  if (r && r.html) {
+    var coupe = pieceOter(r.html, "cg");
+    if (coupe.n) return { seul: coupe.html, entier: r.html, pieces: [cg] };
+    return { seul: r.html, entier: r.html, pieces: pieceCgDedans(r.html) ? [] : [cg] };
+  }
+  return { seul: pieceSeule(faire), entier: faire(), pieces: [cg] };
+}
+/* Ce que le pont sait joindre, demandé une fois par séance : plusieurs PDF à partir de sa version 13. */
+async function pontPiecesMultiples() {
+  if (pontPiecesMultiples.vu === undefined) {
+    try { var p = await googleCall("ping", {}); pontPiecesMultiples.vu = !!(p && +p.version >= 13 && p.piecesMultiples); } catch (e) { return false; }
+  }
+  return pontPiecesMultiples.vu;
+}
+/* L'envoi : le document dans pdfHtml, les autres pièces dans pdfs (un PDF chacune). Sans pièce à part, ou devant un pont qui
+   n'en joint qu'une, c'est le document entier qui part : les conditions générales ne restent jamais en arrière. */
+async function mailAvecPieces(payload, entier, pieces) {
+  pieces = (pieces || []).filter(function (x) { return x && x.html; });
+  if (!pieces.length || !(await pontPiecesMultiples())) return bsmClientMail(Object.assign({}, payload, { pdfHtml: entier }));
+  var res = await bsmClientMail(Object.assign({}, payload, { pdfs: pieces.map(function (x) { return { name: x.name, html: pictosEpurerHtml(x.html) }; }) }));
+  var voulu = pieces.length + 1;
+  if (res && res.pieces != null && +res.pieces !== voulu) setTimeout(function () { toast("⚠ Le pont a joint " + (+res.pieces) + " pièce(s) au lieu de " + voulu + " : relis le message dans la boîte BSM."); }, 2600);
+  return res;
+}
+/* Le devis de parc en une ligne : le parc, l'abonnement, la mise en route. Les mêmes montants que le document. */
+function a1OfferResumeCourt(o) {
+  var cur = o.currency || DB.meta.defaultCurrency;
+  if ((o.mode || "abonnement") === "ponctuel") return "analyse ponctuelle" + (+o.setupFee > 0 ? ", forfait de " + a1OfferPrixHt(o.setupFee, cur, o.taux) : "");
+  var spec = a1OfferSpec(o), n = (spec && a1TarifParcDetail(spec).n) || +o.machines || 0, mois = a1OfferMensuelHt(o), p = [];
+  if (n) p.push(n + (n > 1 ? " machines suivies" : " machine suivie"));
+  if (mois !== "—") p.push("abonnement de " + mois + " par mois");
+  p.push(o.miseEnPlaceOfferte ? "mise en route offerte" : (+o.setupFee > 0 ? "mise en route de " + a1OfferPrixHt(o.setupFee, cur, o.taux) : ""));
+  return p.filter(Boolean).join(", ");
+}
+/* Le courriel du devis de parc : quelques lignes, le détail est dans le PDF. */
+function a1OfferMailHtml(o, c) {
+  var vd = docValidite(o.validite) || docValidite("30 jours"), ponctuel = (o.mode || "abonnement") === "ponctuel", r = a1OfferResumeCourt(o), qui = String((c && c.contactName) || "").trim();
+  return '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.7"><p>Bonjour' + (qui ? " " + esc(qui) : "") + ',</p>'
+    + '<p>Suite à notre échange, veuillez trouver ci-joint notre devis <b>' + esc(o.ref || "") + '</b> pour le Programme de parc' + (r ? " : " + esc(r) : "") + '. Les conditions générales l’accompagnent.</p>'
+    + '<p>Il reste valable ' + (vd.duree ? esc(vd.texte) : "jusqu’au " + esc(vd.texte)) + '. Un mot de votre part suffit pour lancer la suite' + (ponctuel ? "" : " : le contrat vous parvient alors avec l’accès à votre espace") + '.</p>'
+    + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+}
+/* ===== LE CONTRAT ET SES ANNEXES, UN PDF CHACUN (patch 250, demande de JB du 15/12/2026) ===================================
+   Suite du patch 249. Le courriel d'un contrat joint le contrat dans un PDF et chacune de ses annexes communes dans le sien :
+   conditions générales, charte de sécurité, accord de confidentialité, protection des données. Les annexes propres au client
+   (périmètre des accès, machines suivies) restent avec le contrat. Le document qu'on imprime et qu'on archive ne change pas.
+   Chaque page d'annexe porte data-piece="annexeN" : pieceSortir la détache, et elle garde la mise en page du contrat. */
+function pieceSortir(html, cle) {
+  html = String(html || ""); var blocs = [], ouvre = new RegExp('<div\\b[^>]*\\sdata-piece="' + cle + '"[^>]*>', "i");
+  for (var tour = 0; tour < 20; tour++) {
+    var m = ouvre.exec(html); if (!m) break;
+    var re = /<div\b|<\/div\s*>/gi, prof = 1, fin = -1, x; re.lastIndex = m.index + m[0].length;
+    while ((x = re.exec(html))) { if (x[0].charAt(1) === "/") { prof--; if (!prof) { fin = re.lastIndex; break; } } else prof++; }
+    if (fin < 0) break;
+    blocs.push(html.slice(m.index, fin)); html = html.slice(0, m.index) + html.slice(fin);
+  }
+  return { html: html, blocs: blocs };
+}
+/* La tête d'un document, jusqu'à l'ouverture du corps. */
+function pieceTete(html) { html = String(html || ""); var m = /<body[^>]*>/i.exec(html); return m ? html.slice(0, m.index + m[0].length) : ""; }
+/* Les annexes communes d'un contrat, chacune sous son nom de fichier. */
+function contratAnnexes(prog) {
+  return [{ cle: "annexe1", nom: "Annexe 1 Conditions générales " + cgProg(prog).nom + " v" + CGPS_VERSION }, { cle: "annexe2", nom: "Annexe 2 Charte de sécurité v" + CHARTE_VERSION },
+    { cle: "annexe3", nom: "Annexe 3 Accord de confidentialité v" + NDA_VERSION }, { cle: "annexe5", nom: "Annexe 5 Protection des données v" + DPA_VERSION }];
+}
+/* Un contrat prêt à partir : seul (avec ses annexes propres au client), entier (tel qu'on l'archive), et ses annexes communes,
+   chacune dans un document complet. Un contrat retouché garde sa retouche ; sans repère (retouche d'avant ce patch), il part
+   d'un seul tenant. */
+function contratPieces(cle, faire, prog) {
+  var entier = pieceRepererAncien(docAvecRetouche(cle, faire())) /* patch 252 : une retouche d'avant le patch 250 se découpe aussi */, tete = pieceTete(entier), seul = entier, pieces = [];
+  if (tete) contratAnnexes(prog).forEach(function (a) {
+    var s = pieceSortir(seul, a.cle); if (s.blocs.length !== 1) return;
+    seul = s.html; pieces.push({ name: pieceNom(a.nom), html: tete + s.blocs[0].replace(/^<div\b([^>]*)\bclass="doc"/i, '<div$1class="doc first"') + "</body></html>" });
+  });
+  return { seul: seul, entier: entier, pieces: pieces };
+}
+/* ===== COURRIELS : LES DÉFAUTS CORRIGÉS AVANT LA PUBLICATION (patch 252) ===== */
+/* Une retouche enregistrée avant les repères des patchs 249 et 250 : on les lui pose, pour que l'envoi la découpe comme les autres.
+   Les conditions générales se reconnaissent à leur titre et à leur saut de page ; une annexe, à l'en-tête de sa page. */
+function pieceRepererAncien(html) {
+  var s = String(html || "");
+  if (s.indexOf('data-piece="cg"') < 0) {
+    var m = /<h2[^>]*>\s*Conditions générales (—|des revues de risques)/.exec(s);
+    if (m) {
+      var re = /<div\b(?=[^>]*\bstyle="[^"]*page-break-before:\s*always)[^>]*>/gi, avant = s.slice(0, m.index), x, dernier = null;
+      while ((x = re.exec(avant))) dernier = x;
+      if (dernier && dernier[0].indexOf("data-piece") < 0) s = s.slice(0, dernier.index) + '<div data-piece="cg"' + dernier[0].slice(4) + s.slice(dernier.index + dernier[0].length);
+    }
+  }
+  return s.replace(/<div class="doc">(\s*<div class="jband">[\s\S]{0,400}?<span class="jtype">Annexe ([1235]) · )/g, '<div class="doc" data-piece="annexe$2">$1');
+}
+/* Le journal du courrier dit combien de PDF sont partis. */
+function mailPiecesLibelle(payload) { var n = 1 + ((payload && payload.pdfs) || []).length; return n > 1 ? n + " PDF" : "PDF"; }
+/* Le lien de signalement accompagne un client suivi : il ne part ni à un prospect, ni à un demandeur de revues, tant que rien n'est
+   signé. Un contrat signé vaut suivi, même si la fiche dit encore « prospect » ; un destinataire inconnu des fiches garde le lien. */
+function mailSignalementVoulu(c) {
+  if (!c || (c.status !== "prospect" && c.status !== "demandeur")) return true;
+  if (c.signatureDate || (typeof facturationContratSigne === "function" && facturationContratSigne(c.id))) return true;
+  return (DB.a1contrats || []).some(function (k) { return k.clientId === c.id && k.signeLe && k.type !== "nda"; });
+}
+/* La signature (patch 251, refaite au patch 252) : les trois blocs se rangent côte à côte sur un écran large et l'un sous l'autre sur
+   un téléphone, sans élargir le message. Les signes (enveloppe, téléphone, point, flèche) sont en entités : le nettoyage des
+   pictogrammes ne les voit pas. Un lien se donne en http ou https ; un nom de domaine seul est complété. */
+function mailSignatureHtml() {
+  var d = mailSignatureDonnees(), G = "font-family:Georgia,'Times New Roman',serif", N = "rgb(14,35,55)", O = "rgb(199,162,90)", B = "rgb(131,103,40)";
+  var url = function (u) { u = String(u || "").trim(); return !u ? "" : /^https?:\/\//i.test(u) ? u : /^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(u) ? "https://" + u : ""; };
+  var lien = function (u, mot) { u = url(u); return u ? '<a href="' + esc(u) + '" style="color:' + B + ';font-size:9.5px;text-decoration:none;letter-spacing:0.08em;text-transform:uppercase;border-bottom:1px solid ' + O + ';padding-bottom:1px" target="_blank">' + mot + '</a>' : ""; };
+  var ligne = function (signe, h) { return h ? '<tr><td style="padding-bottom:4px;font-size:10px;color:' + N + ';' + G + '">' + signe + '&nbsp; ' + h + '</td></tr>' : ""; };
+  var bloc = function (h, bord, large, serre) { return '<table align="left" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td height="78" style="height:78px;padding:0 ' + large + 'px;vertical-align:middle;' + (serre ? 'white-space:nowrap;' : '') + (bord ? 'border-left:1px solid ' + N + ';' : '') + G + '">' + h + '</td></tr></table>'; };
+  var site = url(d.site), nomSite = site.replace(/^https?:\/\//i, "").replace(/\/+$/, ""), liens = [lien(d.carte, "Carte de visite"), lien(d.facebook, "Facebook"), lien(d.linkedin, "LinkedIn")].filter(Boolean);
+  var nom = '<span style="font-size:16px;font-weight:bold;color:' + N + ';letter-spacing:0.04em;display:block;line-height:1.2">' + esc(d.nom) + '</span>'
+    + (d.titre ? '<span style="font-size:9.5px;color:' + B + ';letter-spacing:0.12em;text-transform:uppercase;display:block;margin-top:3px">' + esc(d.titre) + '</span>' : '')
+    + '<span style="font-size:9px;color:' + N + ';letter-spacing:0.06em;text-transform:uppercase;display:block;margin-top:1px">' + esc(d.cabinet) + '</span>';
+  var contact = '<table cellpadding="0" cellspacing="0" border="0">'
+    + ligne("&#9993;", d.email ? '<a href="mailto:' + esc(d.email) + '" style="color:' + N + ';text-decoration:none">' + esc(d.email) + '</a>' : "")
+    + ligne("&#9743;", d.tel ? '<a href="tel:' + esc(String(d.tel).replace(/[^+0-9]/g, "")) + '" style="color:' + N + ';text-decoration:none">' + esc(d.tel) + '</a>' : "")
+    + ligne("&#9679;", esc(d.adr)) + '</table>';
+  var rangs = liens.length ? '<table cellpadding="0" cellspacing="0" border="0"><tr><td style="padding-bottom:7px">' + liens[0] + '</td><td style="padding-bottom:7px;padding-left:12px">' + (liens[1] || "") + '</td></tr>'
+    + (liens[2] ? '<tr><td style="padding-bottom:7px">' + liens[2] + '</td><td></td></tr>' : '') + '</table>' : "";
+  var bande = (d.devise || site) ? '<div style="background:' + N + ';padding:11px 20px;' + G + ';font-size:13px;letter-spacing:0.06em;color:#fff">' + (site ? '<a href="' + esc(site) + '" style="color:#fff;text-decoration:none" target="_blank">' : '') + esc(d.devise)
+    + (site ? ' &nbsp;<span style="color:' + O + ';font-weight:bold;letter-spacing:0.08em">' + esc(nomSite) + ' &rarr;</span></a>' : '') + '</div>' : "";
+  return '<div data-signature="bsm" style="margin:18px 0 12px;line-height:normal;text-align:left"><div style="display:inline-block;max-width:100%;vertical-align:top">'
+    + '<div style="height:2px;line-height:2px;font-size:1px;background:' + O + '">&nbsp;</div>'
+    + '<div style="border-left:3px solid ' + N + '">' + bloc(nom, false, 20, true) + bloc(contact, true, 22, false) + (rangs ? bloc(rangs, true, 20, true) : "") + '<div style="clear:both;height:0;line-height:0;font-size:0">&nbsp;</div></div>'
+    + bande
+    + (d.mention ? '<div style="padding:6px 20px;background:rgb(245,243,238);' + G + '"><span style="font-size:8.5px;color:rgb(170,170,170);font-style:italic;letter-spacing:0.02em">' + esc(d.mention) + '</span></div>' : '')
+    + '</div></div>';
+}
+/* La signature se pose sous la formule : juste après le bloc de « Bien cordialement, » et de ce qui l'enveloppe, avant ce qui suit
+   (l'essentiel d'un rapport, un bouton, un lien). Sans formule, ou formule dans une cellule de tableau : à la fin du message. */
+function mailSignaturePoser(html) {
+  var s = mailFinSansNom(String(html || "")), sig = mailSignatureHtml(), i = s.lastIndexOf("Bien cordialement,");
+  if (i < 0) return s + sig;
+  var m = /<\/(p|div|td)>/i.exec(s.slice(i)); if (!m || m[1].toLowerCase() === "td") return s + sig;
+  var j = i + m.index + m[0].length, suite = /^(\s*<\/div>)+/i.exec(s.slice(j)); if (suite) j += suite[0].length;
+  return s.slice(0, j) + sig + s.slice(j);
+}
+/* Les Paramètres : les liens et la devise de la signature se règlent là ; le reste vient de l'identité légale, juste au-dessus. */
+function mailSignatureParamBlocHtml() {
+  var d = mailSignatureDonnees(), ch = function (id, nom, v, ph) { return '<div class="hint" style="margin:8px 0 2px">' + nom + '</div><input id="' + id + '" value="' + esc(v || "") + '" placeholder="' + ph + '">'; };
+  return '<hr style="border:none;border-top:1px solid var(--line);margin:16px 0"><div class="field"><label>Signature des courriels</label>'
+    + '<div class="hint" style="margin-bottom:6px">Posée sous chaque courriel envoyé à un client. Nom, fonction, courriel, téléphone et adresse viennent de l’identité légale. Un lien laissé vide n’apparaît pas. Si tu changes la signature de ta boîte, reporte le changement ici.</div>'
+    + ch("s-sig-carte", "Carte de visite", d.carte, "https://…") + ch("s-sig-facebook", "Facebook", d.facebook, "https://…") + ch("s-sig-linkedin", "LinkedIn", d.linkedin, "https://…") + ch("s-sig-site", "Site du cabinet", d.site, "https://…") + ch("s-sig-devise", "Devise, sur la bande sombre", d.devise, "Trois mots")
+    + '<div class="hint" style="margin:10px 0 4px">Aperçu, tel qu’enregistré :</div><div style="overflow-x:auto">' + mailSignatureHtml() + '</div></div>';
+}
+function mailSignatureParamLire() {
+  var lu = {}, vu = false;
+  ["carte", "facebook", "linkedin", "site", "devise"].forEach(function (k) { var e = document.getElementById("s-sig-" + k); if (e) { vu = true; lu[k] = String(e.value || "").trim(); } });
+  if (vu) DB.meta.mailSignature = Object.assign({}, (DB.meta && DB.meta.mailSignature) || {}, lu);   // la mention, qui ne se règle pas ici, est gardée
+}
+/* La signature des courriels (patch 251) : celle de la boîte de JB, sous chaque courriel qui part à un client. Elle se compose avec
+   l'identité des documents (docIdentity) ; les liens et la mention se changent par DB.meta.mailSignature, un lien vidé disparaît. */
+function mailSignatureDonnees() {
+  var s = docIdentity(), m = (DB.meta && DB.meta.mailSignature) || {};
+  return Object.assign({ nom: s.nom || "", titre: s.titre || "", cabinet: (DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting", email: s.email || "", tel: s.tel || "", adr: s.adr || "",
+    carte: "https://jeanbaptistebarthe.github.io/bsm-card/", facebook: "https://www.facebook.com/profile.php?id=61596752607131", linkedin: "https://www.linkedin.com/company/bsmconseils/", site: "https://www.bsmconseils.com/",
+    devise: "Anticiper. Décider. Tenir.", mention: "Ce message et ses pièces jointes sont confidentiels et destinés exclusivement à leur destinataire. Toute utilisation, diffusion ou reproduction sans autorisation est interdite." }, m);
+}
+/* « Bien cordialement, » garde sa ligne ; ce qui était écrit dessous s'efface devant la signature si ce n'est que le nom du cabinet,
+   du signataire ou son téléphone. Toute autre fin de message reste telle quelle. */
+function mailFinSansNom(html) {
+  var s = String(html || ""), mot = "Bien cordialement,", i = s.lastIndexOf(mot); if (i < 0) return s;
+  var a = i + mot.length, m = /<\/(?:p|div|td)>/i.exec(s.slice(a)), b = m ? a + m.index : s.length;
+  var plat = function (x) { return String(x || "").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim(); };
+  var t = " " + plat(s.slice(a, b).replace(/<br\s*\/?>/gi, " ").replace(/<\/?(?:b|strong|span|em|i)\b[^>]*>/gi, " ")) + " "; if (t.indexOf("<") >= 0) return s;
+  var d = mailSignatureDonnees(), connus = [d.cabinet, "BSM Advisory & Consulting", d.nom, d.titre, d.tel, d.email, typeof facturationCabinet === "function" ? facturationCabinet() : "", typeof revuesCabinet === "function" ? revuesCabinet() : ""];
+  connus.map(plat).filter(Boolean).sort(function (x, y) { return y.length - x.length; }).forEach(function (k) { t = t.split(k).join(" "); });
+  return /^[\s·•|,.–—-]*$/.test(t) ? s.slice(0, a) + s.slice(b) : s;
+}
+/* Un courriel ne porte la signature qu'une fois ; « sansSignature » la retient. */
+function mailAvecSignature(payload) {
+  if (!payload || payload.sansSignature || !payload.html) return payload;
+  var html = String(payload.html); if (html.indexOf('data-signature="bsm"') >= 0) return payload;
+  return Object.assign({}, payload, { html: mailSignaturePoser(html) /* patch 252 : sous la formule, avant l'essentiel d'un rapport, un bouton, un lien */ });
+}
 /* Les conditions générales jointes à un devis : à la suite du devis, sur leur propre page, en petit corps. */
 function cgDevisJointesHtml(prog) {
-  var P = cgProg(prog);
-  return '<div style="page-break-before:always;break-before:page;margin-top:24px;font-size:10.5px;line-height:1.5"><h2 class="docsec" style="margin-top:0">Conditions générales — ' + esc(P.nom) + '</h2>'
+  var P = cgProg(prog); if (pieceSeuleEnCours()) return "";   /* patch 249 : à l'envoi, elles partent dans leur propre PDF ; data-piece les repère dans un devis retouché */
+  return '<div data-piece="cg" style="page-break-before:always;break-before:page;margin-top:24px;font-size:10.5px;line-height:1.5"><h2 class="docsec" style="margin-top:0">Conditions générales — ' + esc(P.nom) + '</h2>'
     + '<p style="font-size:10.5px;color:#6B7280;margin:0 0 4px">Référence BSM-CGPS-2026-001, version ' + esc(CGPS_VERSION) + ' du ' + esc(CGPS_DATE) + '. Jointes au devis ; l’acceptation du devis vaut acceptation des présentes.</p>'
     + cgpsArticlesHtml(bsmIdent(), prog).replace(/<h2>/g, '<h3 style="font-size:11.5px;margin:8px 0 2px;color:#0E2337">').replace(/<\/h2>/g, '</h3>') + '</div>';
 }
@@ -17226,7 +17424,7 @@ function envoiRelanceTexte(e, n) {
   var attendu = { "parc-fiche": "la fiche de relevé complétée par vos équipes (une photo suffit)", "parc-relance": "la fiche de relevé complétée par vos équipes", "parc-question": "vos réponses aux questions posées", "parc-entretien": "la confirmation des interventions réalisées", "parc-rapport": "votre lecture du rapport et vos remarques éventuelles", "parc-offre": "votre retour sur la proposition", "r5-devis": "votre retour sur le devis", "r5-nda": "l’accord de confidentialité signé", "r5-rapport": "votre lecture du rapport et vos remarques éventuelles", "r5-dossier": "le dossier signé", "parc-contrat": "le contrat signé — déposé dans votre espace, ou renvoyé en réponse à ce message", "facture": "le règlement ou la date prévue" }[e.categorie] || "votre retour";
   var corps = "Bonjour,\n\nSauf erreur de notre part, nous n’avons pas eu de retour sur notre message du " + envoiDate(e.ts) + " (« " + String(e.subject || lib) + " »). Nous attendons " + attendu + ".\n\n"
     + (n >= 2 ? "C’est notre dernière relance par courriel : nous vous appellerons si nous restons sans nouvelles.\n\n" : "")
-    + "Si le message ne vous est pas parvenu ou si l’interlocuteur a changé, dites-le-nous : nous adapterons l’envoi.\n\nBien cordialement,\n" + String((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting");
+    + "Si le message ne vous est pas parvenu ou si l’interlocuteur a changé, dites-le-nous : nous adapterons l’envoi.\n\nBien cordialement,";   /* patch 252 : le nom du cabinet vient de la signature, posée à l'envoi */
   var html = '<p style="font-family:Arial,sans-serif;font-size:14px;line-height:1.7">' + esc(corps).replace(/\n/g, "<br>") + '</p>'
     + (e.reportUrl ? '<p style="font-family:Arial,sans-serif;font-size:13px"><a href="' + esc(e.reportUrl) + '">Ouvrir le document en ligne</a></p>' : '');
   if (e.categorie === "rdv-demande" && typeof demandeRelanceHtml === "function") { var dh = demandeRelanceHtml(e); if (dh) html = dh; }   // patch 85 : la relance repart avec les créneaux
@@ -17248,7 +17446,7 @@ async function envoiRelancer(id, auto) {
 function envoiRelancerDemander(id) {
   var e = (DB.courrier || []).find(function (x) { return x.id === id; }); if (!e) return;
   var et = envoiEtat(e), t = envoiRelanceTexte(e, et.nRelances + 1);
-  confirmModal("Relancer — " + esc(t.to || "adresse manquante"), '<div class="msub">Objet : <b>' + esc(t.subject) + '</b> · relance ' + (et.nRelances + 1) + ' sur ' + ENVOI_MAX_RELANCES + '</div><div style="white-space:pre-wrap;font-size:13px;margin-top:8px;max-height:40vh;overflow:auto">' + esc(t.texte) + '</div>',
+  confirmModal("Relancer — " + esc(t.to || "adresse manquante"), '<div class="msub">Objet : <b>' + esc(t.subject) + '</b> · relance ' + (et.nRelances + 1) + ' sur ' + ENVOI_MAX_RELANCES + '</div><div style="white-space:pre-wrap;font-size:13px;margin-top:8px;max-height:40vh;overflow:auto">' + esc(t.texte) + '</div><div class="hint" style="margin-top:8px">Ta signature s’ajoute sous le message, à l’envoi.</div>',
     function () { closeModal(); envoiRelancer(id, false).then(function () { save(); suiviEnvoisRendre(); if (typeof currentScreen !== "undefined" && currentScreen === "client" && typeof renderClientFiche === "function") renderClientFiche(); }); });
 }
 function envoiClasser(id) {
@@ -17888,7 +18086,7 @@ function miseEnRouteContratObjet(cid) {
 function miseEnRouteLienEspace(cid) { return typeof lienDirection === "function" ? lienDirection(cid) : ""; }
 function miseEnRouteContratMailHtml(c, lien, o) {
   var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
-  return '<div style="' + A + '"><p>Bonjour,</p><p>Suite à notre échange, veuillez trouver ci-joint votre <b>contrat de suivi de parc</b> : ' + (o.veh + o.gen) + ' machine(s), ' + esc(a1Ar(o.prix) + " (≈ " + a1ArEnEur(o.prix, o.taux).toLocaleString("fr-FR") + " €)") + ' HT par mois' + (o.mer ? ', mise en route ' + esc(a1Ar(o.mer) + " (≈ " + a1ArEnEur(o.mer, o.taux).toLocaleString("fr-FR") + " €)") + ' HT' : ', mise en route offerte') + '.</p>'
+  return '<div style="' + A + '"><p>Bonjour,</p><p>Suite à notre échange, veuillez trouver ci-joint votre <b>contrat de suivi de parc</b> : ' + (o.veh + o.gen) + ' machine(s), ' + esc(a1Ar(o.prix) + " (≈ " + a1ArEnEur(o.prix, o.taux).toLocaleString("fr-FR") + " €)") + ' HT par mois' + (o.mer ? ', mise en route ' + esc(a1Ar(o.mer) + " (≈ " + a1ArEnEur(o.mer, o.taux).toLocaleString("fr-FR") + " €)") + ' HT' : ', mise en route offerte') + '. Ses annexes l’accompagnent : conditions générales, charte de sécurité, accord de confidentialité, protection des données.</p>'
     + '<p>Pour démarrer, trois gestes, tous depuis <b>votre espace</b> :</p><ol style="margin:0 0 10px 18px"><li>signer le contrat et le déposer (une photo ou un scan suffit) ;</li><li>déposer les cartes grises des véhicules suivis ;</li><li>déposer les pages du carnet d’entretien constructeur.</li></ol>'
     + (lien ? '<p style="margin:14px 0"><a href="' + esc(lien) + '" style="display:inline-block;background:#0D1F45;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold">Ouvrir mon espace de mise en route</a></p>' : '')
     + '<p>Dès le contrat signé reçu, la facturation et le suivi démarrent ; vous n’avez rien d’autre à faire. Vous pouvez aussi répondre à ce message avec le contrat signé.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
@@ -17906,7 +18104,7 @@ async function miseEnRouteLancer(cid, opt) {
   try { if (typeof clientAccesRepousser === "function") await clientAccesRepousser("mise en route de " + (c.company || "")); } catch (e) {}
   if (opt && opt.sansEnvoi) { m.statut = "contrat-prepare"; save(); if (typeof refreshAll === "function") refreshAll(); openPrintable(doc, { cle: "contrat:" + k.id, titre: "Contrat " + o.ref }); toast("Contrat " + o.ref + " produit et archivé, à relire : « ✉️ Envoyer » sur la carte Mise en route quand il est prêt."); return m; }   /* patch 167 */ var lien = miseEnRouteLienEspace(cid), to = String(c.contactEmail || "").trim();
   try {
-    await bsmClientMail({ to: to, subject: "[BSM] Votre contrat de suivi de parc — à signer", html: miseEnRouteContratMailHtml(c, lien, o), pdfHtml: doc, pdfName: "Contrat_suivi_de_parc_" + String(c.company || "client").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40), client: c.company || "", clientId: cid, categorie: "parc-contrat", miseEnRouteId: m.id });
+    var pcs = contratPieces("", function () { return doc; }, "parc");   /* patch 250 : le contrat et chacune de ses annexes communes dans son PDF */ await mailAvecPieces({ to: to, subject: "[BSM] Votre contrat de suivi de parc — à signer", html: miseEnRouteContratMailHtml(c, lien, o), pdfHtml: pcs.seul, pdfName: "Contrat_suivi_de_parc_" + String(c.company || "client").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40), client: c.company || "", clientId: cid, categorie: "parc-contrat", miseEnRouteId: m.id }, pcs.entier, pcs.pieces);
     var der = (DB.courrier || [])[DB.courrier.length - 1]; m.contratEnvoyeLe = new Date().toISOString(); m.contratEnvoyeA = to; m.contratCourrierId = der && der.miseEnRouteId === m.id ? der.id : "";
   } catch (e) { m.erreur = "contrat non envoyé : " + ((e && e.message) || e); m.statut = "erreur"; }
   save(); if (typeof refreshAll === "function") refreshAll();
@@ -17915,8 +18113,8 @@ async function miseEnRouteLancer(cid, opt) {
 }
 async function miseEnRouteRenvoyerContrat(id) {
   var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }), c = m && (DB.clients || []).find(function (x) { return x.id === m.clientId; }); if (!m || !c) return;
-  var k = (DB.a1contrats || []).find(function (x) { return x.id === m.contratId; }), o = m.contrat || miseEnRouteContratObjet(m.clientId), doc = docAvecRetouche("contrat:" + m.contratId, a1ContratParcDoc(o));
-  try { await bsmClientMail({ to: String(c.contactEmail || "").trim(), subject: "[BSM] Votre contrat de suivi de parc — à signer", html: miseEnRouteContratMailHtml(c, miseEnRouteLienEspace(m.clientId), o), pdfHtml: doc, pdfName: "Contrat_suivi_de_parc", client: c.company || "", clientId: m.clientId, categorie: "parc-contrat", miseEnRouteId: m.id }); m.contratEnvoyeLe = new Date().toISOString(); m.erreur = ""; if (m.statut === "erreur" || m.statut === "contrat-prepare") m.statut = "contrat-envoye"; toast("Contrat renvoyé."); }
+  var k = (DB.a1contrats || []).find(function (x) { return x.id === m.contratId; }), o = m.contrat || miseEnRouteContratObjet(m.clientId), pcs = contratPieces("contrat:" + m.contratId, function () { return a1ContratParcDoc(o); }, "parc");   /* patch 250 */
+  try { await mailAvecPieces({ to: String(c.contactEmail || "").trim(), subject: "[BSM] Votre contrat de suivi de parc — à signer", html: miseEnRouteContratMailHtml(c, miseEnRouteLienEspace(m.clientId), o), pdfHtml: pcs.seul, pdfName: "Contrat_suivi_de_parc", client: c.company || "", clientId: m.clientId, categorie: "parc-contrat", miseEnRouteId: m.id }, pcs.entier, pcs.pieces); m.contratEnvoyeLe = new Date().toISOString(); m.erreur = ""; if (m.statut === "erreur" || m.statut === "contrat-prepare") m.statut = "contrat-envoye"; toast("Contrat renvoyé."); }
   catch (e) { m.erreur = "contrat non envoyé : " + ((e && e.message) || e); toast("Échec : " + m.erreur); }
   save(); if (typeof refreshAll === "function") refreshAll();
 }
@@ -20215,6 +20413,10 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.67", le: "2026-12-15", quoi: "Courriels : la signature tient sur un téléphone et se règle dans les Paramètres ; un prospect ne reçoit plus le lien de signalement.", ou: "Paramètres : « Signature des courriels » · tout courriel envoyé à un client", verif: "Ouvre les Paramètres : le bloc « Signature des courriels » montre l’aperçu. Envoie-toi un devis et lis-le sur ton téléphone : le message garde sa taille.", aller: "clients" },
+  { v: "6.100.66", le: "2026-12-15", quoi: "Chaque courriel envoyé à un client porte ta signature : nom, fonction, coordonnées et liens du cabinet.", ou: "Tout courriel envoyé à un client depuis le Cockpit : devis, contrat, facture, rapport, relance", verif: "Envoie un devis à ta propre adresse : sous « Bien cordialement, », la signature de ta boîte, puis les liens de l’espace du client.", aller: "clients" },
+  { v: "6.100.65", le: "2026-12-15", quoi: "Le courriel d’un contrat joint le contrat et chacune de ses annexes communes dans son propre PDF.", ou: "Fiche d’un client : « Le client accepte », puis « Envoyer » ou « Renvoyer » sur la carte Démarrage", verif: "Le courriel du contrat porte cinq PDF : le contrat, puis les annexes 1, 2, 3 et 5. Le contrat archivé reste d’un seul tenant.", aller: "clients" },
+  { v: "6.100.64", le: "2026-12-15", quoi: "Le courriel d’un devis est court : le devis part dans un PDF, ses conditions générales dans un autre.", ou: "Fiche d’un client : « Envoyer » sur la carte du devis · Revues de risques : envoi du devis", verif: "Envoie un devis à ta propre adresse : le message tient en quelques lignes et porte deux PDF, le devis et les conditions générales.", aller: "clients" },
   { v: "6.100.63", le: "2026-12-15", quoi: "Un devis dépassé ne s’accepte plus et ne se renvoie plus : « Refaire le devis » en fait un neuf, sous une référence neuve, à relire avant l’envoi.", ou: "Fiche d’un client : carte du devis et circuit · Revues de risques : fenêtre du devis · « À gérer »", verif: "Un devis envoyé affiche « valable jusqu’au » ; sept jours avant, « À gérer » prévient ; après, la carte propose « Refaire le devis ».", aller: "clients" },
   { v: "6.100.62", le: "2026-12-15", quoi: "Documents juridiques v2 : conditions générales 2.0 par programme, jointes aux devis ; le NDA 2.0 part avec le contrat, en Annexe 3.", ou: "Devis et contrats de la gouvernance des risques et du Programme de parc ; dossier de signature ; circuit de la fiche d’un client", verif: "Un devis imprimé porte ses conditions générales ; le circuit range le NDA après le contrat ; « NDA seul » demande une confirmation.", aller: "clients" },
   { v: "6.100.61", le: "2026-12-15", quoi: "Les photos (1600 px) et les PDF (images à 150 dpi environ) sont compactés avant d’être rangés ; un fichier importé deux fois n’est rangé qu’une fois.", ou: "Partout où une pièce s’importe : documents du client, factures, documents et fiches techniques du parc ; Administration · Sauvegardes", verif: "Administration · Sauvegardes, carte « Place des documents » : la place gagnée ; « Compacter les pièces déjà rangées » se lance du poste serveur.", aller: "admin-sante" },
@@ -24237,7 +24439,7 @@ function r5RelanceResponsableTexte(r) {
   var cab = String((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting");
   var corps = "Bonjour,\n\nL’action « " + String(r.texte || "").trim() + " » (" + (r.ref || "sans référence") + "), dont vous êtes responsable, devait être terminée le " + frDate(String(r.dateCible || "").slice(0, 10)) + ". Votre dernière déclaration indique " + (+r.avancement || 0) + " %.\n\n"
     + (lien ? "Pouvez-vous indiquer où vous en êtes ? Une minute suffit, depuis votre lien personnel." : "Pouvez-vous nous indiquer où vous en êtes, en réponse à ce message ?")
-    + "\n\nSi une difficulté retarde l’action, dites-le-nous : nous verrons avec votre direction comment la lever.\n\nBien cordialement,\n" + cab;
+    + "\n\nSi une difficulté retarde l’action, dites-le-nous : nous verrons avec votre direction comment la lever.\n\nBien cordialement,";   /* patch 252 : le nom du cabinet vient de la signature, posée à l'envoi */
   return { to: to, subject: "Votre action " + (r.ref || "") + " : où en êtes-vous ?", texte: corps, html: '<p style="font-family:Arial,sans-serif;font-size:14px;line-height:1.7">' + esc(corps).replace(/\n/g, "<br>") + '</p>' + r5RelanceBoutonHtml(lien, "Déclarer mon avancement"), client: c, lien: lien };
 }
 /* Le lien personnel d'un responsable lit la feuille de route publiée : jamais publiée, ou changée depuis, il montrerait un état faux. */
@@ -24253,7 +24455,7 @@ function r5RelancerResponsable(id) {
   if (!t.to) { toast("Cette action n’a pas de courriel de responsable : complète la recommandation."); if (typeof openRecoForm === "function") openRecoForm(id); return; }
   confirmModal("Relancer — " + esc(t.to), '<div class="msub">Objet : <b>' + esc(t.subject) + '</b>' + (r.relances ? ' · relance ' + ((+r.relances || 0) + 1) : '') + '</div><div style="white-space:pre-wrap;font-size:13px;margin-top:8px;max-height:40vh;overflow:auto">' + esc(t.texte) + '</div>'
     + (av ? '<div class="hint" style="margin-top:8px;color:#991B1B;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px">' + esc(av) + '</div>' : '')
-    + '<div class="hint" style="margin-top:8px">' + (t.lien ? 'Le message part avec le bouton « Déclarer mon avancement », et une copie dans ta boîte.' : 'Récepteur non configuré : le message part sans lien personnel.') + '</div>',
+    + '<div class="hint" style="margin-top:8px">Ta signature s’ajoute sous le message, à l’envoi. ' + (t.lien ? 'Le message part avec le bouton « Déclarer mon avancement », et une copie dans ta boîte.' : 'Récepteur non configuré : le message part sans lien personnel.') + '</div>',
     function () { closeModal(); r5RelancerResponsableEnvoyer(id); });
 }
 async function r5RelancerResponsableEnvoyer(id) {
@@ -24275,14 +24477,14 @@ function r5RelanceDecisionTexte(cid) {
   var liste = att.map(function (x) { return "- " + (x.r.ref || "") + " : " + String(x.r.texte || "").trim(); }).join("\n");
   var corps = "Bonjour,\n\n" + (att.length === 1 ? "Une recommandation de notre rapport du " + frDate(dmin) + " attend votre décision :" : att.length + " recommandations de notre rapport du " + frDate(dmin) + " attendent votre décision :") + "\n\n" + liste + "\n\n"
     + (lien ? "Vous pouvez valider, différer ou refuser chacune en ligne, en une minute." : "Vous pouvez nous indiquer votre décision pour chacune (valider, différer ou refuser) en réponse à ce message.")
-    + "\n\nNous restons à votre disposition pour en parler.\n\nBien cordialement,\n" + cab;
+    + "\n\nNous restons à votre disposition pour en parler.\n\nBien cordialement,";   /* patch 252 : le nom du cabinet vient de la signature, posée à l'envoi */
   return { to: to, n: att.length, subject: "Vos décisions sur le plan d’action", texte: corps, html: '<p style="font-family:Arial,sans-serif;font-size:14px;line-height:1.7">' + esc(corps).replace(/\n/g, "<br>") + '</p>' + r5RelanceBoutonHtml(lien, "Rendre mes décisions"), client: c, lien: lien };
 }
 function r5RelancerDecision(cid) {
   var t = r5RelanceDecisionTexte(cid);
   if (!t.n) { toast("Aucune décision n’est attendue depuis le délai réglé."); return; }
   if (!t.to) { toast("Adresse du dirigeant manquante : complète la fiche du client."); if (typeof openClientForm === "function") openClientForm(cid); return; }
-  confirmModal("Relancer le dirigeant — " + esc(t.to), '<div class="msub">Objet : <b>' + esc(t.subject) + '</b></div><div style="white-space:pre-wrap;font-size:13px;margin-top:8px;max-height:40vh;overflow:auto">' + esc(t.texte) + '</div><div class="hint" style="margin-top:8px">' + (t.lien ? 'Le message part avec le bouton « Rendre mes décisions », et une copie dans ta boîte.' : 'Récepteur non configuré : le message part sans lien.') + '</div>',
+  confirmModal("Relancer le dirigeant — " + esc(t.to), '<div class="msub">Objet : <b>' + esc(t.subject) + '</b></div><div style="white-space:pre-wrap;font-size:13px;margin-top:8px;max-height:40vh;overflow:auto">' + esc(t.texte) + '</div><div class="hint" style="margin-top:8px">Ta signature s’ajoute sous le message, à l’envoi. ' + (t.lien ? 'Le message part avec le bouton « Rendre mes décisions », et une copie dans ta boîte.' : 'Récepteur non configuré : le message part sans lien.') + '</div>',
     function () { closeModal(); r5RelancerDecisionEnvoyer(cid); });
 }
 async function r5RelancerDecisionEnvoyer(cid) {
@@ -26415,7 +26617,7 @@ function jbAGererVeille() {
 }
 /* Le rapport du mois, produit seul : part seul si tout y est, sinon « à relire ». */
 function a1ExecMessageDefaut(r) {
-  return "Bonjour,\n\nVeuillez trouver votre rapport de suivi mensuel " + (r.ref || "") + " (" + (r.kind === "gen" ? a1GenRapportLib(r.clientId).toLowerCase() : "optimisation flotte & carburant") + ") : le bouton « Ouvrir le rapport interactif » l'ouvre en ligne, et « Imprimer / PDF » dans la page vous en donne la copie d'archive.\n\nNous restons à votre disposition pour vous le présenter et répondre à vos questions.\n\nBien cordialement,\n" + (DB.meta.cabinetName || "BSM Advisory & Consulting");
+  return "Bonjour,\n\nVeuillez trouver votre rapport de suivi mensuel " + (r.ref || "") + " (" + (r.kind === "gen" ? a1GenRapportLib(r.clientId).toLowerCase() : "optimisation flotte & carburant") + ") : le bouton « Ouvrir le rapport interactif » l'ouvre en ligne, et « Imprimer / PDF » dans la page vous en donne la copie d'archive.\n\nNous restons à votre disposition pour vous le présenter et répondre à vos questions.\n\nBien cordialement,";   /* patch 252 : le nom du cabinet vient de la signature, posée à l'envoi */
 }
 function rapportPretAEnvoyer(r) {
   var c = (DB.clients || []).find(function (x) { return x.id === r.clientId; }); if (!c) return { ok: false, raison: "client inconnu", to: "" };
@@ -29309,10 +29511,10 @@ function mailR5Devis(id) {
   if (!to) { toast("Renseigne l’e-mail du client dans sa fiche."); return; }
   confirmModal("Envoyer le devis par mail ?", "Destinataire : " + esc(to) + " — " + esc(r5DevisResume(d)), async function () {
     closeModal();
-    var doc = docAvecRetouche("r5devis:" + d.id, r5DevisDoc(d)), A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
-    var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Suite à notre échange, veuillez trouver ci-joint notre devis <b>' + esc(d.ref || "") + '</b> : ' + esc(r5DevisResume(d)) + '.</p><p>Il reste valable ' + (+d.validite || 30) + ' jours. Un mot de votre part suffit pour lancer la suite : le contrat vous parvient alors avec l’accès à votre espace.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+    var pcs = devisPieces("r5devis:" + d.id, function () { return r5DevisDoc(d); }, cgPiece("r5")) /* patch 249 : le devis et ses conditions générales, chacun dans son PDF */, A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
+    var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Suite à notre échange, veuillez trouver ci-joint notre devis <b>' + esc(d.ref || "") + '</b> : ' + esc(r5DevisResume(d)) + '. Les conditions générales l’accompagnent.</p><p>Il reste valable ' + (+d.validite || 30) + ' jours. Un mot de votre part suffit pour lancer la suite : le contrat vous parvient alors avec l’accès à votre espace.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
     try {
-      await bsmClientMail({ to: to, subject: "[BSM] Devis — Gouvernance des risques — " + (c.company || ""), html: corps, pdfHtml: doc, pdfName: d.ref || "devis-R5", client: c.company || "", clientId: d.clientId, categorie: "r5-devis" });
+      await mailAvecPieces({ to: to, subject: "[BSM] Devis — Gouvernance des risques — " + (c.company || ""), html: corps, pdfHtml: pcs.seul, pdfName: d.ref || "devis-R5", client: c.company || "", clientId: d.clientId, categorie: "r5-devis" }, pcs.entier, pcs.pieces);
       d.emailedAt = todayISO(); d.emailedTo = to; save(); if (typeof refreshAll === "function") refreshAll(); toast("Devis envoyé à " + to + " ✅");
     } catch (e) { toast("Échec envoi : " + ((e && e.message) || e)); }
   });
@@ -29707,7 +29909,7 @@ function r5LancementDe(cid) { return (DB.a1miseEnRoute || []).filter(function (m
 function miseEnRouteDe(cid) { return (DB.a1miseEnRoute || []).filter(function (m) { return m.clientId === cid && (m.programme || "parc") === "parc"; }).sort(function (a, b) { return String(b.lanceLe).localeCompare(String(a.lanceLe)); })[0] || null; }
 function r5ContratMailHtml(c, lien, d) {
   var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
-  return '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Merci pour votre accord sur le devis <b>' + esc(d.ref || "") + '</b>. Veuillez trouver ci-joint votre <b>dossier de signature</b> : livret d’accueil, contrat pré-rempli (' + esc(r5DevisResume(d)) + '), conditions générales, accord de confidentialité, charte de sécurité des données et le périmètre de vos accès en ligne.</p>'
+  return '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Merci pour votre accord sur le devis <b>' + esc(d.ref || "") + '</b>. Veuillez trouver ci-joint votre <b>dossier de signature</b> : livret d’accueil et contrat pré-rempli (' + esc(r5DevisResume(d)) + '). Ses annexes l’accompagnent : conditions générales, charte de sécurité, accord de confidentialité, protection des données.</p>'
     + '<p>Pour démarrer, un seul geste : signer le contrat et le déposer dans votre espace (une photo ou un scan suffit), ou répondre à ce message avec le contrat signé.</p>'
     + (lien ? '<p style="margin:14px 0"><a href="' + esc(lien) + '" style="display:inline-block;background:#0D1F45;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold">Ouvrir mon espace</a></p>' : '')
     + '<p>Dès le contrat signé reçu, la facture d’acompte, votre espace et le démarrage suivent ; vous n’avez rien d’autre à faire.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
@@ -29727,7 +29929,7 @@ async function r5AccepterLancer(cid, opt) {
   try { if (typeof clientAccesRepousser === "function") await clientAccesRepousser("accord de " + (c.company || "")); } catch (e) { }
   if (opt && opt.sansEnvoi) { m.statut = "contrat-prepare"; save(); if (typeof refreshAll === "function") refreshAll(); openPrintable(doc, { cle: "contrat:" + k.id, titre: "Contrat " + o.ref }); toast("Dossier de signature " + o.ref + " produit et archivé, à relire : « ✉️ Envoyer » sur la carte Démarrage quand il est prêt."); return m; }   /* patch 167 */ var lien = (typeof lienDirection === "function") ? lienDirection(cid) : "", to = String(c.contactEmail || "").trim();
   try {
-    await bsmClientMail({ to: to, subject: "[BSM] Votre dossier de signature — " + (c.company || ""), html: r5ContratMailHtml(c, lien, d), pdfHtml: doc, pdfName: "BSM_Dossier_Signature_" + String(c.company || "client").replace(/[^A-Za-z0-9._-]+/g, "_"), client: c.company || "", clientId: cid, categorie: "r5-dossier", miseEnRouteId: m.id });
+    var pcs = contratPieces("", function () { return doc; }, o.type === "a1" ? "parc" : "r5");   /* patch 250 : le dossier et chacune de ses annexes communes dans son PDF */ await mailAvecPieces({ to: to, subject: "[BSM] Votre dossier de signature — " + (c.company || ""), html: r5ContratMailHtml(c, lien, d), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature_" + String(c.company || "client").replace(/[^A-Za-z0-9._-]+/g, "_"), client: c.company || "", clientId: cid, categorie: "r5-dossier", miseEnRouteId: m.id }, pcs.entier, pcs.pieces);
     var der = (DB.courrier || [])[DB.courrier.length - 1]; m.contratEnvoyeLe = new Date().toISOString(); m.contratEnvoyeA = to; m.contratCourrierId = der && der.miseEnRouteId === m.id ? der.id : "";
     c.onboardingSentAt = m.contratEnvoyeLe; c.onboardingTo = to;
   } catch (e) { m.erreur = "dossier non envoyé : " + ((e && e.message) || e); m.statut = "erreur"; }
@@ -29738,8 +29940,8 @@ async function r5AccepterLancer(cid, opt) {
 }
 async function r5RenvoyerContrat(id) {
   var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }), c = m && (DB.clients || []).find(function (x) { return x.id === m.clientId; }); if (!m || !c) return;
-  var d = r5DevisParId(m.devisId) || r5DevisDe(m.clientId), doc = docAvecRetouche("contrat:" + m.contratId, dossierSignatureHtml(m.contrat || r5DevisOnb(d)));
-  try { await bsmClientMail({ to: String(c.contactEmail || "").trim(), subject: "[BSM] Votre dossier de signature — " + (c.company || ""), html: r5ContratMailHtml(c, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "", d || {}), pdfHtml: doc, pdfName: "BSM_Dossier_Signature", client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id }); m.contratEnvoyeLe = new Date().toISOString(); m.erreur = ""; if (m.statut === "erreur" || m.statut === "contrat-prepare") m.statut = "contrat-envoye"; toast("Dossier renvoyé."); }
+  var d = r5DevisParId(m.devisId) || r5DevisDe(m.clientId), pcs = contratPieces("contrat:" + m.contratId, function () { return dossierSignatureHtml(m.contrat || r5DevisOnb(d)); }, (m.contrat || {}).type === "a1" ? "parc" : "r5");   /* patch 250 */
+  try { await mailAvecPieces({ to: String(c.contactEmail || "").trim(), subject: "[BSM] Votre dossier de signature — " + (c.company || ""), html: r5ContratMailHtml(c, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "", d || {}), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature", client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id }, pcs.entier, pcs.pieces); m.contratEnvoyeLe = new Date().toISOString(); m.erreur = ""; if (m.statut === "erreur" || m.statut === "contrat-prepare") m.statut = "contrat-envoye"; toast("Dossier renvoyé."); }
   catch (e) { m.erreur = "dossier non envoyé : " + ((e && e.message) || e); toast("Échec : " + m.erreur); }
   save(); if (typeof refreshAll === "function") refreshAll();
 }
@@ -34689,7 +34891,7 @@ function a1RelancesDues(auj){
 function a1RelanceMessage(c, kind, mois){
   var lbl = a1MonthLabel(mois), isGen = kind === "gen";
   var deLbl = (/^[aàâeéèêiîoôuû]/i.test(lbl) ? "d’" : "de ") + lbl;
-  return "Bonjour,\n\nDans le cadre de votre programme de suivi " + (isGen ? a1GenSuiviLib(c && c.id) : "flotte & carburant") + ", pourriez-vous nous retourner la fiche de relevé du mois " + deLbl + ", complétée par vos équipes ? Une photo ou un scan par simple retour de mail suffit.\n\nVous trouverez en pièce jointe la fiche de relevé vierge. Le contrat prévoit la remise des relevés avant le " + (((typeof BAREME_PARC !== "undefined" && +BAREME_PARC.jourReleves) || 5)) + " du mois : c'est ce qui nous permet de vous remettre votre rapport à temps.\n\nBien cordialement,\nBSM Advisory & Consulting";
+  return "Bonjour,\n\nDans le cadre de votre programme de suivi " + (isGen ? a1GenSuiviLib(c && c.id) : "flotte & carburant") + ", pourriez-vous nous retourner la fiche de relevé du mois " + deLbl + ", complétée par vos équipes ? Une photo ou un scan par simple retour de mail suffit.\n\nVous trouverez en pièce jointe la fiche de relevé vierge. Le contrat prévoit la remise des relevés avant le " + (((typeof BAREME_PARC !== "undefined" && +BAREME_PARC.jourReleves) || 5)) + " du mois : c'est ce qui nous permet de vous remettre votre rapport à temps.\n\nBien cordialement,";   /* patch 252 : le nom du cabinet vient de la signature, posée à l'envoi */
 }
 /* a1RelancesEnvoyerToutes : le module relances_collecte (patch 172). */
 /* a1RelancesDuesCard : le module relances_collecte (patch 172) — dues, parties, à renvoyer. */
@@ -34788,7 +34990,7 @@ function a1FichesMensuellesDues(auj, manuel){
 function a1FicheMessage(c, kind, mois){
   var lbl = a1MonthLabel(mois), isGen = kind === "gen";
   var deLbl = (/^[aàâeéèêiîoôuû]/i.test(lbl) ? "d’" : "de ") + lbl;
-  return "Bonjour,\n\nVoici la fiche de relevé " + deLbl + " pour votre programme de suivi " + (isGen ? a1GenSuiviLib(c && c.id) : "flotte & carburant") + ", à faire remplir par vos équipes au fil du mois.\n\nMerci de nous la retourner complétée avant le " + (((typeof BAREME_PARC !== "undefined" && +BAREME_PARC.jourReleves) || 5)) + " du mois prochain — une photo ou un scan par retour de mail suffit. C'est ce qui nous permet de vous remettre votre rapport à temps.\n\nBien cordialement,\nBSM Advisory & Consulting";
+  return "Bonjour,\n\nVoici la fiche de relevé " + deLbl + " pour votre programme de suivi " + (isGen ? a1GenSuiviLib(c && c.id) : "flotte & carburant") + ", à faire remplir par vos équipes au fil du mois.\n\nMerci de nous la retourner complétée avant le " + (((typeof BAREME_PARC !== "undefined" && +BAREME_PARC.jourReleves) || 5)) + " du mois prochain — une photo ou un scan par retour de mail suffit. C'est ce qui nous permet de vous remettre votre rapport à temps.\n\nBien cordialement,";   /* patch 252 : le nom du cabinet vient de la signature, posée à l'envoi */
 }
 /* Envoie les fiches dues. auto=true : appelé par le Cockpit lui-même, sans geste. */
 async function a1FichesMensuellesEnvoyer(auto){
@@ -34851,7 +35053,7 @@ function a1FichesMensuellesCard(){
 function a1MoisSuivant(iso){ var p = String(iso || todayISO()).slice(0, 7).split("-"); var y = +p[0], m = +p[1] + 1; if(m > 12){ m = 1; y++; } return y + "-" + String(m).padStart(2, "0"); }
 function a1FichePayload(c, kind, mois){
   return { to: (c.contactEmail || "").trim(), subject: "[BSM] Fiche de relevé — " + a1MonthLabel(mois),
-    html: '<p style="font-family:Arial,sans-serif;font-size:14px;line-height:1.7">' + esc(a1FicheMessage(c, kind, mois)).replace(/\n/g, "<br>") + '</p>',
+    html: mailAvecSignature({ html: '<p style="font-family:Arial,sans-serif;font-size:14px;line-height:1.7">' + esc(a1FicheMessage(c, kind, mois)).replace(/\n/g, "<br>") + '</p>' }).html,   /* patch 252 : le serveur envoie la fiche seul, sans passer par bsmClientMail */
     pdfHtml: (typeof pictosEpurerHtml === "function" ? pictosEpurerHtml : function(x){ return x; })(a1CollectSheetHtml(kind, c.id, mois)), pdfName: "Fiche_de_releve_" + mois,
     client: c.company || "", clientId: c.id, kind: kind, month: mois, copie: String((DB.meta && DB.meta.mailCopyTo) || "") };
 }
@@ -34912,7 +35114,7 @@ function openA1ExecSend(id){
     ${_cf.ok?"":a1ContratFaitFoiHtml(r.clientId)}
     <div class="field"><label>Destinataire (e-mail client)</label><input id="xs-to" value="${esc(to)}" placeholder="client@exemple.com"></div>
     <div class="field"><label>Objet</label><input id="xs-subject" value="[BSM] Rapport de suivi ${esc(r.ref||"")}${r.clientId?" — "+esc(clientName(r.clientId)):""}"></div>
-    <div class="field"><label>Message d'accompagnement</label><textarea id="xs-msg" rows="7" style="width:100%;font-family:inherit;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:8px">${esc(defMsg)}</textarea></div>
+    <div class="field"><label>Message d'accompagnement</label><textarea id="xs-msg" rows="7" style="width:100%;font-family:inherit;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:8px">${esc(defMsg)}</textarea><div class="hint" style="margin-top:4px">Ta signature s’ajoute sous le message, à l’envoi.</div></div>
     ${to?"":'<div class="hint" style="color:var(--orange)">⚠ Aucune adresse sur la fiche client — saisis-la ci-dessus.</div>'}
     ${r.onServer?"":'<div class="hint" style="color:var(--orange)">⚠ Le contenu de ce rapport n’est pas archivé sur le serveur — regénère-le (📕) pour pouvoir l’envoyer.</div>'}
     ${recosParc().some(x=>x.clientId===r.clientId&&x.status!=="fait"&&x.clientDecision!=="refuse")?`<div class="hint">🗳 Les <b>recommandations ouvertes</b> du registre (mêmes références que la fiche 360) partent automatiquement dans le corps du mail, avec le mode de réponse décision (VALIDER / DIFFÉRER / REFUSER par simple réponse).</div>`:''}
@@ -39295,7 +39497,7 @@ function mailA1Offer(offerId){
   const cc0=copieAssocieAdresse();
   window.__yes=function(){ return mailA1OfferEnvoyer(offerId); };
   openModal('<span class="close" onclick="closeModal()">✕</span><h2>Envoyer le devis ?</h2>'
-    +'<div class="x" style="font-size:13.5px;color:var(--ink);line-height:1.6;margin:8px 0 12px">Destinataire : <b>'+esc(to)+'</b>'+(c&&c.company?' ('+esc(c.company)+')':'')+' — '+esc(o.label||"")+(o.ref?', devis '+esc(o.ref):'')+', PDF joint.</div>'
+    +'<div class="x" style="font-size:13.5px;color:var(--ink);line-height:1.6;margin:8px 0 12px">Destinataire : <b>'+esc(to)+'</b>'+(c&&c.company?' ('+esc(c.company)+')':'')+' — '+esc(o.label||"")+(o.ref?', devis '+esc(o.ref):'')+', le devis et ses conditions générales en deux PDF.</div>'
     +'<div class="field"><label>Copie à <span style="font-weight:400;color:var(--muted);font-size:11px">— visible par le destinataire</span></label><input id="am-cc" value="'+esc(cc0)+'" placeholder="une adresse, ou plusieurs séparées par une virgule — vide = pas de copie"></div>'
     +'<div class="hint" style="margin-top:4px">Pré-rempli depuis ⚙ Paramètres, modifiable ici avant l’envoi. La copie boîte BSM part comme d’habitude.</div>'
     +'<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="mailA1OfferEnvoyer(\''+esc(offerId)+'\')">✉️ Envoyer</button></div>', "compact");
@@ -39306,10 +39508,10 @@ async function mailA1OfferEnvoyer(offerId){
   const c=DB.clients.find(x=>x.id===o.clientId); const to=(c&&c.contactEmail)||""; if(!to) return;
   const cc=String(val("am-cc")||"").trim();
   closeModal();
-  const html=docAvecRetouche("devis:"+o.id, a1OfferDoc(o));   /* patch 167 */
+  const pcs=devisPieces("devis:"+o.id, function(){ return a1OfferDoc(o); }, cgPiece("parc")), html=a1OfferMailHtml(o, c);   /* patch 167 ; patch 249 : un courriel court, le devis et ses conditions générales chacun dans son PDF */
   const subject="[BSM] "+(o.label||a1ProductDef(o.product).label)+" — "+(c?c.company:clientName(o.clientId));
   try{
-    await bsmClientMail({ to, cc, subject, html, pdfHtml:html, pdfName:(o.ref||"devis-programme-de-parc"), clientId:o.clientId, categorie:"parc-offre" });
+    await mailAvecPieces({ to, cc, subject, html, pdfHtml:pcs.seul, pdfName:(o.ref||"devis-programme-de-parc"), clientId:o.clientId, categorie:"parc-offre" }, pcs.entier, pcs.pieces);
     o.emailedAt=todayISO(); o.emailedTo=to; o.emailedCc=cc; a1OfferRecurrentAssurer(o); /* patch 205d */ save(); a1RefreshCurrent();
     toast("Devis envoyé à "+to+(cc?" (copie : "+cc+")":"")+" ✅");
   }catch(e){ toast("Échec envoi : "+(e.message||e)+" — nécessite le serveur local + pont Google configuré."); }
