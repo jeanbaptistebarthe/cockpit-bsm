@@ -29372,7 +29372,7 @@ function clientDocumentsLignes(cid) {
   });
   (DB.r5devis || []).filter(function (d) { return d.clientId === cid; }).forEach(function (d) {
     L.push({ type: "Devis — Gouvernance des risques", ref: d.ref || "", date: d.emailedAt || d.createdAt || "", etat: d.accepteLe ? "accepté le " + frDate(d.accepteLe) : (d.emailedAt ? "envoyé le " + frDate(d.emailedAt) : "brouillon"), ton: d.accepteLe ? "ok" : (d.emailedAt ? "att" : "muet"),
-      gestes: '<button class="cta ghost sm" onclick="printR5Devis(\'' + esc(d.id) + '\')">👁</button>' + (d.emailedAt ? "" : '<button class="cta ghost sm" onclick="mailR5Devis(\'' + esc(d.id) + '\')">✉️ Envoyer</button>') });
+      gestes: '<button class="cta ghost sm" onclick="printR5Devis(\'' + esc(d.id) + '\')">👁</button><button class="cta ghost sm" onclick="openCgpsDoc(\'r5\')" title="Les conditions générales, dans leur propre PDF">CG</button>' + (d.emailedAt ? "" : '<button class="cta ghost sm" onclick="mailR5Devis(\'' + esc(d.id) + '\')">✉️ Envoyer</button>') });
   });
   (DB.a1contrats || []).filter(function (k) { return k.clientId === cid; }).forEach(function (k) {
     var lib = k.type === "nda" ? "Accord de confidentialité (NDA)" : k.type === "r5" ? "Contrat — Gouvernance des risques" : (k.type === "ponctuel" ? "Contrat — analyse ponctuelle" : (k.type === "avenant" ? "Avenant" : "Contrat de suivi de parc"));
@@ -29500,7 +29500,7 @@ function r5DevisChangeTexte(d) {
 }
 function r5DevisResume(d) {
   if (!d) return "";
-  if (r5DevisEnPhases(d)) { var P = r5DevisPhasesCalc(d); return "Accompagnement R5 par phases — " + P.phases.map(function (p, i) { return "phase " + (i + 1) + " : " + p.mois + " mois à " + fmt(p.parMois, d.devise) + " HT par mois"; }).join(", ") + " ; total " + r5DevisEquiv(P.total, d, P.totalEur) + " HT"; }
+  if (r5DevisEnPhases(d)) { var P = r5DevisPhasesCalc(d); return "Accompagnement R5 par phases — " + P.phases.map(function (p, i) { return "phase " + (i + 1) + " : " + p.mois + " mois à " + fmt(p.parMois, d.devise) + " HT par mois"; }).join(", ") + ""; }
   var k = r5DevisCalc(d);
   return d.type === "acc" ? "Accompagnement R5 — " + fmt(+d.accMois || 0, d.devise) + " HT par mois, " + (+d.dureeMois || 12) + " mois" + (k.ded ? ", diagnostic déduit " + fmt(k.ded, d.devise) : "")
     : "Diagnostic 360° — " + fmt(+d.diagPrix || 0, d.devise) + " HT, " + (d.paiement === "5050" ? "50 % à la commande" : "intégral à la commande") + " ; accompagnement ensuite à " + fmt(+d.accMois || 0, d.devise) + " HT par mois";
@@ -29572,10 +29572,9 @@ function r5DevisFormuleHtml(d, opt) {
 function r5DevisApercuPhasesHtml(d) {
   var P = r5DevisPhasesCalc(d), cur = d.devise || "EUR", li = function (l, v) { return '<div class="li"><span>' + l + '</span><b>' + v + '</b></div>'; };
   return '<div class="card" style="background:#FCFBF7"><b>Ce que dira le devis</b><div class="mini-list" style="margin-top:6px">'
-    + P.phases.map(function (p, i) { return li("Phase " + (i + 1) + " · " + esc(p.nom) + " · " + p.mois + " mois × " + p.jours + " j", esc(fmt(p.parMois, cur)) + " HT / mois · " + esc(r5DevisEquiv(p.total, d, p.totalEur)) + " HT"); }).join("")
-    + li("Total " + P.dureeMois + " mois (" + P.jours + " jours à " + esc(fmt(P.tarifJour, "EUR")) + ")", esc(r5DevisEquiv(P.total, d, P.totalEur)) + " HT")
+    + P.phases.map(function (p, i) { return li("Phase " + (i + 1) + " · " + esc(p.nom) + " · " + p.mois + " mois × " + p.jours + " j", esc(r5DevisEquiv(p.parMois, d, p.parMoisEur)) + " HT par mois"); }).join("")
     + li("Acompte à la signature (" + P.pct + " % de la phase 1)", esc(r5DevisEquiv(P.acompte, d, P.acompteEur)))
-    + li("En forfait moyen, ce serait", esc(fmt(P.moyenne, cur)) + " HT par mois") + '</div></div>';
+    + '</div><div class="hint" style="margin-top:6px">Pour toi seulement, pas sur le devis : ' + P.dureeMois + ' mois, ' + P.jours + ' jours, ' + esc(r5DevisEquiv(P.total, d, P.totalEur)) + ' HT au total ; en forfait moyen, ' + esc(fmt(P.moyenne, cur)) + ' HT par mois.</div></div>';
 }
 function r5DevisRafraichir() {   // la fenêtre se redessine avec ce qui est saisi, sans rien enregistrer
   var d = window.__r5devis; if (!d) return;
@@ -29672,9 +29671,9 @@ function r5DevisBody(d) {
     body += ligne("Déduction du diagnostic", "100 % déduit si l’accompagnement démarre sous " + BAREME_R5.passerelleJours + " jours, acquis mois par mois sur " + BAREME_R5.deductionMois + " mois");
   } else if (r5DevisEnPhases(d)) {
     var PQ = r5DevisPhasesCalc(d);
-    PQ.phases.forEach(function (p, i) { body += ligne("Phase " + (i + 1) + " · " + esc(p.nom) + " · " + p.mois + " mois", esc(fmt(p.parMois, cur)) + " HT par mois (" + p.jours + " j × " + esc(fmt(PQ.tarifJour, "EUR")) + (cur !== "EUR" ? " = " + esc(fmt(p.parMoisEur, "EUR")) : "") + ")<br>soit " + esc(r5DevisEquiv(p.total, d, p.totalEur)) + " HT"); });
+    PQ.phases.forEach(function (p, i) { body += ligne("Phase " + (i + 1) + " · " + esc(p.nom) + " · " + p.mois + " mois", esc(fmt(p.parMois, cur)) + " HT par mois (" + p.jours + " j × " + esc(fmt(PQ.tarifJour, "EUR")) + (cur !== "EUR" ? " = " + esc(fmt(p.parMoisEur, "EUR")) : "") + ")"); });
     if (k.ded) body += ligne("Diagnostic déjà réglé, déduit", "− " + esc(fmt(k.ded, cur)));
-    body += ligne("Total du contrat (" + PQ.dureeMois + " mois, " + PQ.jours + " jours)", esc(cur === "EUR" ? fmt(k.m, cur) : fmt(k.m, cur) + " (" + fmt(PQ.totalEur, "EUR") + ")") + " HT", true);
+    /* JB, 16/12/2026 : pas de total annuel sur le devis, seulement la mensualité de chaque phase */
     body += ligne("Acompte à la signature (" + PQ.pct + " % de la phase 1)", esc(cur === "EUR" ? fmt(PQ.acompte, cur) : fmt(PQ.acompte, cur) + " (" + fmt(PQ.acompteEur, "EUR") + ")"));
     body += ligne("Ensuite", "chaque mois au prix de sa phase ; la phase 1 diminuée de l’acompte, répartie sur ses " + (PQ.phases[0] ? PQ.phases[0].mois : 1) + " mois");
   } else {
@@ -29694,7 +29693,7 @@ function r5DevisDoc(d) {
   return docChrome(r5DevisBody(d), { title: "Devis — Gouvernance des risques — " + (c.company || ""), famille: "r5", typeLabel: "Devis", ref: d.ref || "", date: frLong(todayISO()), validite: (+d.validite || 30) + " jours", clientName: c.company || "",
     clientContact: (typeof docClientSignataire === "function") ? docClientSignataire(c) : (c.contactName || ""), clientEmail: c.contactEmail || "", objet: "Gouvernance des risques — " + r5DevisTypeLibelle(d), signature: "compacte", marges: "10mm 16mm", piedCourt: true, serre: true, apres: cgDevisJointesHtml("r5") });
 }
-function printR5Devis(id) { var d = r5DevisParId(id); if (!d) { toast("Devis introuvable."); return; } openPrintable(r5DevisDoc(d), { cle: "r5devis:" + d.id, titre: "Devis " + (d.ref || "") }); }   /* patch 167 */
+function printR5Devis(id) { var d = r5DevisParId(id); if (!d) { toast("Devis introuvable."); return; } openPrintable(pieceSeule(function () { return r5DevisDoc(d); }) /* v6.100.68 : le devis seul ; ses conditions générales s'impriment à part (bouton « CG ») et partent dans leur propre PDF */, { cle: "r5devis:" + d.id, titre: "Devis " + (d.ref || "") }); }   /* patch 167 */
 function mailR5Devis(id) {
   var d = r5DevisParId(id); if (!d) { toast("Devis introuvable."); return; }
   if (devisEnvoiRefus("r5", d)) return;   /* patch 247 : un devis dépassé ne se renvoie pas, il se refait */
@@ -29717,7 +29716,7 @@ function r5DevisCardHtml(cid) {
   var k = r5DevisCalc(d), cur = d.devise || "EUR";
   return '<div class="card" style="border-left:3px solid ' + (d.accepteLe ? "var(--green)" : "var(--gold)") + '"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">'
     + '<div><h2 style="margin:0">🛡️ Gouvernance des risques — devis</h2><div class="msub" style="margin:2px 0 0">' + esc(c.company || "") + ' · ' + esc(d.ref || "") + (d.emailedAt ? " · ✉️ envoyé le " + frDate(d.emailedAt) : " · pas encore envoyé") + devisValiditeMention(devisValiditeR5(d)) + (d.accepteLe ? " · ✓ accepté le " + frDate(d.accepteLe) + (d.contratRef ? " — contrat " + esc(d.contratRef) : "") : "") + '</div></div>'
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (devisDepasse("r5", d) ? "" : '<button class="cta ghost sm" onclick="openR5Devis(\'' + esc(cid) + '\',\'' + esc(d.id) + '\')">✎ Modifier</button>') + '<button class="cta ghost sm" onclick="printR5Devis(\'' + esc(d.id) + '\')">🖨 PDF</button><button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Le NDA part avec le contrat (Annexe 3). Un NDA seul, seulement si le prospect le demande">🔏 NDA' + (typeof r5NdaEtatCourt === "function" ? (r5NdaEtatCourt(cid) || " sur demande") : "") + '</button>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (devisDepasse("r5", d) ? "" : '<button class="cta ghost sm" onclick="openR5Devis(\'' + esc(cid) + '\',\'' + esc(d.id) + '\')">✎ Modifier</button>') + '<button class="cta ghost sm" onclick="printR5Devis(\'' + esc(d.id) + '\')">🖨 PDF</button><button class="cta ghost sm" onclick="openCgpsDoc(\'r5\')" title="Les conditions générales de la Gouvernance des risques, dans leur propre PDF">📄 CG</button><button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Le NDA part avec le contrat (Annexe 3). Un NDA seul, seulement si le prospect le demande">🔏 NDA' + (typeof r5NdaEtatCourt === "function" ? (r5NdaEtatCourt(cid) || " sur demande") : "") + '</button>'
     + (d.accepteLe ? "" : devisDepasse("r5", d) ? devisDepasseBoutonsHtml("r5", d) : '<button class="cta sm" onclick="mailR5Devis(\'' + esc(d.id) + '\')">✉️ Envoyer</button>' + (d.emailedAt ? '<button class="cta sm" onclick="ficheFaireAccepter(\'' + esc(cid) + '\',\'r5\')" title="Le dossier de signature part au client avec son espace ; à la signature, mission, facturation et démarrage suivent seuls">✓ Le client accepte</button>' : ""))
     + (d.accepteLe ? "" : '<button class="cta ghost sm" onclick="r5DevisSupprimer(\'' + esc(d.id) + '\')">🗑 Supprimer</button>') + '</div></div>'
     + '<div class="mini-list" style="margin-top:8px"><div class="li"><span>Formule</span><b>' + esc(r5DevisTypeLibelle(d)) + (d.type === "diag" ? " — l’accompagnement proposé en suite" : "") + '</b></div>'
