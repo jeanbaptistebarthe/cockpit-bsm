@@ -12487,7 +12487,7 @@ DB.transactions.forEach(t=>{ if(t.missionId===id && (t.status==="realise" || txF
 }
 
 /* ----------------------------- Matrice des risques ----------------------------- */
-let riskFN="tous", riskVolet="";   // v6.100.69 : riskVolet, le filtre par volet
+let riskFN="tous", riskVolet="", riskSect="";   // v6.100.69 : riskVolet, le filtre par volet
 /* ===================== RAPPORT D'AUDIT R5 (chantier méthodologie, lot 3) =====================
    Le livrable payant : assemblage AUTOMATIQUE (synthèse, matrice P×I, cartographie, plan d'action)
    + ANALYSES MANUELLES de le consultant (c'est lui qui signe) + complément IA facultatif rédigé sur les
@@ -12842,6 +12842,7 @@ function renderRisks(){
   if(focusClient) list=list.filter(r=>r.clientId===focusClient);
   if(riskFN!=="tous") list=list.filter(r=>r5Niveau(r.probabilite*r.impact)===riskFN);
   if(risqueVue!=="parc" && riskVolet){ const vf=r5VoletFiltreIds(riskVolet, focusClient); if(vf) list=list.filter(r=>r5RisqueDansVolets(r, vf)); else if(riskVolet!=="__mission") list=[]; }   // v6.100.69
+  const riskTous=list.slice(); if(risqueVue!=="parc" && riskSect) list=list.filter(r=>r5DansSecteur(r, riskSect));
   list.sort((a,b)=>(b.probabilite*b.impact)-(a.probabilite*a.impact));
   document.getElementById("scr-risks").innerHTML=`
     <div class="pagetitle"><div><h1>Risques</h1><div class="sub">${risqueVue==="parc"?"Programme de parc — les risques du parc, notés en probabilité et impact, à part du R5":"Identification, cotation P×I, niveau & traitement"}</div></div>
@@ -12852,14 +12853,14 @@ function renderRisks(){
       ${clientPickerHtml()}
       <span style="width:14px"></span>
       ${["tous","CRITIQUE","HAUTE","MOYENNE","FAIBLE"].map(n=>`<button class="chip ${riskFN===n?'active':''}" onclick="riskFN='${n}';renderRisks()">${n==='tous'?'Tous niveaux':cap(n.toLowerCase())}</button>`).join("")}
-      ${risqueVue!=="parc"?`<span style="width:14px"></span>${r5VoletFiltreHtml(riskVolet,"riskVolet=this.value;renderRisks()")}`:""}
+      ${risqueVue!=="parc"?`<span style="width:14px"></span>${r5VoletFiltreHtml(riskVolet,"riskVolet=this.value;renderRisks()")}${r5SecteurFiltreHtml(riskSect,riskTous,"riskSect=this.value;renderRisks()")}`:""}
     </div>
     <div class="hint" style="margin-bottom:10px">ℹ️ Un risque « <b>sous contrôle</b> » reste présent sur la matrice : il est <b>maîtrisé par un protocole, pas supprimé</b>. BSM propose le schéma de réponse ; le client valide et met en place. Les risques étant mobiles, ils sont revus tous les ${reviewMonths()} mois (phase R5 · Réviser).</div>
     <div class="card">
       ${list.length?`<table><thead><tr><th>Réf</th><th>Client</th><th>Famille / Catégorie</th><th>Description</th><th>P</th><th>I</th><th>Score</th><th>Niveau</th><th>Statut</th><th>Décision client</th><th>Revue</th><th></th></tr></thead><tbody>`+
       list.map(r=>{const sc=r.probabilite*r.impact;const nv=r5Niveau(sc);return `<tr>
         <td><b>${esc(r.ref||"—")}</b></td><td>${clientLink(r.clientId)}</td>
-        <td>${esc(r.famille||"—")}<br><span style="color:var(--muted);font-size:11.5px">${esc(r.categorie||"")}</span>${risqueVue!=="parc"&&r5VoletDuRisque(r)?`<br><span class="badge b-grey" style="font-size:10px">${esc(r5VoletNom(r5VoletDuRisque(r)))}</span>`:""}</td>
+        <td>${esc(r.famille||"—")}<br><span style="color:var(--muted);font-size:11.5px">${esc(r.categorie||"")}</span>${risqueVue!=="parc"&&r5VoletDuRisque(r)?`<br><span class="badge b-grey" style="font-size:10px">${esc(r5VoletNom(r5VoletDuRisque(r)))}</span>`:""}${risqueVue!=="parc"&&r.secteur?` ${r5SecteurBadge(r)}`:""}</td>
         <td style="max-width:240px">${esc(r.description||"—")}</td>
         <td>${r.probabilite}</td><td>${r.impact}</td><td><b>${sc}</b></td>
         <td><span class="badge ${r5Badge(nv)}">${nv}</span></td>
@@ -12883,7 +12884,7 @@ function openRiskForm(id){
     <div class="field row2"><label>Famille & catégorie</label>
       <select id="f-rfam">${riskFamillesPour(r.programme || (id ? riskProgramme(r) : programmeVue("risquesVue"))).map(x=>`<option ${r.famille===x?'selected':''}>${x}</option>`).join("")}</select>
       <select id="f-rcat">${RISK_CATEGORIES.map(x=>`<option ${r.categorie===x?'selected':''}>${x}</option>`).join("")}</select></div>
-    <div class="field"><label>Volet <span style="font-weight:400;color:var(--muted);font-size:11.5px">· d'office celui de la grille ou de la famille ; à changer si besoin</span></label><select id="f-rvolet"><option value="">Automatique${id&&r5VoletDuRisque(Object.assign({},r,{volet:""}))?" : "+esc(r5VoletNom(r5VoletDuRisque(Object.assign({},r,{volet:""})))):""}</option>${r5Volets().map(v=>`<option value="${v.id}" ${r.volet===v.id?'selected':''}>${esc(v.nom)}</option>`).join("")}</select></div>
+    <div class="field"><label>Thème du volet <span style="font-weight:400;color:var(--muted);font-size:11.5px">· d'office celui de la grille ou de la famille ; à changer si besoin</span></label><select id="f-rvolet"><option value="">Automatique${id&&r5VoletDuRisque(Object.assign({},r,{volet:""}))?" : "+esc(r5VoletNom(r5VoletDuRisque(Object.assign({},r,{volet:""})))):""}</option>${r5Volets().map(v=>`<option value="${v.id}" ${r.volet===v.id?'selected':''}>${esc(v.nom)}</option>`).join("")}</select></div>
     <div class="field"><label>Description du risque</label><textarea id="f-rdesc" rows="2">${esc(r.description||'')}</textarea></div>
     <div class="field row2"><label>Probabilité (1-5) & Impact (1-5)</label>
       <select id="f-rprob">${[1,2,3,4,5].map(n=>`<option ${r.probabilite===n?'selected':''}>${n}</option>`).join("")}</select>
@@ -13092,7 +13093,7 @@ function openR5Registry(clientId){
     :`<div class="empty" style="margin-top:10px">Aucun rapport pour l'instant.</div>`}
     <div class="modal-actions"><button class="cta" onclick="closeModal()">Fermer</button></div>`);
 }
-let recoFilter="tous", recoSort="ref", recoVolet="";   // v6.100.69 : recoVolet, le filtre par volet
+let recoFilter="tous", recoSort="ref", recoVolet="", recoSect="";   // v6.100.69 : recoVolet, le filtre par volet
 function recoPrioBadge(p){return {"Critique":"b-red","Élevée":"b-orange","Modérée":"b-amber","Faible":"b-grey"}[p]||"b-grey";}
 /* Action rapide en ligne (chantier cadence 19/08) : à 50+ recos, plus besoin d'ouvrir la modale
    pour faire vivre le suivi — ▶ démarre la mise en œuvre, ✓ termine (avancement 100 %). */
@@ -13138,6 +13139,7 @@ function renderRecos(){
   // et introuvables — vécu JB 21/08 avec une REC-002 créée sans client).
   if(focusClient) list=list.filter(r=>r.clientId===focusClient||!r.clientId);
   if(recoVue!=="parc" && recoVolet){ const vf=r5VoletFiltreIds(recoVolet, focusClient); if(vf) list=list.filter(r=>r5RecoDansVolets(r, vf)); else if(recoVolet!=="__mission") list=[]; }   // v6.100.69
+  const recoTous=list.slice(); if(recoVue!=="parc" && recoSect) list=list.filter(r=>r5DansSecteur(r, recoSect));
   if(recoSort==="prio"){
     const P={"Critique":0,"Élevée":1,"Modérée":2,"Faible":3};
     list.sort((a,b)=>((P[a.priorite]!=null?P[a.priorite]:9)-(P[b.priorite]!=null?P[b.priorite]:9)) || String(a.dateCible||"9999").localeCompare(String(b.dateCible||"9999")));
@@ -13149,11 +13151,11 @@ function renderRecos(){
     ${programmeOngletsHtml("recosVue", recosR5().length, recosParc().length, "renderRecos")}
     <div class="hint" style="margin-bottom:10px">ℹ️ Les recommandations sont des <b>conseils et schémas de réponse proposés par BSM</b> (recherche, réponse, suivi, amélioration). <b>Le client décide</b> de les valider et de les mettre en place — l'avancement mesure ce suivi, il ne fait pas disparaître le risque associé.</div>
     <div class="filters">${clientPickerHtml()}<span style="width:14px"></span>${[["tous","Toutes"],["a_faire","À faire"],["en_cours","En cours"],["fait","Faites"],["decision","🗳 Décision attendue"]].map(f=>`<button class="chip ${recoFilter===f[0]?'active':''}" onclick="recoFilter='${f[0]}';renderRecos()">${f[1]}</button>`).join("")}
-      ${recoVue!=="parc"?`<span style="width:14px"></span>${r5VoletFiltreHtml(recoVolet,"recoVolet=this.value;renderRecos()")}`:""}<span style="width:14px"></span><button class="chip ${recoSort==='prio'?'active':''}" onclick="recoSort=recoSort==='prio'?'ref':'prio';renderRecos()" title="Trier par priorité (Critique → Faible) puis date cible ; re-cliquer = tri par référence">⇅ Priorité</button></div>
+      ${recoVue!=="parc"?`<span style="width:14px"></span>${r5VoletFiltreHtml(recoVolet,"recoVolet=this.value;renderRecos()")}${r5SecteurFiltreHtml(recoSect,recoTous,"recoSect=this.value;renderRecos()")}`:""}<span style="width:14px"></span><button class="chip ${recoSort==='prio'?'active':''}" onclick="recoSort=recoSort==='prio'?'ref':'prio';renderRecos()" title="Trier par priorité (Critique → Faible) puis date cible ; re-cliquer = tri par référence">⇅ Priorité</button></div>
     <div class="card">
       ${list.length?`<table><thead><tr><th>Réf</th><th>Client</th><th>Recommandation</th><th>Horizon</th><th>Priorité</th><th>Resp.</th><th>Avancement</th><th>Décision client</th><th>Cible</th><th></th></tr></thead><tbody>`+
       list.map(r=>`<tr><td><b>${esc(r.ref||"—")}</b></td><td>${r.clientId?clientLink(r.clientId):'<span class="badge b-orange" title="Recommandation sans client — ouvrez ✎ pour la rattacher">⚠ à rattacher</span>'}</td>
-        <td style="max-width:260px" title="${esc(r.texte||"")}">${esc(cutTxt(r.texte||"—",95))}</td><td style="font-size:11.5px">${esc(r.horizon||"—")}</td>
+        <td style="max-width:260px" title="${esc(r.texte||"")}">${esc(cutTxt(r.texte||"—",95))}${recoVue!=="parc"&&r.secteur?`<br>${r5SecteurBadge(r)}`:""}</td><td style="font-size:11.5px">${esc(r.horizon||"—")}</td>
         <td><span class="badge ${recoPrioBadge(r.priorite)}">${esc(r.priorite||"—")}</span></td><td>${esc(r.responsable||"—")}</td>
         <td><div class="progress"><i style="width:${r.avancement||0}%"></i></div> <span style="font-size:11px">${r.avancement||0}%</span></td>
         <td>${r.clientDecision?`<span class="badge ${decisionBadge(r.clientDecision)}">${decisionLabel(r.clientDecision)}</span>`:'<span style="color:var(--muted)">—</span>'}</td>
@@ -28161,12 +28163,21 @@ var R5_VOLETS = [
   { id: "cyber", nom: "Cyber et systèmes d’information", grille: "", pts: [], familles: ["IT"], categories: ["Cyberattaque"] },
   { id: "gouvernance", nom: "Gouvernance, conformité, finance", grille: "", pts: [], familles: ["Conformité", "Juridique", "Stratégique", "Finance", "Réputation"], categories: ["Conformité / RGPD", "Trésorerie", "Réputation"] }
 ];
-var R5_VOLETS_GROUPES_DEFAUT = [
-  { id: "surete", nom: "Sûreté-sécurité", volets: ["surete-sites", "incendie", "transport"] },
-  { id: "resilience", nom: "Résilience", volets: ["continuite", "energie", "naturels"] }
+/* v6.100.69 bis (JB, 17/12/2026 : « les volets sectoriels sont les secteurs d'activité des entreprises, regarde dans le cockpit, il y a
+   déjà une liste de secteurs dans les fiches clientes »). Les SECTEURS sont ceux de la fiche client (SECTORS, principal et
+   additionnels, portés par r.secteur / rc.secteur). Les VOLETS DE MISSION sont ce que le cabinet fait pour le client : cinq, fixes,
+   repris du devis. Chacun regroupe des thèmes (R5_VOLETS ci-dessus, qui restent pour ranger risques et scores). Formation n'a pas
+   de thème de risque : il vit dans son onglet. */
+var R5_MISSION_VOLETS = [
+  { id: "surete", nom: "Sûreté-sécurité", ic: "🛡", volets: ["surete-sites", "incendie", "transport", "sst"] },
+  { id: "formation", nom: "Formation", ic: "🎓", volets: [] },
+  { id: "gouvernance", nom: "Gouvernance R5", ic: "🧭", volets: ["gouvernance"] },
+  { id: "resilience", nom: "Résilience et crise", ic: "🔁", volets: ["continuite", "energie", "naturels", "logistique"] },
+  { id: "cyber", nom: "Cyber", ic: "💻", volets: ["cyber"] }
 ];
+var R5_VOLETS_GROUPES_DEFAUT = R5_MISSION_VOLETS;
 function r5Volets() { return R5_VOLETS; }
-function r5VoletsGroupes() { var g = DB.meta && Array.isArray(DB.meta.voletsGroupes) ? DB.meta.voletsGroupes.filter(function (x) { return x && x.id && Array.isArray(x.volets) && x.volets.length; }) : null; return g && g.length ? g : R5_VOLETS_GROUPES_DEFAUT; }
+function r5VoletsGroupes() { return R5_MISSION_VOLETS; }
 function r5VoletTrouver(id) { return R5_VOLETS.find(function (v) { return v.id === id; }) || null; }
 function r5GroupeTrouver(id) { return r5VoletsGroupes().find(function (g) { return g.id === id; }) || null; }
 function r5VoletsChoisis(ids) {   // la sélection dépliée en volets, sans doublon, dans l'ordre du catalogue
@@ -28188,17 +28199,18 @@ function r5VoletDuRisque(r) {   // l'identifiant du volet d'un risque, ou "" si 
 }
 function r5VoletNom(id) { var v = r5VoletTrouver(id); return v ? v.nom : ""; }
 function r5RisqueDuVolet(r, v) { return r5VoletDuRisque(r) === (v && v.id); }
-function r5RisqueDansVolets(r, ids) { var V = r5VoletsChoisis(ids); return !V.length || V.some(function (v) { return r5RisqueDuVolet(r, v); }); }
+function r5RisqueDansVolets(r, ids) { var V = r5VoletsChoisis(ids); if (!V.length) return !(ids && ids.length); return V.some(function (v) { return r5RisqueDuVolet(r, v); }); }
 function r5RecoDuVolet(rc) {   // une recommandation hérite du volet de son risque
   if (!rc) return ""; if (rc.volet && r5VoletTrouver(rc.volet)) return rc.volet;
   var rk = rc.riskId ? (DB.risks || []).find(function (x) { return x && x.id === rc.riskId; }) : null; return rk ? r5VoletDuRisque(rk) : "";
 }
-function r5RecoDansVolets(rc, ids) { var V = r5VoletsChoisis(ids); if (!V.length) return true; var v = r5RecoDuVolet(rc); return V.some(function (x) { return x.id === v; }); }
-function r5VoletsCasesHtml(classe, ids) {   // les regroupements, puis les volets ; cocher un regroupement suffit
+function r5RecoDansVolets(rc, ids) { var V = r5VoletsChoisis(ids); if (!V.length) return !(ids && ids.length); var v = r5RecoDuVolet(rc); return V.some(function (x) { return x.id === v; }); }
+function r5VoletsCasesHtml(classe, ids) {   // les cinq volets de mission ; les thèmes suivent d'eux-mêmes
   ids = Array.isArray(ids) ? ids : [];
-  var puce = function (id, nom, titre, or) { return '<label title="' + esc(titre || "") + '" style="display:inline-flex;gap:5px;align-items:center;font-size:12.5px;border:1px solid ' + (or ? "#B7891A" : "var(--line)") + ';background:' + (or ? "#FBF6EA" : "transparent") + ';border-radius:14px;padding:4px 10px;cursor:pointer"><input type="checkbox" class="' + classe + '" value="' + esc(id) + '"' + (ids.indexOf(id) >= 0 ? " checked" : "") + ' style="width:auto;margin:0"> ' + esc(nom) + '</label>'; };
-  return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">' + r5VoletsGroupes().map(function (g) { return puce(g.id, g.nom + " (regroupement)", g.volets.map(r5VoletNom).join(" + "), true); }).join("") + '</div>'
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + R5_VOLETS.map(function (v) { return puce(v.id, v.nom, v.grille ? "Grille de terrain : " + v.nom : "Pas encore de grille de terrain", false); }).join("") + '</div>';
+  return '<div style="display:flex;gap:6px;flex-wrap:wrap">' + R5_MISSION_VOLETS.map(function (g) {
+    var on = ids.indexOf(g.id) >= 0, titre = g.volets.length ? "Comprend : " + g.volets.map(r5VoletNom).join(", ") : "Onglet Formations";
+    return '<label title="' + esc(titre) + '" style="display:inline-flex;gap:6px;align-items:center;font-size:13px;border:1.5px solid ' + (on ? "#102A43" : "var(--line)") + ';border-radius:99px;padding:5px 12px;cursor:pointer"><input type="checkbox" class="' + classe + '" value="' + esc(g.id) + '"' + (on ? " checked" : "") + ' style="width:auto;margin:0"> ' + g.ic + " " + esc(g.nom) + '</label>';
+  }).join("") + '</div>';
 }
 function r5VoletsLire(classe) { var o = []; try { document.querySelectorAll("." + classe).forEach(function (el) { if (el.checked) o.push(el.value); }); } catch (e) { } return o; }
 function r5PerimetreHtml(D) {   // l'encadré du périmètre, en tête d'un rapport limité à des volets
@@ -28211,26 +28223,8 @@ function r5VoletsClient(c) { return c && Array.isArray(c.volets) ? c.volets : []
 function r5VoletsClientOuvrir(cid) {   // la fiche client : choisir les volets de la mission
   var c = (DB.clients || []).find(function (x) { return x.id === cid; }); if (!c) return;
   openModal('<span class="close" onclick="closeModal()">✕</span><h2>Volets de la mission · ' + esc(c.company || "") + '</h2><div class="msub">Le devis, les revues, les risques, les recommandations, la carte et le rapport R5 suivent ce choix. Rien de coché : diagnostic 360° complet.</div>'
-    + '<div class="field">' + r5VoletsCasesHtml("cv-volet", r5VoletsClient(c)) + '</div><div class="hint"><a class="clink" href="#" onclick="r5GroupesOuvrir(\'' + esc(cid) + '\');return false">Gérer les regroupements</a></div>'
+    + '<div class="field">' + r5VoletsCasesHtml("cv-volet", r5VoletsClient(c)) + '</div><div class="hint">Les secteurs d’activité restent ceux de la fiche client (principal et additionnels).</div>'
     + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="r5VoletsClientEnregistrer(\'' + esc(cid) + '\')">Enregistrer</button></div>');
-}
-function r5GroupesOuvrir(retour) {   // créer, renommer, composer ou supprimer les regroupements de volets
-  window.__r5groupes = JSON.parse(JSON.stringify(r5VoletsGroupes())); window.__r5groupesRetour = retour || "";
-  r5GroupesDessiner();
-}
-function r5GroupesDessiner() {
-  var G = window.__r5groupes || [];
-  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Regroupements de volets</h2><div class="msub">Un regroupement se coche comme un volet, chez n’importe quel client. Il se déplie en ses volets dans les risques, la carte et le rapport.</div>'
-    + G.map(function (g, i) { return '<div class="card" style="padding:10px 12px;margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center"><input id="rg-nom-' + i + '" value="' + esc(g.nom) + '" style="flex:1"><button class="cta ghost sm" onclick="r5GroupesLire();window.__r5groupes.splice(' + i + ',1);r5GroupesDessiner()">Supprimer</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'
-      + R5_VOLETS.map(function (v) { return '<label style="display:inline-flex;gap:5px;align-items:center;font-size:12px;border:1px solid var(--line);border-radius:14px;padding:3px 9px"><input type="checkbox" class="rg-v-' + i + '" value="' + v.id + '"' + (g.volets.indexOf(v.id) >= 0 ? " checked" : "") + ' style="width:auto;margin:0"> ' + esc(v.nom) + '</label>'; }).join("") + '</div></div>'; }).join("")
-    + '<button class="cta ghost sm" onclick="r5GroupesLire();window.__r5groupes.push({id:\'g\'+uid(),nom:\'Nouveau regroupement\',volets:[]});r5GroupesDessiner()">+ Nouveau regroupement</button>'
-    + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="r5GroupesEnregistrer()">Enregistrer</button></div>');
-}
-function r5GroupesLire() { (window.__r5groupes || []).forEach(function (g, i) { var n = document.getElementById("rg-nom-" + i); if (n) g.nom = String(n.value || "").trim() || g.nom; g.volets = r5VoletsLire("rg-v-" + i); }); }
-function r5GroupesEnregistrer() {
-  r5GroupesLire(); var G = (window.__r5groupes || []).filter(function (g) { return g.nom && g.volets.length; });
-  DB.meta.voletsGroupes = G; save(); closeModal(); toast(G.length + " regroupement" + (G.length > 1 ? "s" : "") + " enregistré" + (G.length > 1 ? "s" : "") + ".");
-  if (window.__r5groupesRetour) r5VoletsClientOuvrir(window.__r5groupesRetour); else if (typeof refreshAll === "function") refreshAll();
 }
 function r5VoletsClientEnregistrer(cid) {
   var c = (DB.clients || []).find(function (x) { return x.id === cid; }); if (!c) return;
@@ -28239,14 +28233,25 @@ function r5VoletsClientEnregistrer(cid) {
   toast("Volets enregistrés : " + (r5VoletsLibelle(c.volets) || "diagnostic 360° complet") + ".");
 }
 function r5VoletFiltreHtml(cur, onchange) {   // le filtre des écrans Risques et Recommandations
-  var opts = [["", "Tous les volets"], ["__mission", "Volets de la mission du client"]].concat(r5VoletsGroupes().map(function (g) { return [g.id, g.nom + " (regroupement)"]; })).concat(R5_VOLETS.map(function (v) { return [v.id, v.nom]; }));
+  var opts = [["", "🎯 Tous les volets"], ["__mission", "🎯 Volets de la mission du client"]].concat(R5_MISSION_VOLETS.filter(function (g) { return g.volets.length; }).map(function (g) { return [g.id, "🎯 " + g.nom]; })).concat(R5_VOLETS.map(function (v) { return ["t:" + v.id, "   · " + v.nom]; }));
   return '<select style="width:auto;min-width:200px;padding:6px 10px;border-radius:99px;font-size:12.5px" onchange="' + onchange + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select>';
 }
 function r5VoletFiltreIds(cur, clientId) {   // ce que veut le filtre, en sélection ; null = pas de filtre
   if (!cur) return null;
   if (cur === "__mission") { var c = clientId ? (DB.clients || []).find(function (x) { return x.id === clientId; }) : null; return c && r5VoletsClient(c).length ? r5VoletsClient(c) : null; }
-  return [cur];
+  return [String(cur).replace(/^t:/, "")];
 }
+/* Le filtre par secteur d'activité (v6.100.69 bis) : les secteurs de la fiche du client en focus, sinon ceux qu'on trouve dans
+   les données. « Commun au groupe » = ce qui n'est rattaché à aucun secteur. Choisir un secteur montre aussi le commun. */
+function r5SecteurFiltreHtml(cur, liste, onchange) {
+  var secs = focusClient && typeof clientBranches === "function" ? clientBranches(focusClient) : [];
+  if (!secs.length) { var vu = {}; (liste || []).forEach(function (x) { if (x && x.secteur) vu[x.secteur] = 1; }); secs = Object.keys(vu).sort(); }
+  if (!secs.length) return "";
+  var opts = [["", "🏭 Tous les secteurs"]].concat(secs.map(function (x) { return [x, "🏭 " + x]; })).concat([["__commun", "🏭 Commun au groupe"]]);
+  return '<span style="width:8px"></span><select style="width:auto;min-width:170px;padding:6px 10px;border-radius:99px;font-size:12.5px" onchange="' + onchange + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select>';
+}
+function r5DansSecteur(x, cur) { if (!cur) return true; if (cur === "__commun") return !x.secteur; return !x.secteur || x.secteur === cur; }
+function r5SecteurBadge(x) { return x && x.secteur ? '<span class="badge b-grey" style="font-size:10px;background:#EEF2F7;color:#334E68">🏭 ' + esc(x.secteur) + '</span>' : ""; }
 /* Les données d'un rapport : les risques du client (hors domaines exclus, dans la branche), notés et classés, les
    recommandations qui répondent à ces risques, les compteurs, la photo du dernier rapport envoyé et les trois piliers. */
 function r5RapDonnees(cid, opt) {
