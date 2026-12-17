@@ -1031,7 +1031,7 @@ function defaultDB(){
     missions:[], risks:[], recommendations:[],
     revues:[],   /* patch 220 : les revues de risques, une collection à part de la méthode R5 */
     revuesGroupes:[],
-    formFiches:[], formSessions:[],   /* v6.100.69 : volet Formation (fiches versionnées, sessions) */   /* patch 220, lot 220f : les devis groupés des revues de risques, un devis pour plusieurs sites */
+    formFiches:[], formSessions:[], provJours:[],   /* v6.100.69 : volet Formation (fiches versionnées, sessions) */   /* patch 220, lot 220f : les devis groupés des revues de risques, un devis pour plusieurs sites */
     employees:[], recruitments:[], leaves:[], activities:[], documents:[], playbooks:[], aiMemory:[], aiChat:[],
     users:[], activityLog:[], notifications:[], moneyRequests:[], investments:[], decisions:[],
     a1vehicles:[], a1logs:[], a1gensets:[], a1genlogs:[], a1offers:[], a1gpslogs:[], a1invoices:[], a1specs:[], a1docs:[], a1maint:[], a1peaks:[], a1orphans:[], directives:[],
@@ -7494,7 +7494,7 @@ function revuesListeHtml() {
 function revuesListeClientsHtml() {   // v6.100.69 : l'écran des revues clientes
   var M = revuesMoteur(), liste = revuesVisibles().filter(function (r) { return revuesCadre(r) === "r5"; });
   var h = '<div class="pagetitle"><div><h1>Visites et revues clientes</h1><div class="sub">Le diagnostic des clients accompagnés : grilles de base, complément client sûreté-sécurité et points propres au secteur du site. Préparée au bureau, remplie sur le téléphone, versée au diagnostic R5 au retour. Aucune facture par revue : tout est compris dans l’accompagnement.</div></div>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta" onclick="revuesNouvelle(null,\'r5\')">+ Nouvelle revue</button><button class="cta ghost" onclick="revuesGrillesVierges(true)" title="Grilles de base, complément client et points des secteurs, vierges, à imprimer">Grilles vierges</button>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta" onclick="revuesNouvelle(null,\'r5\')">+ Nouvelle revue</button><button class="cta ghost" onclick="provOuvrir(focusClient)" title="Jours sur place hors Tana du mois, à ajouter à la facture">🚗 Province du mois</button><button class="cta ghost" onclick="revuesGrillesVierges(true)" title="Grilles de base, complément client et points des secteurs, vierges, à imprimer">Grilles vierges</button>'
     + '<button class="cta ghost" onclick="revuesImporter()" title="Reprendre une revue remplie sur le téléphone ou un autre appareil, avec ses photos">Importer</button></div></div>';
   if (!M) return h + '<div class="card"><div class="hint">Le moteur des grilles n’est pas chargé : recharge le Cockpit.</div></div>';
   if (!liste.length) return h + '<div class="card"><div class="hint">Aucune revue cliente pour l’instant. « + Nouvelle revue » : le client, le site et son secteur ; les grilles se cochent d’après les volets de la mission et le secteur.</div></div>';
@@ -28910,7 +28910,7 @@ function renderFormations() {
   var nf = formFiches().filter(function (f) { return !cid || !f.clientId || f.clientId === cid; }).length;
   var chip = function (k, t) { return '<button class="chip' + (formVue === k ? " active" : "") + '" onclick="formVue=\'' + k + '\';renderFormations()">' + t + '</button>'; };
   var h = '<div class="pagetitle"><div><h1>Formations</h1><div class="sub">Fiches, plan par client, sessions, attestations, recyclages · volet « Formation » de la mission</div></div>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta ghost" onclick="formFichesOuvrir(focusClient)">📚 Fiches de formation (' + nf + ')</button><button class="cta" onclick="formSessionOuvrir(null,{clientId:focusClient})">+ Nouvelle session</button></div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta ghost" onclick="provOuvrir(focusClient)" title="Jours sur place hors Tana du mois, à ajouter à la facture">🚗 Province du mois</button><button class="cta ghost" onclick="formFichesOuvrir(focusClient)">📚 Fiches de formation (' + nf + ')</button><button class="cta" onclick="formSessionOuvrir(null,{clientId:focusClient})">+ Nouvelle session</button></div></div>'
     + focusBanner()
     + '<div class="filters" style="align-items:center">' + clientPickerHtml() + chip("plan", "Plan") + chip("sessions", "Sessions") + chip("attest", "Attestations") + chip("recyc", "🕑 Recyclages (" + st.recyclages.length + ")")
     + (c ? '<select class="chip" style="padding:7px 10px" title="Réglage propre à ce client" onchange="formModeChoisir(\'' + c.id + '\',this.value)"><option value=""' + (!c.formMode ? " selected" : "") + '>Formations : à préciser</option><option value="comprises"' + (c.formMode === "comprises" ? " selected" : "") + '>Comprises dans la mensualité</option><option value="session"' + (c.formMode === "session" ? " selected" : "") + '>Facturées par session</option></select>' : '<span class="hint" style="margin:0">Choisis un client pour son plan et son réglage (comprises ou facturées).</span>')
@@ -29114,6 +29114,104 @@ function formAttestations(sid) {
       + '<div style="display:flex;justify-content:space-around;margin-top:60px;font-size:12px"><div>Le formateur<br><br>' + esc(s.formateurNom || "") + '</div><div>Pour ' + esc(cab) + '<br><br>____________________</div></div></div>';
   }).join("");
   openPrintable(docChrome(h, { title: "Attestations · " + (f.titre || "formation"), clientName: clientName(s.clientId), objet: "Attestations de formation · " + (f.titre || ""), typeLabel: "Attestation" }));
+}
+
+/* ================== v6.100.69 - Étape 6 : JOURS DE PROVINCE SUR LA FACTURE DU MOIS ==================
+   Les jours sur place hors Antananarivo viennent tout seuls des revues clientes et des sessions de formation du mois ; JB coche,
+   corrige le nombre de jours et le cas (transports compris ou fournis par le client), puis valide : les lignes s'ajoutent à
+   l'échéance du mois du client (ou à une échéance à part s'il n'y en a pas), et la facture les détaille. Tana et environs :
+   rien n'est facturé (JB, 16/12). Les montants viennent du devis R5 accepté, sinon des valeurs par défaut. */
+var PROV_TANA = /\b(tana|antananarivo|ivato|talatamaty|ambohidratrimo|andoharanofotsy|ankadimbahoaka|ambohimanarina|itaosy|ivandry|ankorondrano|analakely|andraharo|ambatobe|alasora)\b/i;
+function provJours() { if (!Array.isArray(DB.provJours)) DB.provJours = []; return DB.provJours; }
+function provForfaits(cid) {
+  var d = typeof r5DevisDe === "function" ? r5DevisDe(cid) : null, p = d && typeof r5DevisProv === "function" ? r5DevisProv(d) : null;
+  return { avec: (p && p.avec) || R5_PHASES_DEFAUT.provAvec, sans: (p && p.sans) || R5_PHASES_DEFAUT.provSans, devise: "MGA", source: p ? "devis R5" : "valeurs par défaut" };
+}
+function provMoisLabel(m) { return typeof a1MonthLabel === "function" ? a1MonthLabel(m) : m; }
+/* Les candidats du mois : revues clientes et sessions de formation, plus les lignes manuelles déjà notées. */
+function provCandidats(cid, mois) {
+  var out = [], deja = {};
+  provJours().forEach(function (x) { if (x.clientId === cid && x.mois === mois) { deja[x.source] = x; } });
+  (DB.revues || []).forEach(function (r) {
+    if (r.clientId !== cid || (typeof revuesCadre === "function" && revuesCadre(r) !== "r5")) return; var m = r.mission || {};
+    if (String(m.date || "").slice(0, 7) !== mois) return;
+    var lieu = [m.site, r.site && (r.site.adresse || r.site.ville || r.site.site)].filter(Boolean).join(" · ");
+    out.push({ source: "revue:" + r.id, origine: "Revue", date: m.date, lieu: lieu || "Site à nommer", jours: 1, transports: "avec", coche: r.province != null ? !!r.province : !PROV_TANA.test(lieu), x: deja["revue:" + r.id] });
+  });
+  (DB.formSessions || []).forEach(function (s) {
+    if (s.clientId !== cid || s.etat === "annulee" || String(s.date || "").slice(0, 7) !== mois) return; var f = typeof formFiche === "function" ? formFiche(s.ficheId) : null;
+    out.push({ source: "form:" + s.id, origine: "Formation" + (f ? " · " + f.titre : ""), date: s.date, lieu: s.site || "Site à nommer", jours: 1, transports: "avec", coche: !!s.province, x: deja["form:" + s.id] });
+  });
+  provJours().forEach(function (x) { if (x.clientId === cid && x.mois === mois && /^manuel:/.test(x.source)) out.push({ source: x.source, origine: "Ajout", date: x.date, lieu: x.lieu, jours: x.jours, transports: x.transports, coche: true, x: x }); });
+  return out.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+}
+function provOuvrir(cid, mois) {
+  cid = cid || (typeof focusClient !== "undefined" ? focusClient : "");
+  if (!cid) { toast("Choisis d’abord un client (Focus)."); return; }
+  mois = mois || todayISO().slice(0, 7);
+  var F = provForfaits(cid);
+  window.__prov = { cid: cid, mois: mois, F: F, L: provCandidats(cid, mois).map(function (c) { var x = c.x; return Object.assign(c, x ? { jours: x.jours, transports: x.transports, coche: true, facture: !!x.txId, id: x.id } : {}); }) };
+  provDessiner();
+}
+function provDessiner() {
+  var P = window.__prov, F = P.F, tot = 0, prec = (function () { var d = new Date(P.mois + "-15"); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })(), suiv = (function () { var d = new Date(P.mois + "-15"); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); })();
+  var rows = P.L.map(function (l, i) {
+    var pu = l.transports === "sans" ? F.sans : F.avec, mt = l.coche ? pu * (+l.jours || 0) : 0; tot += l.facture ? 0 : mt;
+    return '<tr style="' + (l.facture ? "opacity:.6" : l.coche ? "background:#FFFCF4" : "") + '"><td><input type="checkbox" style="width:auto;margin:0"' + (l.coche ? " checked" : "") + (l.facture ? " disabled" : "") + ' onchange="window.__prov.L[' + i + '].coche=this.checked;provDessiner()"></td>'
+      + '<td>' + frDate(l.date) + '</td><td><b>' + esc(l.lieu) + '</b><div style="font-size:10.5px;color:var(--muted)">' + esc(l.origine) + '</div></td>'
+      + '<td><input type="number" min="0" step="0.5" value="' + (+l.jours || 0) + '" style="width:70px"' + (l.facture ? " disabled" : "") + ' onchange="window.__prov.L[' + i + '].jours=+this.value;provDessiner()"></td>'
+      + '<td><select' + (l.facture ? " disabled" : "") + ' onchange="window.__prov.L[' + i + '].transports=this.value;provDessiner()"><option value="avec"' + (l.transports !== "sans" ? " selected" : "") + '>Transports compris · ' + esc(fmt(F.avec, "MGA")) + '/j</option><option value="sans"' + (l.transports === "sans" ? " selected" : "") + '>Transports fournis · ' + esc(fmt(F.sans, "MGA")) + '/j</option></select></td>'
+      + '<td style="text-align:right;white-space:nowrap;font-weight:600">' + (l.coche ? esc(fmt(mt, "MGA")) : "—") + '</td>'
+      + '<td>' + (l.facture ? '<span class="badge b-green">ajouté</span>' + (l.id ? '<button class="iconbtn del" title="Retirer de l’échéance" onclick="provRetirer(\'' + l.id + '\')">✕</button>' : '') : '') + '</td></tr>';
+  }).join("");
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>🚗 Frais de province · ' + esc(clientName(P.cid)) + '</h2>'
+    + '<div class="msub">Les jours viennent tout seuls des revues clientes et des sessions de formation du mois. Antananarivo et environs : rien n’est facturé. Tu coches et tu valides.</div>'
+    + '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><button class="cta sm ghost" onclick="provOuvrir(window.__prov.cid,\'' + prec + '\')">←</button><b style="min-width:140px;text-align:center">' + esc(provMoisLabel(P.mois)) + '</b><button class="cta sm ghost" onclick="provOuvrir(window.__prov.cid,\'' + suiv + '\')">→</button><span class="hint" style="margin:0">Forfaits : ' + esc(F.source) + '</span></div>'
+    + (P.L.length ? '<table><thead><tr><th></th><th>Date</th><th>Lieu</th><th>Jours</th><th>Cas</th><th style="text-align:right">Montant</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="hint">Aucune revue ni session ce mois-ci. Ajoute un déplacement à la main si besoin.</div>')
+    + '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><input type="date" id="pv-date" style="width:150px"><input id="pv-lieu" placeholder="Lieu (ville, site)" style="flex:1;min-width:160px"><input type="number" id="pv-jours" min="0.5" step="0.5" value="1" style="width:70px"><button class="cta sm ghost" onclick="provAjoutManuel()">+ Déplacement</button></div>'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><span>À ajouter à la facture du mois</span><b style="font-size:18px">' + esc(fmt(tot, "MGA")) + '</b></div>'
+    + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Fermer</button><button class="cta"' + (tot ? "" : " disabled") + ' onclick="provValider()">Valider et ajouter à la facture du mois</button></div>', "sheet");
+}
+function provAjoutManuel() {
+  var P = window.__prov, d = val("pv-date") || (P.mois + "-01"), l = String(val("pv-lieu") || "").trim(), j = +val("pv-jours") || 1;
+  if (!l) { toast("Indique le lieu."); return; }
+  P.L.push({ source: "manuel:" + uid(), origine: "Ajout", date: d, lieu: l, jours: j, transports: "avec", coche: true }); provDessiner();
+}
+/* L'échéance du mois du client : la mensualité prévue, non facturée, datée dans le mois ou juste après ; sinon une échéance à part. */
+function provEcheance(cid, mois) {
+  var debut = mois + "-01", fin = (function () { var d = new Date(mois + "-15"); d.setMonth(d.getMonth() + 2); return d.toISOString().slice(0, 7) + "-01"; })();
+  var L = (DB.transactions || []).filter(function (t) { return t.clientId === cid && t.sens === "entrant" && t.status === "prevu" && !(typeof txFacturee === "function" && txFacturee(t)) && !t.provSeule && String(t.date || "") >= debut && String(t.date || "") < fin; })
+    .sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+  return L[0] || null;
+}
+function provValider() {
+  var P = window.__prov, F = P.F, nouv = P.L.filter(function (l) { return l.coche && !l.facture && +l.jours > 0; }); if (!nouv.length) return;
+  var t = provEcheance(P.cid, P.mois);
+  if (!t) {
+    var mis = (DB.missions || []).filter(function (m) { return m.clientId === P.cid && m.status !== "termine"; })[0];
+    t = { id: uid(), sens: "entrant", status: "prevu", currency: "MGA", clientId: P.cid, missionId: mis ? mis.id : "", entity: "bsmac", category: "Frais de mission", nature: "client", label: "Frais de mission en province · " + provMoisLabel(P.mois) + " — " + clientName(P.cid), amount: 0, date: todayISO(), dueDate: todayISO(), provSeule: true };
+    try { t.fx = txFxSnap(t.currency); } catch (e) {} DB.transactions.push(t);
+  }
+  if (t.currency && t.currency !== "MGA") { toast("L’échéance du mois n’est pas en ariary : ajoute les frais à la main."); return; }
+  t.provLignes = t.provLignes || [];
+  nouv.forEach(function (l) {
+    var pu = l.transports === "sans" ? F.sans : F.avec, mt = Math.round(pu * l.jours);
+    var x = { id: uid(), clientId: P.cid, mois: P.mois, source: l.source, date: l.date, lieu: l.lieu, jours: +l.jours, transports: l.transports, pu: pu, montant: mt, txId: t.id, by: (currentUser && currentUser.login) || "", le: todayISO() };
+    provJours().push(x); t.provLignes.push({ id: x.id, lib: "Forfait province, transports " + (l.transports === "sans" ? "fournis" : "compris") + " · " + l.lieu + " (" + frDate(l.date).slice(0, 5) + ")", jours: x.jours, pu: pu, montant: mt });
+    t.amount = (+t.amount || 0) + mt;
+  });
+  save(); toast(nouv.length + " ligne(s) de province ajoutée(s) à « " + t.label + " »."); provOuvrir(P.cid, P.mois); if (typeof refreshAll === "function") refreshAll();
+}
+function provRetirer(id) {
+  var x = provJours().find(function (y) { return y.id === id; }); if (!x) return;
+  var t = (DB.transactions || []).find(function (y) { return y.id === x.txId; });
+  if (t && typeof txFacturee === "function" && txFacturee(t)) { toast("La facture est déjà émise : la ligne reste."); return; }
+  if (t) { t.provLignes = (t.provLignes || []).filter(function (l) { return l.id !== id; }); t.amount = Math.max(0, (+t.amount || 0) - (+x.montant || 0)); if (t.provSeule && !t.provLignes.length) DB.transactions = DB.transactions.filter(function (y) { return y !== t; }); }
+  DB.provJours = provJours().filter(function (y) { return y !== x; }); save(); toast("Ligne retirée."); provOuvrir(window.__prov.cid, window.__prov.mois);
+}
+/* Le détail sur la facture : la mensualité, puis chaque ligne de province. */
+function provLignesFactureHtml(t, tc) {
+  return (t.provLignes || []).map(function (l) { return '<tr style="background:#FFFCF4"><td style="' + tc + '">' + esc(l.lib) + '<br><span style="color:#6B7280;font-size:11px">' + String(l.jours).replace(".", ",") + ' j × ' + esc(fmt(l.pu, t.currency)) + '</span></td><td style="' + tc + ';text-align:right;white-space:nowrap">' + esc(fmt(l.montant, t.currency)) + '</td></tr>'; }).join("");
 }
 
 /* La trajectoire : chaque action à son horizon, compté depuis la date du rapport ; une action en retard reste dans les 30 jours. */
@@ -29918,7 +30016,7 @@ function invoiceCorpsHtml(t, d) {
   return (ratt ? '<p style="font-size:12.5px;color:#374151;margin:0 0 6px">' + (periode ? 'Facture du mois de ' + esc(periode) + ', ' : 'Facture ') + esc(ratt) + '.</p>' : '')
     + (d.msg ? '<p style="font-size:12.5px">' + esc(d.msg) + '</p>' : '')
     + '<table style="border-collapse:collapse;width:100%;font-size:13.5px;margin-top:4px"><tr style="background:#0D1F45;color:#fff"><td style="padding:7px 8px">Désignation</td><td style="padding:7px 8px;text-align:right">Montant</td></tr>'
-    + '<tr><td style="' + tc + '">' + esc(d.label || t.label || "") + (+t.remisePct > 0 ? '<br><span style="color:#128a45;font-size:11px">Barème ' + esc(fmt(t.brut, t.currency)) + ', remise de ' + t.remisePct + ' %</span>' : '') + (t.missionId && typeof missionRef === "function" ? '<br><span style="color:#6B7280;font-size:11px">Mission ' + esc(missionRef(t.missionId)) + '</span>' : '') + (t.dueDate ? '<br><span style="color:#6B7280;font-size:11px">Échéance : ' + frDate(t.dueDate) + '</span>' : '') + '</td><td style="' + tc + ';text-align:right;font-weight:700;font-size:15px;white-space:nowrap">' + esc(fmt(amount, t.currency)) + '</td></tr>'
+    + '<tr><td style="' + tc + '">' + esc(d.label || t.label || "") + (+t.remisePct > 0 ? '<br><span style="color:#128a45;font-size:11px">Barème ' + esc(fmt(t.brut, t.currency)) + ', remise de ' + t.remisePct + ' %</span>' : '') + (t.missionId && typeof missionRef === "function" ? '<br><span style="color:#6B7280;font-size:11px">Mission ' + esc(missionRef(t.missionId)) + '</span>' : '') + (t.dueDate ? '<br><span style="color:#6B7280;font-size:11px">Échéance : ' + frDate(t.dueDate) + '</span>' : '') + '</td><td style="' + tc + ';text-align:right;font-weight:700;font-size:15px;white-space:nowrap">' + esc(fmt(amount - (t.provLignes || []).reduce(function (x, l) { return x + (+l.montant || 0); }, 0), t.currency)) + '</td></tr>' + (typeof provLignesFactureHtml === "function" ? provLignesFactureHtml(t, tc) : '')
     + '<tr><td style="padding:8px;text-align:right;font-weight:700;border-top:2px solid #0D1F45">Total à régler</td><td style="padding:8px;text-align:right;font-weight:800;font-size:16px;border-top:2px solid #0D1F45;white-space:nowrap">' + esc(fmt(amount, t.currency)) + '</td></tr></table>'
     + (t.currency === "MGA" && typeof factureContreValeurHtml === "function" ? factureContreValeurHtml(amount) : "")
     + (t.dueDate ? '<p style="margin-top:10px;font-size:13px"><b>À régler ' + (t.dueDate <= (d.date || t.invoiceDate || todayISO()) ? "à réception" : "avant le " + frDate(t.dueDate)) + '</b>' + (t.status === "realise" ? ' — <span style="color:#128a45">réglée</span>' : '') + '</p>' : '')
