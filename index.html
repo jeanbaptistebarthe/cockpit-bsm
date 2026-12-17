@@ -860,7 +860,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.71";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.72";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                   // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -2982,7 +2982,7 @@ async function googleCall(action, payload){
    précise cc lui-même (fenêtre du devis) garde son choix, vide compris ; jamais si l'adresse est le destinataire ; la copie boîte BSM n'en remet pas. */
 function copieAssocieAdresse(){ return String((DB.meta&&DB.meta.copieAssocie)||"").trim(); }
 function copieAssocieFamille(cat){ return ["parc-offre","r5-devis","revue-devis","parc-contrat","facture"].indexOf(String(cat||""))>=0; }
-async function bsmClientMail(payload){ try{ payload=mailAvecSignature(payload); }catch(_s){}   /* patch 251 : la signature de la boîte de JB, sous le message, avant les pieds */
+async function bsmClientMail(payload){ try{ payload=mailRolePoser(payload); }catch(_r){} /* patch 253 : une équipe reçoit la signature du cabinet, de son adresse de contact */ try{ payload=mailAvecSignature(payload); }catch(_s){}   /* patch 251 : la signature de la boîte de JB, sous le message, avant les pieds */
   // 🚨 Chaque mail client porte le lien de signalement d'incident (bouton panique) en pied de message,
   // et 📕 le lien de son PORTAIL documentaire (fiches réflexes, ligne de crise) dès qu'un accès lui est ouvert.
   try{
@@ -3007,7 +3007,7 @@ async function bsmClientMail(payload){ try{ payload=mailAvecSignature(payload); 
   const copyTo=String(DB.meta.mailCopyTo||"").trim();
   if(copyTo && copyTo.toLowerCase()!==String(payload.to||"").trim().toLowerCase()){
     // La copie BSM réutilise l'URL du rapport hébergé (même bouton, pas de 2e fichier Drive, payload allégé).
-    const cp=Object.assign({}, payload, { to:copyTo, subject:"[Copie client → "+String(payload.to||"")+"] "+(payload.subject||"") }); delete cp.cc;   /* patch 190 */
+    const cp=Object.assign({}, payload, { to:copyTo, subject:"[Copie client → "+String(payload.to||"")+"] "+(payload.subject||"") }); delete cp.cc; delete cp.from; delete cp.replyTo;   /* patch 190 ; patch 253 */
     if(res && res.reportUrl){ cp.reportUrl=res.reportUrl; delete cp.htmlAttach; }
     try{ await googleCall("mail", cp); }
     catch(e){ toast("⚠️ Envoyé au client, mais copie boîte BSM en échec : "+(e.message||e)); }
@@ -4112,7 +4112,7 @@ function openClientForm(id){
     <div class="field row2"><label>Email & trigramme (n° de facture)</label><input id="f-cemail" placeholder="Email" value="${esc(c.contactEmail||'')}">
       <input id="f-ctrigram" maxlength="4" placeholder="Ex. ACM" value="${esc(c.trigram||'')}" style="text-transform:uppercase" title="3 lettres identifiant le client dans les numéros de facture (ex. FAC-2026-ACM-001). Vide = déduit du nom."></div>
     <div class="field"><label>💳 E-mail facturation / compta <span style="font-weight:400;color:var(--muted);font-size:11.5px">— factures et relances d'impayés partent ICI (on n'encombre pas le dirigeant) ; vide = e-mail principal. À partir de la 3ᵉ relance, le dirigeant est ajouté automatiquement.</span></label>
-      <input id="f-cbilling" placeholder="compta@client.mg" value="${esc(c.billingEmail||'')}"></div>
+      <input id="f-cbilling" placeholder="compta@client.mg" value="${esc(c.billingEmail||'')}"><div class="hint" style="margin-top:6px">Courriels : l’adresse principale et les représentants de branche (les directions) reçoivent ta signature ; l’adresse de facturation et les responsables d’actions (les équipes) reçoivent celle du cabinet, envoyée de son adresse de contact.</div></div>
     <div class="field row2"><label>Statut & responsable</label><select id="f-status">
       ${["prospect","actif","demandeur","archive"].map(s=>`<option value="${s}" ${c.status===s?'selected':''}>${cap(s)}</option>`).join("")}</select>
       <select id="f-cresp"><option value="">— Responsable non attribué —</option>${(DB.users||[]).filter(u=>u.active!==false).map(u=>`<option value="${esc(u.login)}" ${c.responsable===u.login?'selected':''}>${esc(u.name||u.login)}</option>`).join("")}</select></div>
@@ -11685,6 +11685,7 @@ function saveSettings(){
   DB.meta.mailCopyTo=(val("s-mailcopy")||"").trim(); DB.meta.copieAssocie=(val("s-copie-associe")||"").trim();   /* patch 190 */
   if (typeof jbInformerParamLire === "function") jbInformerParamLire();   // patch 132
   if (typeof mailSignatureParamLire === "function") mailSignatureParamLire();   // patch 252 : les liens et la devise de la signature
+  if (typeof mailSignatureContactParamLire === "function") mailSignatureContactParamLire();   // patch 253 : l'adresse, le téléphone et la ligne de la signature du cabinet
   const rm=parseInt(val("s-reviewmonths")); if(rm>=1&&rm<=24) DB.meta.reviewMonths=rm;
   const rh=parseInt(val("s-recurhorizon")); if(!isNaN(rh)&&rh>=1&&rh<=120){ DB.meta.recurHorizonMonths=rh; generateRecurring(); }
   DB.meta.identity={ nom:val("s-id-nom").trim(), titre:val("s-id-titre").trim(), rs:val("s-id-rs").trim(),
@@ -17155,8 +17156,8 @@ function mailSignalementVoulu(c) {
 /* La signature (patch 251, refaite au patch 252) : les trois blocs se rangent côte à côte sur un écran large et l'un sous l'autre sur
    un téléphone, sans élargir le message. Les signes (enveloppe, téléphone, point, flèche) sont en entités : le nettoyage des
    pictogrammes ne les voit pas. Un lien se donne en http ou https ; un nom de domaine seul est complété. */
-function mailSignatureHtml() {
-  var d = mailSignatureDonnees(), G = "font-family:Georgia,'Times New Roman',serif", N = "rgb(14,35,55)", O = "rgb(199,162,90)", B = "rgb(131,103,40)";
+function mailSignatureHtml(pour) {
+  var d = mailSignatureDonnees(pour), G = "font-family:Georgia,'Times New Roman',serif", N = "rgb(14,35,55)", O = "rgb(199,162,90)", B = "rgb(131,103,40)";
   var url = function (u) { u = String(u || "").trim(); return !u ? "" : /^https?:\/\//i.test(u) ? u : /^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(u) ? "https://" + u : ""; };
   var lien = function (u, mot) { u = url(u); return u ? '<a href="' + esc(u) + '" style="color:' + B + ';font-size:9.5px;text-decoration:none;letter-spacing:0.08em;text-transform:uppercase;border-bottom:1px solid ' + O + ';padding-bottom:1px" target="_blank">' + mot + '</a>' : ""; };
   var ligne = function (signe, h) { return h ? '<tr><td style="padding-bottom:4px;font-size:10px;color:' + N + ';' + G + '">' + signe + '&nbsp; ' + h + '</td></tr>' : ""; };
@@ -17164,7 +17165,7 @@ function mailSignatureHtml() {
   var site = url(d.site), nomSite = site.replace(/^https?:\/\//i, "").replace(/\/+$/, ""), liens = [lien(d.carte, "Carte de visite"), lien(d.facebook, "Facebook"), lien(d.linkedin, "LinkedIn")].filter(Boolean);
   var nom = '<span style="font-size:16px;font-weight:bold;color:' + N + ';letter-spacing:0.04em;display:block;line-height:1.2">' + esc(d.nom) + '</span>'
     + (d.titre ? '<span style="font-size:9.5px;color:' + B + ';letter-spacing:0.12em;text-transform:uppercase;display:block;margin-top:3px">' + esc(d.titre) + '</span>' : '')
-    + '<span style="font-size:9px;color:' + N + ';letter-spacing:0.06em;text-transform:uppercase;display:block;margin-top:1px">' + esc(d.cabinet) + '</span>';
+    + (d.cabinet ? '<span style="font-size:9px;color:' + N + ';letter-spacing:0.06em;text-transform:uppercase;display:block;margin-top:1px">' + esc(d.cabinet) + '</span>' : '');   /* patch 253 : la signature du cabinet porte son nom en première ligne */
   var contact = '<table cellpadding="0" cellspacing="0" border="0">'
     + ligne("&#9993;", d.email ? '<a href="mailto:' + esc(d.email) + '" style="color:' + N + ';text-decoration:none">' + esc(d.email) + '</a>' : "")
     + ligne("&#9743;", d.tel ? '<a href="tel:' + esc(String(d.tel).replace(/[^+0-9]/g, "")) + '" style="color:' + N + ';text-decoration:none">' + esc(d.tel) + '</a>' : "")
@@ -17182,20 +17183,63 @@ function mailSignatureHtml() {
 }
 /* La signature se pose sous la formule : juste après le bloc de « Bien cordialement, » et de ce qui l'enveloppe, avant ce qui suit
    (l'essentiel d'un rapport, un bouton, un lien). Sans formule, ou formule dans une cellule de tableau : à la fin du message. */
-function mailSignaturePoser(html) {
-  var s = mailFinSansNom(String(html || "")), sig = mailSignatureHtml(), i = s.lastIndexOf("Bien cordialement,");
+function mailSignaturePoser(html, pour) {
+  var s = mailFinSansNom(String(html || "")), sig = mailSignatureHtml(pour), i = s.lastIndexOf("Bien cordialement,");
   if (i < 0) return s + sig;
   var m = /<\/(p|div|td)>/i.exec(s.slice(i)); if (!m || m[1].toLowerCase() === "td") return s + sig;
   var j = i + m.index + m[0].length, suite = /^(\s*<\/div>)+/i.exec(s.slice(j)); if (suite) j += suite[0].length;
   return s.slice(0, j) + sig + s.slice(j);
 }
+/* ===== COURRIELS : LA SIGNATURE DU CABINET, POUR LES ÉQUIPES DES CLIENTS (patch 253) =====
+   Règles de JB du 15/12/2026 : sa signature est réservée aux directions ; un courriel à une équipe porte celle du cabinet et part de
+   l'adresse de contact du cabinet. La fiche du client fait la différence : l'adresse principale (le dirigeant) et les représentants
+   de branche sont des directions ; l'adresse de facturation et les responsables d'actions sont des équipes. */
+function mailDestinataireRole(payload) {
+  if (!payload) return "";
+  if (payload.signature === "contact") return "equipe";
+  if (payload.signature === "direction") return "direction";
+  var bas = function (x) { return String(x || "").trim().toLowerCase(); };
+  var tos = String(payload.to || "").split(/[,;]/).map(bas).filter(Boolean); if (!tos.length) return "";
+  var cls = DB.clients || [], c = payload.clientId ? cls.find(function (x) { return x.id === payload.clientId; }) : null;
+  if (!c && payload.client) c = cls.find(function (x) { return norm(x.company || "") === norm(payload.client); });
+  var dir = {}, eq = {};
+  (c ? [c] : cls).forEach(function (x) {
+    dir[bas(x.contactEmail)] = 1; (x.contacts2 || []).forEach(function (k) { dir[bas(k && k.email)] = 1; });
+    eq[bas(x.billingEmail)] = 1; (x.responsables || []).forEach(function (k) { eq[bas(k && k.email)] = 1; });
+  });
+  if (tos.some(function (t) { return dir[t] === 1; })) return "direction";   /* une adresse qui est les deux reste une direction */
+  return tos.some(function (t) { return eq[t] === 1; }) ? "equipe" : "";   /* inconnue de la fiche : comme avant, la signature de JB */
+}
+/* Un courriel à une équipe : la signature du cabinet, et l'adresse de contact comme expéditeur et comme adresse de réponse. Le pont
+   (v14) envoie « de » cette adresse si elle est déclarée dans Gmail ; sinon le courriel part de la boîte de JB, et « Répondre » écrit
+   quand même au cabinet. Un pont plus ancien ignore ces deux champs. */
+function mailRolePoser(payload) {
+  if (!payload || payload.sansSignature || mailDestinataireRole(payload) !== "equipe") return payload;
+  var adr = mailSignatureDonnees("contact").email;
+  return Object.assign({}, payload, { signature: "contact", from: payload.from || adr, replyTo: payload.replyTo || adr });
+}
+/* Les Paramètres : l'adresse, le téléphone et la ligne de la signature du cabinet. */
+function mailSignatureContactParamHtml() {
+  var c = mailSignatureDonnees("contact"), ch = function (id, nom, v, ph) { return '<div class="hint" style="margin:8px 0 2px">' + nom + '</div><input id="' + id + '" value="' + esc(v || "") + '" placeholder="' + ph + '">'; };
+  return '<div class="hint" style="margin:18px 0 6px"><b>Signature du cabinet</b> : posée sous les courriels aux équipes des clients, c’est-à-dire l’adresse de facturation et les responsables d’actions de leur fiche. Ces courriels partent de l’adresse de contact, si elle est déclarée comme adresse d’envoi dans ton Gmail. Ta signature est réservée aux directions. Site, devise, Facebook et LinkedIn sont ceux d’au-dessus ; ni ton nom, ni ta carte de visite.</div>'
+    + ch("s-sig-contact-email", "Adresse de contact du cabinet", c.email, "contacts@…") + ch("s-sig-contact-tel", "Téléphone (le tien au départ ; vide : aucun)", c.tel, "Vide : aucun téléphone") + ch("s-sig-contact-titre", "Ligne sous le nom du cabinet (facultative)", c.titre, "Vide : aucune ligne")
+    + '<div class="hint" style="margin:10px 0 4px">Aperçu, tel qu’enregistré :</div><div style="overflow-x:auto">' + mailSignatureHtml("contact") + '</div>';
+}
+function mailSignatureContactParamLire() {
+  var lu = {}, vu = false;
+  ["email", "tel", "titre"].forEach(function (k) { var e = document.getElementById("s-sig-contact-" + k); if (e) { vu = true; lu[k] = String(e.value || "").trim(); } });
+  if (!vu) return;
+  if (lu.email && !/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(lu.email)) { lu.email = ""; if (typeof toast === "function") toast("Adresse de contact du cabinet : ce n’est pas une adresse ; celle par défaut est gardée."); }
+  if (lu.tel === String(docIdentity().tel || "").trim()) delete lu.tel;   /* le tien : il suit l'identité légale, sans copie */
+  DB.meta.mailSignature = Object.assign({}, (DB.meta && DB.meta.mailSignature) || {}, { contact: lu });
+}
 /* Les Paramètres : les liens et la devise de la signature se règlent là ; le reste vient de l'identité légale, juste au-dessus. */
 function mailSignatureParamBlocHtml() {
   var d = mailSignatureDonnees(), ch = function (id, nom, v, ph) { return '<div class="hint" style="margin:8px 0 2px">' + nom + '</div><input id="' + id + '" value="' + esc(v || "") + '" placeholder="' + ph + '">'; };
   return '<hr style="border:none;border-top:1px solid var(--line);margin:16px 0"><div class="field"><label>Signature des courriels</label>'
-    + '<div class="hint" style="margin-bottom:6px">Posée sous chaque courriel envoyé à un client. Nom, fonction, courriel, téléphone et adresse viennent de l’identité légale. Un lien laissé vide n’apparaît pas. Si tu changes la signature de ta boîte, reporte le changement ici.</div>'
+    + '<div class="hint" style="margin-bottom:6px">Posée sous les courriels envoyés aux directions des clients ; leurs équipes reçoivent la signature du cabinet (plus bas). Nom, fonction, courriel, téléphone et adresse viennent de l’identité légale. Un lien laissé vide n’apparaît pas. Si tu changes la signature de ta boîte, reporte le changement ici.</div>'
     + ch("s-sig-carte", "Carte de visite", d.carte, "https://…") + ch("s-sig-facebook", "Facebook", d.facebook, "https://…") + ch("s-sig-linkedin", "LinkedIn", d.linkedin, "https://…") + ch("s-sig-site", "Site du cabinet", d.site, "https://…") + ch("s-sig-devise", "Devise, sur la bande sombre", d.devise, "Trois mots")
-    + '<div class="hint" style="margin:10px 0 4px">Aperçu, tel qu’enregistré :</div><div style="overflow-x:auto">' + mailSignatureHtml() + '</div></div>';
+    + '<div class="hint" style="margin:10px 0 4px">Aperçu, tel qu’enregistré :</div><div style="overflow-x:auto">' + mailSignatureHtml() + '</div>' + (typeof mailSignatureContactParamHtml === "function" ? mailSignatureContactParamHtml() : "") /* patch 253 */ + '</div>';
 }
 function mailSignatureParamLire() {
   var lu = {}, vu = false;
@@ -17204,11 +17248,15 @@ function mailSignatureParamLire() {
 }
 /* La signature des courriels (patch 251) : celle de la boîte de JB, sous chaque courriel qui part à un client. Elle se compose avec
    l'identité des documents (docIdentity) ; les liens et la mention se changent par DB.meta.mailSignature, un lien vidé disparaît. */
-function mailSignatureDonnees() {
+function mailSignatureDonnees(pour) {
   var s = docIdentity(), m = (DB.meta && DB.meta.mailSignature) || {};
-  return Object.assign({ nom: s.nom || "", titre: s.titre || "", cabinet: (DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting", email: s.email || "", tel: s.tel || "", adr: s.adr || "",
+  var d = Object.assign({ nom: s.nom || "", titre: s.titre || "", cabinet: (DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting", email: s.email || "", tel: s.tel || "", adr: s.adr || "",
     carte: "https://jeanbaptistebarthe.github.io/bsm-card/", facebook: "https://www.facebook.com/profile.php?id=61596752607131", linkedin: "https://www.linkedin.com/company/bsmconseils/", site: "https://www.bsmconseils.com/",
     devise: "Anticiper. Décider. Tenir.", mention: "Ce message et ses pièces jointes sont confidentiels et destinés exclusivement à leur destinataire. Toute utilisation, diffusion ou reproduction sans autorisation est interdite." }, m);
+  if (pour !== "contact") return d;
+  /* patch 253 : la signature du cabinet, pour les courriels aux équipes des clients : ni nom de personne, ni carte de visite ; l'adresse de contact du cabinet */
+  var c = m.contact || {};
+  return Object.assign({}, d, { nom: d.cabinet, titre: String(c.titre || "").trim(), cabinet: "", email: String(c.email || "contacts@bsmconseils.com").trim(), tel: String(c.tel === undefined ? d.tel : c.tel || "").trim(), carte: "" });   /* le téléphone : celui de JB tant qu'il n'en règle pas un autre (sa consigne du 15/12/2026) ; vidé, aucun */
 }
 /* « Bien cordialement, » garde sa ligne ; ce qui était écrit dessous s'efface devant la signature si ce n'est que le nom du cabinet,
    du signataire ou son téléphone. Toute autre fin de message reste telle quelle. */
@@ -17225,7 +17273,7 @@ function mailFinSansNom(html) {
 function mailAvecSignature(payload) {
   if (!payload || payload.sansSignature || !payload.html) return payload;
   var html = String(payload.html); if (html.indexOf('data-signature="bsm"') >= 0) return payload;
-  return Object.assign({}, payload, { html: mailSignaturePoser(html) /* patch 252 : sous la formule, avant l'essentiel d'un rapport, un bouton, un lien */ });
+  return Object.assign({}, payload, { html: mailSignaturePoser(html, payload.signature === "contact" ? "contact" : "") /* patch 253 : payload.signature vaut "contact" pour un responsable, et la signature du cabinet est posée */ /* patch 252 : sous la formule, avant l'essentiel d'un rapport, un bouton, un lien */ });
 }
 /* Les conditions générales jointes à un devis : à la suite du devis, sur leur propre page, en petit corps. */
 function cgDevisJointesHtml(prog) {
@@ -20405,7 +20453,7 @@ function a1BaremeParamLire() {
    dans l'index par le patch. */
 /* Ce que les onglets poussés contiennent, sans leurs dates du jour : si ça change, on repousse. */
 function accesPushSignature() {
-  var parts = [], auj = frDate(todayISO());
+  var parts = [], auj = frDate(todayISO()); try { parts.push(typeof mailSignatureHtml === "function" ? mailSignatureHtml() + mailSignatureHtml("contact") : ""); } catch (e) { parts.push("!"); }   /* patch 253 : une signature changée dans les Paramètres repousse les onglets */
   try { (DB.clients || []).forEach(function (c) { var a = clientAccesLigne(c); parts.push([c.id, c.company, c.status, String(c.contactEmail || "").trim(), a.signalement, a.fiches, a.crise, a.cle, a.parc, a.etat, a.route, (typeof miseEnRouteActive === "function" && miseEnRouteActive(c.id)) ? 1 : 0, (typeof clientFichesEquipes === "function" && clientFichesEquipes(c)) ? 1 : 0].join("|")); }); } catch (e) { parts.push("acces?" + ((e && e.message) || e)); }
   [clientRapportsParcLignes, clientEcheancesParcLignes, clientParcMachinesLignes, clientQuestionsParcLignes, clientPlanEntretienLignes, clientAPreciserLignes, clientPosesGpsLignes, clientMaintenancesLignes, clientMntLignes, clientMntModeles, clientMntGarages, clientMntDeparts, clientCarnetLignes, clientMntCouts].forEach(function (f) { try { parts.push(JSON.stringify(f()).split(auj).join("")); } catch (e) { parts.push("?" + ((e && e.message) || e)); } });
   return passHash(parts.join("\n"));
@@ -21008,6 +21056,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.72", le: "2026-12-17", quoi: "Courriels : ta signature pour les directions ; pour les équipes (facturation, responsables d’actions), celle du cabinet, envoyée de contacts@.", ou: "Paramètres : « Signature des courriels » · fiche d’un client · tout courriel à une équipe", verif: "Paramètres : deux aperçus sous « Signature des courriels ». Fiche d’un client : une ligne sous l’adresse de facturation dit qui reçoit quoi.", aller: "clients" },
   { v: "6.100.71", le: "2026-12-17", quoi: "Devis R5 en deux formules (forfait mensuel ou phases au tarif jour), en ariary avec l’équivalent euro et les frais de province ; rapport R5 par volet.", ou: "Fiche client : « Devis gouvernance des risques » · fenêtre du rapport R5 : « Volets de la mission »", verif: "Un devis R5 « Par phases » en ariary imprime ses phases, son acompte et son taux. Coche Sûreté-sécurité dans le rapport R5 : l’encadré du périmètre apparaît.", aller: "clients" },
   { v: "6.100.70", le: "2026-12-17", quoi: "Pour la comptable : le dossier du mois et la rémunération du gérant portent ta signature ; dans toute signature, les liens s’alignent l’un sous l’autre.", ou: "Trésorerie · carte « Pour la comptable » ; l’envoi d’une rémunération du gérant payée ; la signature sous tout courriel", verif: "Envoie le dossier d’un mois à ta propre adresse : « Bien cordialement, », ta signature et ses trois liens l’un sous l’autre, puis la ligne grise.", aller: "budget" },
   { v: "6.100.69", le: "2026-12-17", quoi: "Trésorerie : la carte « Pour la comptable » sort les pièces du mois en PDF et en Excel ; le dossier part seul chez elle à la clôture du mois.", ou: "Trésorerie · carte « Pour la comptable », sous la clôture mensuelle ; la fenêtre de clôture ; ⚙ Barème et cotisations renvoie à la carte", verif: "Choisir un mois et une entité : cinq documents en PDF et en Excel ; la comptable renseignée, clôturer un mois : son dossier part par le pont Google.", aller: "budget" },
@@ -25054,7 +25103,7 @@ function r5RelancerResponsable(id) {
   if (!t.to) { toast("Cette action n’a pas de courriel de responsable : complète la recommandation."); if (typeof openRecoForm === "function") openRecoForm(id); return; }
   confirmModal("Relancer — " + esc(t.to), '<div class="msub">Objet : <b>' + esc(t.subject) + '</b>' + (r.relances ? ' · relance ' + ((+r.relances || 0) + 1) : '') + '</div><div style="white-space:pre-wrap;font-size:13px;margin-top:8px;max-height:40vh;overflow:auto">' + esc(t.texte) + '</div>'
     + (av ? '<div class="hint" style="margin-top:8px;color:#991B1B;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px">' + esc(av) + '</div>' : '')
-    + '<div class="hint" style="margin-top:8px">Ta signature s’ajoute sous le message, à l’envoi. ' + (t.lien ? 'Le message part avec le bouton « Déclarer mon avancement », et une copie dans ta boîte.' : 'Récepteur non configuré : le message part sans lien personnel.') + '</div>',
+    + '<div class="hint" style="margin-top:8px">La signature du cabinet s’ajoute sous le message, à l’envoi. ' + (t.lien ? 'Le message part avec le bouton « Déclarer mon avancement », et une copie dans ta boîte.' : 'Récepteur non configuré : le message part sans lien personnel.') + '</div>',
     function () { closeModal(); r5RelancerResponsableEnvoyer(id); });
 }
 async function r5RelancerResponsableEnvoyer(id) {
@@ -25062,7 +25111,7 @@ async function r5RelancerResponsableEnvoyer(id) {
   if (typeof serverEnabled !== "undefined" && !serverEnabled) { toast("Envoi indisponible ici — ouvre le Cockpit local."); return null; }
   var t = r5RelanceResponsableTexte(r); if (!t.to) return null;
   var res = null;
-  try { res = await bsmClientMail({ to: t.to, subject: t.subject, html: t.html, client: t.client.company || "", clientId: r.clientId, categorie: "r5-relance" }); }
+  try { res = await bsmClientMail({ to: t.to, subject: t.subject, html: t.html, client: t.client.company || "", clientId: r.clientId, categorie: "r5-relance", signature: "contact" /* patch 253 : un responsable, pas une direction */ }); }
   catch (e) { toast("La relance n’est pas partie : " + String((e && e.message) || e)); return null; }
   r.relanceLe = todayISO(); r.relances = (+r.relances || 0) + 1; try { save(); } catch (e2) {}
   toast("Relance envoyée à " + t.to + ".");
@@ -46476,6 +46525,8 @@ async function pushAccessTab(){
   // Ligne de CONFIG : le numéro de la ligne de crise est piloté d'ICI (⚙ jamais de redéploiement
   // du récepteur pour changer un numéro). Défaut = téléphone du cabinet (⚙ Paramètres / identité).
   rows.push(["__CRISE_TEL__", String(DB.meta.criseTel||docIdentity().tel||"").trim(), "", "", "", "", frDate(todayISO()), "", "", "", "", "", ""]);
+  rows.push(["__SIGNATURE__", (typeof mailSignatureHtml === "function" ? mailSignatureHtml() : ""), "", "", "", "", frDate(todayISO()), "", "", "", "", "", ""]);   // patch 253 : la signature de JB, pour les courriels du récepteur aux directions (v54) ; rien n'en est écrit chez lui
+  rows.push(["__SIGNATURE_CONTACT__", (typeof mailSignatureHtml === "function" ? mailSignatureHtml("contact") : ""), (typeof mailSignatureDonnees === "function" ? mailSignatureDonnees("contact").email : ""), "", "", "", frDate(todayISO()), "", "", "", "", "", ""]);   // patch 253 : celle du cabinet, pour les responsables, et l'adresse où vont leurs réponses
   DB.clients.forEach(c=>{
     // La direction reçoit l'escalade et le bilan mensuel : un client suivi doit donc figurer ici
     // même s'il n'a ni fiche réflexe ni bouton panique — d'où le contact dans la condition.
