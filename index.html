@@ -3395,12 +3395,12 @@ function mtabR5(){
   openModal(`<span class="close" onclick="closeModal()">✕</span><h2>◆ Accompagnement R5</h2>
     <div class="msub">Révéler · Relier · Répondre · Renforcer · Réviser${focusClient?` · ${esc(clientName(focusClient))}`:""}</div>
     <div class="qa-grid">
-      ${b("🔎","Revues clientes","setScreen('revuescli')")}
-      ${b("⚠️","Risques","setScreen('risks')")}
-      ${b("✅","Recommandations","setScreen('recos')")}
-      ${b("🎓","Formations","setScreen('formations')")}
-      ${b("📅","Rapport mensuel","rmOuvrir(focusClient)")}
-      ${b("🚗","Province du mois","provOuvrir(focusClient)")}
+      ${navPeut("revuescli")?b("🔎","Revues clientes","setScreen('revuescli')"):""}
+      ${navPeut("risks")?b("⚠️","Risques","setScreen('risks')"):""}
+      ${navPeut("recos")?b("✅","Recommandations","setScreen('recos')"):""}
+      ${navPeut("formations")?b("🎓","Formations","setScreen('formations')"):""}
+      ${(navPeut("risks")||navPeut("recos"))?b("📅","Rapport mensuel","rmOuvrir(focusClient)"):""}
+      ${navPeut("budget")?b("🚗","Province du mois","provOuvrir(focusClient)"):""}
     </div>`,"compact");
 }
 /* ⚡ Actions rapides — l'essentiel en déplacement : pointer un encaissement, lire une alerte,
@@ -50263,6 +50263,8 @@ const PERMSCREENS=[
   {key:"risks",    label:"Risques (R5)",grp:"MÉTHODE R5"},
   {key:"carto",    label:"Carte des risques (R5)",grp:"MÉTHODE R5"},
   {key:"recos",    label:"Recommandations (R5)",grp:"MÉTHODE R5"},
+  {key:"revuescli",label:"Visites et revues clientes (R5)",grp:"MÉTHODE R5"},   /* 17/12 : écran des revues faites pour le client, à part des revues assureurs */
+  {key:"formations",label:"Formations (R5)",grp:"MÉTHODE R5"},
   {key:"revues",   label:"Revues assureurs",grp:"ASSUREURS"},
   {key:"commercial",label:"Simulateur de prix / Devis",grp:"COMMERCIAL",fin:true},
   {key:"rh",       label:"Équipe du cabinet",grp:"CABINET",fin:true},
@@ -50282,11 +50284,11 @@ function permAll(){ return PERMSCREENS.map(p=>p.key); }
 /* Modèles de rôle = accès par défaut (élargissables ensuite, par utilisateur). clientFinance = voir CA/contrats/devis dans la fiche client. */
 const ROLE_TEMPLATES={
   admin:       { label:"Administrateur", allowed:"*", clientFinance:true },
-  direction:   { label:"Direction",      allowed:["dashboard","clients","agenda","budget","ca","resultat","pointmort","roi","aireport","aiassist","reports","monitoring","a1suivi","missions","risks","carto","recos","commercial","rh","audit","a1fleet","a1genset","documentation","fiches","glossaire","analyses"], clientFinance:true },
-  analyste:    { label:"Analyste R5",     allowed:["clients","monitoring","missions","risks","carto","recos","audit","documentation","fiches","glossaire"], clientFinance:false },
+  direction:   { label:"Direction",      allowed:["dashboard","clients","agenda","budget","ca","resultat","pointmort","roi","aireport","aiassist","reports","monitoring","a1suivi","missions","risks","carto","recos","revuescli","formations","commercial","rh","audit","a1fleet","a1genset","documentation","fiches","glossaire","analyses"], clientFinance:true },
+  analyste:    { label:"Analyste R5",     allowed:["clients","monitoring","missions","risks","carto","recos","revuescli","formations","audit","documentation","fiches","glossaire"], clientFinance:false },
   commercial:  { label:"Commercial",      allowed:["clients","agenda","monitoring","commercial","documentation","fiches","glossaire"], clientFinance:true },
   rh:          { label:"RH",              allowed:["rh","agenda","monitoring","documentation","fiches","glossaire"], clientFinance:false },
-  collaborateur:{ label:"Collaborateur",  allowed:["clients","agenda","monitoring","missions","risks","carto","recos","audit","fiches","glossaire"], clientFinance:false } // documentation RETIRÉE (21/08) : modèles devis/contrats & impression = fuite commerciale
+  collaborateur:{ label:"Collaborateur",  allowed:["clients","agenda","monitoring","missions","risks","carto","recos","revuescli","formations","audit","fiches","glossaire"], clientFinance:false } // documentation RETIRÉE (21/08) : modèles devis/contrats & impression = fuite commerciale
 };
 /* Droits SPÉCIAUX (préfixe $ — cochés par la direction dans l'éditeur de droits, jamais dans la barre de navigation) :
    $finance  = voir les montants (missions, fiche client) ; $monadmin = voir le suivi ADMINISTRATIF du Monitoring. */
@@ -50301,6 +50303,9 @@ function ensureUserPerms(u){
   const tpl=ROLE_TEMPLATES[u.role]||ROLE_TEMPLATES.collaborateur;
   if(!Array.isArray(u.allowed)) u.allowed=(tpl.allowed==="*"?permAll():tpl.allowed.slice());
   if(typeof u.clientFinance!=="boolean") u.clientFinance=!!tpl.clientFinance;
+  /* 17/12 : « Visites et revues clientes » et « Formations » entrent dans les droits. Un compte qui voyait déjà les risques R5
+     les reçoit une fois (avant, tout profil les voyait) ; ensuite la direction les coche ou décoche comme le reste. */
+  if(!u.permRcf){ if(u.allowed.indexOf("risks")>=0){ ["revuescli","formations"].forEach(k=>{ if(u.allowed.indexOf(k)<0) u.allowed.push(k); }); } u.permRcf=1; }
   return u;
 }
 function can(key){ return isAdmin() || !!(currentUser && Array.isArray(currentUser.allowed) && currentUser.allowed.indexOf(key)>=0); }
@@ -50639,7 +50644,7 @@ function applyRoleUI(){
     if(el.classList.contains("admin-only")) return;
     el.style.display=can(el.getAttribute("data-scr"))?"":"none";
   });
-  document.querySelectorAll(".mtab[data-mtab]").forEach(el=>{ const k=el.getAttribute("data-mtab"); el.style.display=(!PERMSCREENS.some(p=>p.key===k) || can(k))?"":"none"; });   /* patch 242 : la barre du téléphone suit les droits du rôle */
+  document.querySelectorAll(".mtab[data-mtab]").forEach(el=>{ const k=el.getAttribute("data-mtab"); el.style.display=(k==="r5" ? MTAB_R5.some(x=>can(x)) : (!PERMSCREENS.some(p=>p.key===k) || can(k)))?"":"none"; });   /* 17/12 : l'onglet R5 suit les droits de ses écrans */   /* patch 242 : la barre du téléphone suit les droits du rôle */
   // 3) masquer les entêtes de groupe qui n'ont plus aucun module visible
   document.querySelectorAll(".sidebar .navgroup").forEach(h=>{
     let vis=false, n=h.nextElementSibling;
