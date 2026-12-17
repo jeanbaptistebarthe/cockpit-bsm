@@ -283,6 +283,8 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
   .card h2{margin:0 0 14px;}
   .grid2{gap:24px;} .grid3{gap:22px;}
   .sidebar{padding:18px 10px;}
+  /* patch 257 : sur ordinateur, le menu de gauche reste à l'écran quand on descend (il défile seul s'il est plus long que l'écran) */
+  @media(min-width:641px){.sidebar{position:sticky;top:var(--tbh,57px);align-self:flex-start;height:calc(100vh - var(--tbh,57px));overflow-y:auto;overscroll-behavior:contain;}}
   .navitem{padding:10px 12px;margin:2px 4px;}
   .navgroup{margin-top:16px;}
   .nav-chev{width:18px;height:18px;font-size:11px;background:transparent;color:var(--muted);}
@@ -3378,6 +3380,9 @@ document.addEventListener("click",function(e){ if(!e.target.closest(".tb-more"))
 /* ===== NAVIGATION MOBILE (chantier « Cockpit mobile ») =====
    ≤640px : la sidebar devient un tiroir plein écran (hamburger ☰ ou onglet Menu),
    et une barre d'onglets fixe donne accès direct aux écrans terrain prioritaires. */
+/* patch 257 : hauteur réelle de la barre du haut, pour que le menu collant se place juste dessous */
+function majHauteurTopbar(){ try{ var t=document.querySelector(".topbar"); if(t) document.documentElement.style.setProperty("--tbh", t.offsetHeight+"px"); }catch(e){} }
+window.addEventListener("resize", majHauteurTopbar); window.addEventListener("load", majHauteurTopbar); setTimeout(majHauteurTopbar, 0);
 function toggleMobileNav(){ document.body.classList.toggle("mnav-open"); }
 function closeMobileNav(){ document.body.classList.remove("mnav-open"); }
 function mtabGo(scr){ setScreen(scr); }
