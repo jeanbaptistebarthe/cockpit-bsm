@@ -69,6 +69,8 @@
   body.dark .tb-menu{background:#16202e;border-color:#273241;}
   body.dark .tb-menu button{color:var(--ink);} body.dark .tb-menu button:hover{background:#1b2736;}
   .app{display:flex;min-height:calc(100vh - 53px);}
+  /* v6.100.76 (JB 17/12) : le menu de gauche reste en place pendant que la page défile */
+  @media(min-width:641px){.sidebar{position:sticky;top:var(--tbh,53px);height:calc(100vh - var(--tbh,53px));overflow-y:auto;align-self:flex-start;}}
   .sidebar{width:228px;background:var(--side);color:var(--ink);display:flex;flex-direction:column;padding:16px 8px;flex-shrink:0;border-right:1px solid var(--line);}
   .sidebar .logo{font-size:11px;letter-spacing:.09em;color:var(--navy);font-weight:700;padding:2px 12px 14px;border-bottom:1px solid var(--line);margin-bottom:10px;}
   .sidebar .who{padding:0 12px 12px;font-size:12px;color:var(--muted);}
@@ -867,7 +869,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.75";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.76";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                   // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -21165,6 +21167,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.76", le: "2026-12-17", quoi: "Le menu de gauche reste en place quand la page défile : plus besoin de remonter pour changer d’écran.", ou: "PC, tous les écrans", verif: "Descends en bas d’une longue page : le menu de gauche reste visible." },
   { v: "6.100.75", le: "2026-12-17", quoi: "Le PC en mode développement se relie au cloud dès qu’une connexion cloud existe sur ce poste : le téléphone voit les mêmes clients, sans écart ni doublon.", ou: "⚙ Paramètres · Cloud : se connecter une fois sur le PC ; sauvegarde totale : ligne Cloud Supabase", verif: "Crée un client sur le PC : il apparaît sur le téléphone en moins d’une minute. La sauvegarde totale coche Cloud Supabase." },
   { v: "6.100.74", le: "2026-12-17", quoi: "Sur téléphone : un onglet « R5 » en bas mène aux revues clientes, risques, recommandations, formations, rapport mensuel et province ; les écrans Formations, fiches, rapport mensuel et recos chiffrées passent en une colonne.", ou: "Barre du bas sur téléphone : onglet R5", verif: "Sur téléphone, touche R5 : six raccourcis. Ouvre Formations : une seule colonne, rien ne déborde sur le côté." },
   { v: "6.100.73", le: "2026-12-17", quoi: "Sûreté-sécurité : cinq volets de mission et filtres par secteur d’activité ; visites et revues clientes séparées des revues assureurs, avec le complément client (41 points), la grille transport et les points propres aux secteurs ; l’IA propose risques et recommandations ; recommandations chiffrées (pertes, options, rentabilité, gain mesuré) ; onglet Formations (fiches proposées par l’IA et enrichies, sessions orales, émargement, attestations, recyclages) ; jours de province sur la facture du mois ; rapport mensuel unique.", ou: "Menu Méthode R5 : Visites et revues clientes, Risques (✨ Proposer avec l’IA), Recommandations (💰 Chiffrage), Formations · Revues assureurs dans son groupe · 🚗 Province du mois et 📅 Rapport mensuel sur les revues clientes et les formations", verif: "Choisis un client, ouvre Formations : crée une fiche, une session, note les participants et clos-la ; puis 📅 Rapport mensuel du mois : la section Formations y apparaît." },
@@ -53135,6 +53138,8 @@ else {
   window.addEventListener('online', function(){ bsmCheckUpdate(false); });
   setInterval(function(){ bsmCheckUpdate(false); }, 15 * 60 * 1000);
 })();
+/* v6.100.76 : hauteur réelle de la barre du haut, pour que le menu de gauche se colle juste dessous */
+(function(){function f(){var t=document.querySelector('.topbar');if(t)document.documentElement.style.setProperty('--tbh',(t.offsetHeight||53)+'px');}window.addEventListener('resize',f);window.addEventListener('load',f);document.addEventListener('DOMContentLoaded',f);setTimeout(f,1500);})();
 </script>
 </body>
 </html>
