@@ -12885,7 +12885,7 @@ function renderRisks(){
   list.sort((a,b)=>(b.probabilite*b.impact)-(a.probabilite*a.impact));
   document.getElementById("scr-risks").innerHTML=`
     <div class="pagetitle"><div><h1>Risques</h1><div class="sub">${risqueVue==="parc"?"Programme de parc — les risques du parc, notés en probabilité et impact, à part du R5":"Identification, cotation P×I, niveau & traitement"}</div></div>
-      <div style="display:flex;gap:8px"><button class="cta ghost" onclick="openR5Hub(focusClient)" title="LE centre de reporting : vue du groupe, évolution, édition et envoi du rapport — tout au même endroit (client du Focus)">📑 Rapport & suivi${(isDirection()&&(DB.r5reports||[]).some(r=>r.status==="brouillon"&&r.askValidation))?` <span class="badge b-red">${(DB.r5reports||[]).filter(r=>r.status==="brouillon"&&r.askValidation).length} à valider</span>`:""}</button><button class="cta" onclick="openRiskForm()">+ Nouveau risque</button></div></div>
+      <div style="display:flex;gap:8px"><button class="cta ghost" onclick="openR5Hub(focusClient)" title="LE centre de reporting : vue du groupe, évolution, édition et envoi du rapport — tout au même endroit (client du Focus)">📑 Rapport & suivi${(isDirection()&&(DB.r5reports||[]).some(r=>r.status==="brouillon"&&r.askValidation))?` <span class="badge b-red">${(DB.r5reports||[]).filter(r=>r.status==="brouillon"&&r.askValidation).length} à valider</span>`:""}</button>${risqueVue!=="parc"?`<button class="cta ghost" onclick="r5IaProposer(focusClient)" title="L’IA propose risques et recommandations à partir des revues du client, de ses secteurs et des volets de la mission ; tu gardes, corriges ou écartes">✨ Proposer avec l’IA</button>`:""}<button class="cta" onclick="openRiskForm()">+ Nouveau risque</button></div></div>
     ${focusBanner()}
     ${programmeOngletsHtml("risquesVue", risquesR5().length, risquesParc().length, "renderRisks")}
     <div class="filters">
@@ -28291,6 +28291,93 @@ function r5SecteurFiltreHtml(cur, liste, onchange) {
 }
 function r5DansSecteur(x, cur) { if (!cur) return true; if (cur === "__commun") return !x.secteur; return !x.secteur || x.secteur === cur; }
 function r5SecteurBadge(x) { return x && x.secteur ? '<span class="badge b-grey" style="font-size:10px;background:#EEF2F7;color:#334E68">🏭 ' + esc(x.secteur) + '</span>' : ""; }
+
+/* v6.100.69 (JB, 17/12/2026 : « les risques et recos sont assistés par IA comme avant et modifiables par moi sur des précisions »).
+   L'IA lit les constats des revues clientes (points non conformes ou partiels, avec leur remarque), les secteurs du client, les
+   volets de la mission et les risques déjà notés ; elle propose des couples risque + recommandation. Rien n'est enregistré sans
+   JB : chaque proposition se corrige, se garde ou s'écarte ; une précision relance l'IA. */
+function r5IaContexte(cid, precision) {
+  var c = (DB.clients || []).find(function (x) { return x.id === cid; }) || {}, M = revuesMoteur(), L = [];
+  var secs = typeof clientBranches === "function" ? clientBranches(cid) : [];
+  L.push("SECTEURS D'ACTIVITÉ DU CLIENT : " + (secs.join(", ") || "non renseignés"));
+  L.push("VOLETS DE LA MISSION : " + (r5VoletsLibelle(r5VoletsClient(c)) || "diagnostic 360° complet"));
+  var n = 0;
+  (DB.revues || []).filter(function (r) { return r && r.clientId === cid && revuesCadre(r) === "r5"; }).forEach(function (r) {
+    if (!M) return; var m = r.mission || {};
+    M.grillesActives(r).forEach(function (g) { g.sections.forEach(function (sct) { sct.points.forEach(function (pt) {
+      var x = (r.rep || {})[pt.id]; if (!x || (x.v !== "n" && x.v !== "p") || n >= 70) return; n++;
+      L.push("- [" + (m.site || "site") + (r.secteur ? " · " + r.secteur : "") + "] " + pt.id + " (" + g.court + ", " + sct.titre + ") : " + pt.q + " → " + (x.v === "n" ? "NON CONFORME" : "PARTIEL") + (x.r ? " · constat : " + String(x.r).slice(0, 220) : ""));
+    }); }); });
+  });
+  if (!n) L.push("(aucun constat non conforme dans les revues clientes : propose à partir des secteurs et des volets, en le disant)");
+  var rk = (DB.risks || []).filter(function (x) { return x && x.clientId === cid && x.programme !== "parc"; }).slice(0, 40);
+  if (rk.length) L.push("RISQUES DÉJÀ NOTÉS (ne pas les reproposer) :\n" + rk.map(function (x) { return "- " + String(x.description || "").slice(0, 120); }).join("\n"));
+  var lib = (DB.solutionsLib || []).filter(function (x) { return x && x.texte && (!x.sector || secs.indexOf(x.sector) >= 0); }).slice(0, 15);
+  if (lib.length) L.push("SOLUTIONS DÉJÀ ÉPROUVÉES PAR BSM (à réutiliser si elles conviennent) :\n" + lib.map(function (x) { return "- " + String(x.texte).slice(0, 140) + (x.gain ? " (gain : " + String(x.gain).slice(0, 60) + ")" : ""); }).join("\n"));
+  if (precision) L.push("PRÉCISION DU CONSULTANT, À RESPECTER : " + precision);
+  return L.join("\n");
+}
+async function r5IaProposer(cid, precision) {
+  if (!cid) { toast("Choisis d’abord un client (Focus)."); return; }
+  if (typeof aiAvailable === "function" && !aiAvailable()) { toast("L’assistant n’est pas configuré : ⚙ Paramètres, ou ouvre le Cockpit par le serveur local."); return; }
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>✨ Propositions de l’IA · ' + esc(clientName(cid)) + '</h2><div class="msub">Lecture des revues, des secteurs et des volets de la mission…</div><div class="hint">Quelques secondes.</div>');
+  var sys = "Tu es consultant senior en sûreté, sécurité et gestion des risques du cabinet. À partir des CONSTATS fournis, propose au plus 8 couples RISQUE + RECOMMANDATION, concrets, proportionnés, adaptés au secteur du site, centrés sur les volets de la mission. "
+    + "Chaque recommandation doit apporter un gain au client (perte évitée, temps gagné, dépense mieux placée) et commencer par un verbe d'action. Ne reprends pas un risque déjà noté. N'invente aucun chiffre. "
+    + "Réponds UNIQUEMENT en JSON strict : {\"propositions\":[{\"risque\":\"description courte du risque\",\"famille\":\"une de : " + RISK_FAMILIES.join(", ") + "\",\"categorie\":\"catégorie courte\",\"p\":1-5,\"i\":1-5,\"secteur\":\"secteur exact du site ou vide\",\"site\":\"site ou vide\",\"source\":\"points de contrôle à l'origine\",\"constat\":\"ce qui a été vu\",\"reco\":\"l'action recommandée\",\"siRien\":\"la conséquence si rien n'est fait\",\"priorite\":\"Critique|Élevée|Modérée|Faible\",\"horizon\":\"" + RECO_HORIZONS.join("|") + "\"}]}";
+  var d = null; try { d = lecJson(await aiChat(sys, r5IaContexte(cid, precision || ""), 2600, "r5")); } catch (e) { d = null; }
+  var props = d && Array.isArray(d.propositions) ? d.propositions.slice(0, 8) : [];
+  if (!props.length) { closeModal(); toast("L’IA n’a rien proposé d’exploitable. Réessaie avec une précision."); return; }
+  window.__r5ia = { cid: cid, precision: precision || "", props: props.map(function (x) { x.garde = true; return x; }) };
+  r5IaDessiner();
+}
+function r5IaDessiner() {
+  var S = window.__r5ia; if (!S) return;
+  var secs = typeof clientBranches === "function" ? clientBranches(S.cid) : [];
+  var opt = function (l, v) { return l.map(function (o) { return '<option' + (o === v ? " selected" : "") + '>' + esc(o) + '</option>'; }).join(""); };
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>✨ Propositions de l’IA · ' + esc(clientName(S.cid)) + '</h2><div class="msub">Tirées des revues clientes, des secteurs et des volets de la mission. Rien n’est enregistré sans toi : corrige, garde ou écarte.</div>'
+    + S.props.map(function (x, i) {
+      var k = function (f) { return 'ia-' + f + '-' + i; };
+      return '<div class="card" style="padding:12px 14px;margin-bottom:10px;' + (x.garde ? "" : "opacity:.45") + '">'
+        + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center;font-weight:700"><input type="checkbox" id="' + k("garde") + '"' + (x.garde ? " checked" : "") + ' style="width:auto;margin:0" onchange="r5IaLire();window.__r5ia.props[' + i + '].garde=this.checked;r5IaDessiner()"> Garder</label>'
+        + '<select id="' + k("secteur") + '" style="width:auto">' + '<option value="">Commun au groupe</option>' + opt(secs, x.secteur || "") + '</select><input id="' + k("site") + '" value="' + esc(x.site || "") + '" placeholder="Site" style="width:180px"><span class="hint" style="margin:0">' + esc(x.source || "") + '</span></div>'
+        + '<div class="field" style="margin-top:8px"><label>Risque</label><input id="' + k("risque") + '" value="' + esc(x.risque || "") + '"></div>'
+        + '<div style="display:grid;grid-template-columns:1fr 1fr 80px 80px;gap:8px"><div class="field"><label>Famille</label><select id="' + k("famille") + '">' + opt(RISK_FAMILIES, x.famille) + '</select></div><div class="field"><label>Catégorie</label><input id="' + k("categorie") + '" value="' + esc(x.categorie || "") + '"></div>'
+        + '<div class="field"><label>P</label><input type="number" min="1" max="5" id="' + k("p") + '" value="' + (+x.p || 3) + '"></div><div class="field"><label>I</label><input type="number" min="1" max="5" id="' + k("i") + '" value="' + (+x.i || 3) + '"></div></div>'
+        + '<div class="field"><label>Constat</label><textarea rows="2" id="' + k("constat") + '">' + esc(x.constat || "") + '</textarea></div>'
+        + '<div class="field"><label>Recommandation</label><textarea rows="2" id="' + k("reco") + '">' + esc(x.reco || "") + '</textarea></div>'
+        + '<div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px"><div class="field"><label>Si rien n’est fait</label><input id="' + k("sirien") + '" value="' + esc(x.siRien || "") + '"></div><div class="field"><label>Priorité</label><select id="' + k("prio") + '">' + opt(RECO_PRIORITIES, x.priorite) + '</select></div><div class="field"><label>Horizon</label><select id="' + k("hor") + '">' + opt(RECO_HORIZONS, x.horizon) + '</select></div></div></div>';
+    }).join("")
+    + '<div class="field"><label>Précision pour l’IA (facultatif)</label><input id="ia-precision" value="' + esc(S.precision) + '" placeholder="ex. le groupe a déjà un contrat de gardiennage sur tous les dépôts"></div>'
+    + '<div class="modal-actions"><button class="cta ghost" onclick="r5IaLire();r5IaProposer(window.__r5ia.cid, val(\'ia-precision\'))">Relancer avec ma précision</button><button class="cta" onclick="r5IaEnregistrer()">Enregistrer les propositions gardées</button></div>', "sheet");
+}
+function r5IaLire() {
+  var S = window.__r5ia; if (!S) return;
+  S.props.forEach(function (x, i) {
+    var g = function (f) { var e = document.getElementById("ia-" + f + "-" + i); return e ? (e.type === "checkbox" ? e.checked : e.value) : undefined; };
+    if (g("risque") === undefined) return;
+    x.garde = !!g("garde"); x.secteur = g("secteur"); x.site = g("site"); x.risque = g("risque"); x.famille = g("famille"); x.categorie = g("categorie");
+    x.p = Math.min(5, Math.max(1, +g("p") || 3)); x.i = Math.min(5, Math.max(1, +g("i") || 3)); x.constat = g("constat"); x.reco = g("reco"); x.siRien = g("sirien"); x.priorite = g("prio"); x.horizon = g("hor");
+  });
+  var pr = document.getElementById("ia-precision"); if (pr) S.precision = pr.value;
+}
+function r5IaEnregistrer() {
+  r5IaLire(); var S = window.__r5ia; if (!S) return;
+  var auteur = (typeof currentUser !== "undefined" && currentUser && currentUser.name) || "", nR = 0, nC = 0;
+  S.props.filter(function (x) { return x.garde && String(x.risque || "").trim(); }).forEach(function (x) {
+    var rk = { id: uid(), ref: riskRefSuivante(S.cid), clientId: S.cid, missionId: "", programme: "r5", famille: x.famille || "Opérationnel", categorie: x.categorie || "", description: String(x.risque).trim(), probabilite: x.p, impact: x.i,
+      mesures: "", recoBSM: "", responsable: "", delai: "", status: "a_traiter", dateSaisie: todayISO(), lastReview: todayISO(), obs: "", secteur: x.secteur || "", site: x.site || "", niveau: "", origine: "ia", by: auteur, iaSource: x.source || "" };
+    DB.risks.push(rk); nR++;
+    if (String(x.reco || "").trim()) {
+      DB.recommendations.push({ id: uid(), ref: recoRefSuivante(S.cid), clientId: S.cid, programme: "r5", texte: String(x.reco).trim(), riskId: rk.id, horizon: x.horizon || "", priorite: x.priorite || "", responsable: "", respEmail: "", moyens: "", indicateur: "",
+        constat: x.constat || "", siRien: x.siRien || "", invest: "", gain: "", secteur: x.secteur || "", site: x.site || "", status: "a_faire", avancement: 0, clientDecision: "", dateCible: "", dateReal: "",
+        commentaire: "Proposée par l’IA, revue par " + (auteur || "le consultant") + " le " + frDate(todayISO()) + ".", createdAt: todayISO(), updatedAt: todayISO(), by: auteur, origine: "ia" });
+      nC++;
+    }
+  });
+  save(); closeModal(); if (typeof refreshAll === "function") refreshAll();
+  if (typeof logEvent === "function") logEvent("action", "Propositions de l’IA gardées · " + clientName(S.cid) + " : " + nR + " risque(s), " + nC + " recommandation(s)", true);
+  toast(nR + " risque" + (nR > 1 ? "s" : "") + " et " + nC + " recommandation" + (nC > 1 ? "s" : "") + " ajoutés.");
+}
 /* Les données d'un rapport : les risques du client (hors domaines exclus, dans la branche), notés et classés, les
    recommandations qui répondent à ces risques, les compteurs, la photo du dernier rapport envoyé et les trois piliers. */
 function r5RapDonnees(cid, opt) {
