@@ -7494,7 +7494,7 @@ function revuesListeHtml() {
 function revuesListeClientsHtml() {   // v6.100.69 : l'écran des revues clientes
   var M = revuesMoteur(), liste = revuesVisibles().filter(function (r) { return revuesCadre(r) === "r5"; });
   var h = '<div class="pagetitle"><div><h1>Visites et revues clientes</h1><div class="sub">Le diagnostic des clients accompagnés : grilles de base, complément client sûreté-sécurité et points propres au secteur du site. Préparée au bureau, remplie sur le téléphone, versée au diagnostic R5 au retour. Aucune facture par revue : tout est compris dans l’accompagnement.</div></div>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta" onclick="revuesNouvelle(null,\'r5\')">+ Nouvelle revue</button><button class="cta ghost" onclick="provOuvrir(focusClient)" title="Jours sur place hors Tana du mois, à ajouter à la facture">🚗 Province du mois</button><button class="cta ghost" onclick="revuesGrillesVierges(true)" title="Grilles de base, complément client et points des secteurs, vierges, à imprimer">Grilles vierges</button>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta" onclick="revuesNouvelle(null,\'r5\')">+ Nouvelle revue</button><button class="cta ghost" onclick="provOuvrir(focusClient)" title="Jours sur place hors Tana du mois, à ajouter à la facture">🚗 Province du mois</button><button class="cta ghost" onclick="rmOuvrir(focusClient)" title="Un seul rapport par mois, les rapports de lieu y entrent tout seuls">📅 Rapport mensuel</button><button class="cta ghost" onclick="revuesGrillesVierges(true)" title="Grilles de base, complément client et points des secteurs, vierges, à imprimer">Grilles vierges</button>'
     + '<button class="cta ghost" onclick="revuesImporter()" title="Reprendre une revue remplie sur le téléphone ou un autre appareil, avec ses photos">Importer</button></div></div>';
   if (!M) return h + '<div class="card"><div class="hint">Le moteur des grilles n’est pas chargé : recharge le Cockpit.</div></div>';
   if (!liste.length) return h + '<div class="card"><div class="hint">Aucune revue cliente pour l’instant. « + Nouvelle revue » : le client, le site et son secteur ; les grilles se cochent d’après les volets de la mission et le secteur.</div></div>';
@@ -12562,6 +12562,7 @@ function openR5Report(clientId){
     <div class="modal-actions">
       <button class="cta ghost" onclick="r5ReportSaveDraft('${clientId}');closeModal();toast('Brouillon enregistré.')">💾 Brouillon</button>
       <button class="cta ghost" onclick="r5DecisionPage('${clientId}')" title="Fichier HTML interactif à remettre au client : il coche Valider/Différer/Refuser et t'envoie ses décisions en un clic">📩 Fiche de décision</button>
+      <button class="cta ghost" onclick="rmOuvrir('${clientId}')" title="Un seul rapport par mois : synthèse, secteurs, lieux, formations, recommandations, gains">📅 Rapport mensuel</button>
       <button class="cta ghost" onclick="r5ReportPreview('${clientId}')">🖨 Aperçu / PDF</button>
       ${(typeof isDirection!=="function"||isDirection())?`<button class="cta" onclick="r5ReportSend('${clientId}')">✉️ Envoyer au client</button>`:`<button class="cta" onclick="r5AskValidation('${clientId}')" title="L'envoi au client est réservé à la direction — elle est alertée immédiatement (tableau de bord + mail)">📨 Demander validation</button>`}</div>`);
   const ai=document.getElementById("r5r-ai"); if(ai) ai.value=draft.aiText||"";
@@ -20469,7 +20470,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
-  { v: "6.100.69", le: "", quoi: "Dix volets sectoriels séparés, regroupables (Sûreté-sécurité = sûreté des sites, incendie, transport). Risques, recommandations, carte, revues et rapport R5 suivent les volets de la mission.", ou: "Fiche client : carte des risques, lien « changer » · écrans Risques et Recommandations : filtre par volet", verif: "Sur une fiche client, choisis le regroupement Sûreté-sécurité : la carte montre un score par volet. Filtre l’écran Risques sur « Volets de la mission du client ».", aller: "clients" },
+  { v: "6.100.69", le: "", quoi: "Sûreté-sécurité : cinq volets de mission et filtres par secteur d’activité ; visites et revues clientes séparées des revues assureurs, avec le complément client (41 points), la grille transport et les points propres aux secteurs ; l’IA propose risques et recommandations ; recommandations chiffrées (pertes, options, rentabilité, gain mesuré) ; onglet Formations (fiches proposées par l’IA et enrichies, sessions orales, émargement, attestations, recyclages) ; jours de province sur la facture du mois ; rapport mensuel unique.", ou: "Menu Méthode R5 : Visites et revues clientes, Risques (✨ Proposer avec l’IA), Recommandations (💰 Chiffrage), Formations · Revues assureurs dans son groupe · 🚗 Province du mois et 📅 Rapport mensuel sur les revues clientes et les formations", verif: "Choisis un client, ouvre Formations : crée une fiche, une session, note les participants et clos-la ; puis 📅 Rapport mensuel du mois : la section Formations y apparaît." },
   { v: "6.100.68", le: "2026-12-16", quoi: "Devis R5 : deux formules au choix, forfait mensuel moyen ou phases au tarif jour, en ariary avec l’équivalent euro, frais de province. Rapport R5 limité aux volets de la mission.", ou: "Fiche client : « Devis gouvernance des risques » · fenêtre du rapport R5 : « Volets de la mission »", verif: "Fais un devis Accompagnement R5 « Par phases » en ariary : les phases, l’acompte et le taux s’impriment. Coche Sûreté-sécurité dans le rapport R5 : l’encadré du périmètre apparaît.", aller: "clients" },
   { v: "6.100.67", le: "2026-12-15", quoi: "Courriels : la signature tient sur un téléphone et se règle dans les Paramètres ; un prospect ne reçoit plus le lien de signalement.", ou: "Paramètres : « Signature des courriels » · tout courriel envoyé à un client", verif: "Ouvre les Paramètres : le bloc « Signature des courriels » montre l’aperçu. Envoie-toi un devis et lis-le sur ton téléphone : le message garde sa taille.", aller: "clients" },
   { v: "6.100.66", le: "2026-12-15", quoi: "Chaque courriel envoyé à un client porte ta signature : nom, fonction, coordonnées et liens du cabinet.", ou: "Tout courriel envoyé à un client depuis le Cockpit : devis, contrat, facture, rapport, relance", verif: "Envoie un devis à ta propre adresse : sous « Bien cordialement, », la signature de ta boîte, puis les liens de l’espace du client.", aller: "clients" },
@@ -28910,7 +28911,7 @@ function renderFormations() {
   var nf = formFiches().filter(function (f) { return !cid || !f.clientId || f.clientId === cid; }).length;
   var chip = function (k, t) { return '<button class="chip' + (formVue === k ? " active" : "") + '" onclick="formVue=\'' + k + '\';renderFormations()">' + t + '</button>'; };
   var h = '<div class="pagetitle"><div><h1>Formations</h1><div class="sub">Fiches, plan par client, sessions, attestations, recyclages · volet « Formation » de la mission</div></div>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta ghost" onclick="provOuvrir(focusClient)" title="Jours sur place hors Tana du mois, à ajouter à la facture">🚗 Province du mois</button><button class="cta ghost" onclick="formFichesOuvrir(focusClient)">📚 Fiches de formation (' + nf + ')</button><button class="cta" onclick="formSessionOuvrir(null,{clientId:focusClient})">+ Nouvelle session</button></div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta ghost" onclick="provOuvrir(focusClient)" title="Jours sur place hors Tana du mois, à ajouter à la facture">🚗 Province du mois</button><button class="cta ghost" onclick="rmOuvrir(focusClient)">📅 Rapport mensuel</button><button class="cta ghost" onclick="formFichesOuvrir(focusClient)">📚 Fiches de formation (' + nf + ')</button><button class="cta" onclick="formSessionOuvrir(null,{clientId:focusClient})">+ Nouvelle session</button></div></div>'
     + focusBanner()
     + '<div class="filters" style="align-items:center">' + clientPickerHtml() + chip("plan", "Plan") + chip("sessions", "Sessions") + chip("attest", "Attestations") + chip("recyc", "🕑 Recyclages (" + st.recyclages.length + ")")
     + (c ? '<select class="chip" style="padding:7px 10px" title="Réglage propre à ce client" onchange="formModeChoisir(\'' + c.id + '\',this.value)"><option value=""' + (!c.formMode ? " selected" : "") + '>Formations : à préciser</option><option value="comprises"' + (c.formMode === "comprises" ? " selected" : "") + '>Comprises dans la mensualité</option><option value="session"' + (c.formMode === "session" ? " selected" : "") + '>Facturées par session</option></select>' : '<span class="hint" style="margin:0">Choisis un client pour son plan et son réglage (comprises ou facturées).</span>')
@@ -29099,7 +29100,7 @@ function formSuiviPapier(sid) {
     + '<h2 class="docsec">Émargement et évaluation orale</h2><table style="width:100%;border-collapse:collapse"><thead><tr>' + ["Nom", "Fonction", "Signature", "Acquis", "À revoir"].map(function (x) { return '<th style="text-align:left;font-size:9.5px;text-transform:uppercase;color:#6B7280;border-bottom:1px solid #9CA3AF;padding:5px 6px">' + x + '</th>'; }).join("") + '</tr></thead><tbody>'
     + Array.apply(null, Array(n)).map(function (_, i) { var p = P[i] || {}; return '<tr><td ' + td + '>' + esc(p.nom || "") + '</td><td ' + td + '>' + esc(p.fonction || "") + '</td><td ' + td + ' style="width:28%"></td><td ' + td + '>' + (p.res === "acquis" ? '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #102A43;background:#102A43;vertical-align:-1px"></span>' : '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #374151;vertical-align:-1px"></span>') + '</td><td ' + td + '>' + (p.res === "a_revoir" ? '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #102A43;background:#102A43;vertical-align:-1px"></span>' : '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #374151;vertical-align:-1px"></span>') + '</td></tr>'; }).join("") + '</tbody></table>'
     + '<div style="display:flex;justify-content:space-between;margin-top:26px;font-size:12px"><span>Formateur : ' + esc(s.formateurNom || "____________________") + '</span><span>Responsable du site : ____________________</span></div>';
-  openPrintable(docChrome(h, { title: "Fiche de suivi · " + (f.titre || "formation"), clientName: clientName(s.clientId), objet: "Fiche de suivi de formation", typeLabel: "Formation" }));
+  openPrintable(docChrome(h, { title: "Fiche de suivi · " + (f.titre || "formation"), clientName: clientName(s.clientId), objet: "Fiche de suivi de formation", typeLabel: "Formation", famille: "r5" }));
 }
 function formAttestations(sid) {
   var s = formSession(sid); if (!s) return; var f = formFiche(s.ficheId) || {}, A = (s.participants || []).filter(function (p) { return p.res === "acquis"; });
@@ -29113,7 +29114,7 @@ function formAttestations(sid) {
       + (+f.recyclageMois ? '<p style="font-size:12px;color:#6B7280">Recyclage conseillé avant le ' + frDate(formRecycDate(s, f)) + '.</p>' : '')
       + '<div style="display:flex;justify-content:space-around;margin-top:60px;font-size:12px"><div>Le formateur<br><br>' + esc(s.formateurNom || "") + '</div><div>Pour ' + esc(cab) + '<br><br>____________________</div></div></div>';
   }).join("");
-  openPrintable(docChrome(h, { title: "Attestations · " + (f.titre || "formation"), clientName: clientName(s.clientId), objet: "Attestations de formation · " + (f.titre || ""), typeLabel: "Attestation" }));
+  openPrintable(docChrome(h, { title: "Attestations · " + (f.titre || "formation"), clientName: clientName(s.clientId), objet: "Attestations de formation · " + (f.titre || ""), typeLabel: "Attestation", famille: "r5" }));
 }
 
 /* ================== v6.100.69 - Étape 6 : JOURS DE PROVINCE SUR LA FACTURE DU MOIS ==================
@@ -29212,6 +29213,158 @@ function provRetirer(id) {
 /* Le détail sur la facture : la mensualité, puis chaque ligne de province. */
 function provLignesFactureHtml(t, tc) {
   return (t.provLignes || []).map(function (l) { return '<tr style="background:#FFFCF4"><td style="' + tc + '">' + esc(l.lib) + '<br><span style="color:#6B7280;font-size:11px">' + String(l.jours).replace(".", ",") + ' j × ' + esc(fmt(l.pu, t.currency)) + '</span></td><td style="' + tc + ';text-align:right;white-space:nowrap">' + esc(fmt(l.montant, t.currency)) + '</td></tr>'; }).join("");
+}
+
+/* ================== v6.100.69 - Étape 7 : RAPPORT MENSUEL UNIQUE ==================
+   Un seul rapport par client et par mois (JB, 17/12) : synthèse du groupe, par secteur, par lieu (les rapports de lieu du mois
+   entrent tout seuls, détaillés en annexe), formations du mois en chiffres et en images (« on est ses yeux »), recommandations à
+   valider, jours de province, et « Ce que la mission vous rapporte » (pertes repérées, investissements, pertes évitées, ratio
+   honoraires, où investir d'abord, plan par trimestre, dépenses à optimiser). Une section sans contenu ne s'imprime pas. */
+var RM_SECTIONS = [["synthese", "Synthèse du groupe"], ["secteurs", "Par secteur"], ["lieux", "Par lieu (sous-rapports)"], ["formations", "Formations du mois"], ["recos", "Recommandations à valider"], ["gains", "Ce que la mission vous rapporte"], ["province", "Jours de province"]];
+function rmReglages(cid, mois) { var c = DB.clients.find(function (x) { return x.id === cid; }) || {}; c.rapportsMensuels = c.rapportsMensuels || {}; return c.rapportsMensuels[mois] = c.rapportsMensuels[mois] || { synthese: "", depenses: "", sections: RM_SECTIONS.map(function (s) { return s[0]; }), exclus: [] }; }
+function rmMoisDe(mois) { var d = new Date(mois + "-15"), f = new Date(d.getFullYear(), d.getMonth() + 1, 0); return { debut: mois + "-01", fin: mois + "-" + String(f.getDate()).padStart(2, "0") }; }
+function rmTaux(b) { var t = b.c + b.p + b.n; return t ? Math.round((b.c + b.p * 0.5) / t * 100) : null; }
+function rmCouleur(p) { return p == null ? "#9CA3AF" : p >= 70 ? "#2F855A" : p >= 50 ? "#D97706" : "#C0392B"; }
+function rmBarre(p, w) { return '<span style="white-space:nowrap"><span style="display:inline-block;vertical-align:middle;width:' + (w || 120) + 'px;height:8px;background:#EEE8DA;border-radius:5px;overflow:hidden"><span style="display:block;height:100%;width:' + (p || 0) + '%;background:' + rmCouleur(p) + '"></span></span> <b style="font-size:11px">' + (p == null ? "—" : p + " %") + '</b></span>'; }
+function rmCourt(n) { n = +n || 0; var a = Math.abs(n); return a >= 1e6 ? (Math.round(n / 1e5) / 10).toLocaleString("fr-FR") + " M Ar" : a >= 1e3 ? Math.round(n / 1e3).toLocaleString("fr-FR") + " k Ar" : Math.round(n).toLocaleString("fr-FR") + " Ar"; }
+/* Toutes les données du mois, déjà triées par volet de la mission. */
+function rmDonnees(cid, mois) {
+  var c = DB.clients.find(function (x) { return x.id === cid; }) || {}, P = rmMoisDe(mois), R = rmReglages(cid, mois), M = typeof revuesMoteur === "function" ? revuesMoteur() : null;
+  var vol = Array.isArray(c.volets) ? c.volets : [];
+  var lieux = (DB.revues || []).filter(function (r) { return r.clientId === cid && (typeof revuesCadre !== "function" || revuesCadre(r) === "r5") && String((r.mission || {}).date || "") >= P.debut && String((r.mission || {}).date || "") <= P.fin; })
+    .map(function (r) { var b = M ? M.bilanSite(r) : { c: 0, p: 0, n: 0, critiques: [] }, verse = (DB.risks || []).some(function (x) { return x.revueId === r.id; }) || (DB.recommendations || []).some(function (x) { return x.revueId === r.id; });
+      return { r: r, site: (r.mission || {}).site || "Site", secteur: r.secteur || "", b: b, taux: rmTaux(b), niveau: b.niveau, valide: verse && !b.provisoire, inclus: (R.exclus || []).indexOf(r.id) < 0 }; });
+  var risks = (DB.risks || []).filter(function (x) { return x.clientId === cid && (typeof r5RisqueDansVolets !== "function" || !vol.length || !r5VoletDuRisque(x) || r5RisqueDansVolets(x, vol)); });
+  var recos = (DB.recommendations || []).filter(function (x) { return x.clientId === cid && (typeof r5RecoDansVolets !== "function" || !vol.length || !r5RecoDuVolet(x) || r5RecoDansVolets(x, vol)); });   /* sans thème connu : gardée */
+  var crit = risks.filter(function (x) { return (x.probabilite || 0) * (x.impact || 0) >= 15 && (typeof riskOpen !== "function" || riskOpen(x)); });
+  var attendues = recos.filter(function (x) { return !x.clientDecision && x.status !== "fait"; });
+  var form = typeof formStats === "function" ? formStats(cid, P.debut, P.fin) : null;
+  var prov = (DB.provJours || []).filter(function (x) { return x.clientId === cid && x.mois === mois; });
+  var chif = recos.map(function (x) { return { rc: x, s: typeof recoChifResume === "function" ? recoChifResume(x) : null }; }).filter(function (x) { return x.s; });
+  var hon = (DB.transactions || []).filter(function (t) { return t.clientId === cid && t.sens === "entrant" && !t.provSeule && (t.status === "realise" || t.invoiceNo) && String(t.invoiceDate || t.date || "") <= P.fin; })
+    .reduce(function (s, t) { return s + toMGA((+t.amount || 0) - (t.provLignes || []).reduce(function (a, l) { return a + (+l.montant || 0); }, 0), t.currency || "MGA"); }, 0);
+  var secteurs = {}; lieux.filter(function (l) { return l.inclus; }).forEach(function (l) { var k = l.secteur || "Commun"; (secteurs[k] = secteurs[k] || []).push(l); });
+  return { c: c, mois: mois, P: P, R: R, vol: vol, lieux: lieux, risks: risks, crit: crit, recos: recos, attendues: attendues, form: form, prov: prov, chif: chif, honoraires: hon, secteurs: secteurs };
+}
+function rmTitreVolet(D) { var n = (D.vol || []).map(function (v) { var m = (typeof R5_MISSION_VOLETS !== "undefined" ? R5_MISSION_VOLETS : []).find(function (x) { return x.id === v; }); return m ? m.nom : (typeof r5VoletNom === "function" ? r5VoletNom(v) : v); }).filter(Boolean); return n.length ? n.join(" · ") : "Gouvernance des risques"; }
+function rmOuvrir(cid, mois) {
+  cid = cid || (typeof focusClient !== "undefined" ? focusClient : ""); if (!cid) { toast("Choisis d’abord un client (Focus)."); return; }
+  mois = mois || todayISO().slice(0, 7); window.__rm = { cid: cid, mois: mois }; rmDessiner();
+}
+function rmDessiner() {
+  var S = window.__rm, D = rmDonnees(S.cid, S.mois), R = D.R;
+  var dec = function (n) { var d = new Date(S.mois + "-15"); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 7); };
+  var gauche = '<div style="background:#FBF8F1;border-radius:12px;padding:12px">'
+    + '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><button class="cta sm ghost" onclick="rmLire();rmOuvrir(window.__rm.cid,\'' + dec(-1) + '\')">←</button><b style="flex:1;text-align:center">' + esc(provMoisLabel(S.mois)) + '</b><button class="cta sm ghost" onclick="rmLire();rmOuvrir(window.__rm.cid,\'' + dec(1) + '\')">→</button></div>'
+    + '<b>Rapports de lieu du mois</b>' + (D.lieux.length ? D.lieux.map(function (l) { return '<label style="display:flex;gap:6px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0;font-size:12.5px"><span style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="rm-lieu" value="' + l.r.id + '" style="width:auto;margin:0"' + (l.inclus ? " checked" : "") + '> ' + esc(l.site) + '</span><span class="badge ' + (l.valide ? "b-green" : "b-orange") + '">' + (l.valide ? "Validé" : "Brouillon") + '</span></label>'; }).join("") : '<div class="hint">Aucune revue cliente ce mois-ci.</div>')
+    + '<div class="hint">Chaque rapport de lieu se fait seul après la visite et entre tout seul ici. Un brouillon (revue non versée ou incomplète) est signalé avant l’envoi.</div>'
+    + '<b style="display:block;margin-top:10px">Sections</b>' + RM_SECTIONS.map(function (s) { return '<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin:3px 0"><input type="checkbox" class="rm-sec" value="' + s[0] + '" style="width:auto;margin:0"' + (R.sections.indexOf(s[0]) >= 0 ? " checked" : "") + '> ' + s[1] + '</label>'; }).join("")
+    + '<div class="hint">Une section sans contenu ce mois-ci ne s’imprime pas.</div></div>';
+  var droite = '<div class="field"><label style="display:flex;justify-content:space-between;align-items:center">Synthèse du groupe <span>' + (typeof aiAvailable === "function" && aiAvailable() ? '<button class="cta sm ghost" onclick="rmIaSynthese()">✨ Proposer avec l’IA</button>' : '') + '</span></label><textarea id="rm-synthese" rows="5" placeholder="Ce qui a changé ce mois-ci, ce qui inquiète, ce qui est gagné…">' + esc(R.synthese || "") + '</textarea></div>'
+    + '<div class="field"><label>Dépenses actuelles à optimiser <span style="font-weight:400;color:var(--muted);font-size:11.5px">· une par ligne, ex. « Gardiennage : 3 postes de nuit sur un site couvert par caméras → 1 poste + rondes (économie ~9 M Ar/an) »</span></label><textarea id="rm-depenses" rows="3">' + esc(R.depenses || "") + '</textarea></div>'
+    + '<div class="card" style="background:#F7F9FC;padding:10px 12px"><b>Ce mois-ci :</b> ' + esc(rmPhraseMois(D)) + '</div>'
+    + '<div class="modal-actions"><button class="cta ghost" onclick="rmLire();save();toast(\'Réglages du rapport enregistrés.\')">💾 Enregistrer</button><button class="cta" onclick="rmLire();save();rmImprimer(window.__rm.cid,window.__rm.mois)">Générer le rapport du mois</button></div>';
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>📅 Rapport mensuel · ' + esc(clientName(S.cid)) + '</h2><div class="msub">' + esc(rmTitreVolet(D)) + ' · un seul rapport, avec le détail des lieux, des secteurs et des formations.</div><div style="display:grid;grid-template-columns:minmax(240px,1fr) minmax(0,1.7fr);gap:16px;margin-top:10px">' + gauche + '<div>' + droite + '</div></div>', "sheet");
+}
+function rmPhraseMois(D) {
+  var L = D.lieux.filter(function (l) { return l.inclus; }), p = [];
+  if (L.length) p.push(L.length + (L.length > 1 ? " lieux visités" : " lieu visité"));
+  var ns = Object.keys(D.secteurs).filter(function (k) { return k !== "Commun"; }).length; if (ns) p.push(ns + (ns > 1 ? " secteurs" : " secteur"));
+  if (D.risks.length) p.push(D.risks.length + (D.risks.length > 1 ? " risques suivis" : " risque suivi") + (D.crit.length ? " dont " + D.crit.length + " critique" + (D.crit.length > 1 ? "s" : "") : ""));
+  if (D.attendues.length) p.push(D.attendues.length + " recommandation" + (D.attendues.length > 1 ? "s" : "") + " à valider");
+  if (D.form && D.form.faitesPeriode) p.push(D.form.faitesPeriode + " session" + (D.form.faitesPeriode > 1 ? "s" : "") + " de formation");
+  return p.length ? p.join(", ") + "." : "rien de nouveau enregistré pour ce mois.";
+}
+function rmLire() {
+  var S = window.__rm; if (!S || !document.getElementById("rm-synthese")) return; var R = rmReglages(S.cid, S.mois);
+  R.synthese = val("rm-synthese"); R.depenses = val("rm-depenses");
+  R.sections = [].map.call(document.querySelectorAll(".rm-sec:checked"), function (e) { return e.value; });
+  R.exclus = [].filter.call(document.querySelectorAll(".rm-lieu"), function (e) { return !e.checked; }).map(function (e) { return e.value; });
+}
+async function rmIaSynthese() {
+  rmLire(); var S = window.__rm, D = rmDonnees(S.cid, S.mois);
+  var u = "Volets de la mission : " + rmTitreVolet(D) + "\nMois : " + provMoisLabel(S.mois) + "\nEn bref : " + rmPhraseMois(D)
+    + "\nLieux : " + D.lieux.filter(function (l) { return l.inclus; }).map(function (l) { return l.site + " (" + (l.secteur || "commun") + ") conformité " + (l.taux == null ? "?" : l.taux + " %") + ", points critiques " + l.b.critiques.length; }).join(" ; ")
+    + "\nRisques critiques : " + D.crit.map(function (r) { return r.description || r.categorie; }).join(" ; ")
+    + "\nFormations : " + (D.form ? D.form.faitesPeriode + " sessions faites, " + D.form.personnes + " personnes formées, acquis " + (D.form.taux == null ? "?" : D.form.taux + " %") : "aucune")
+    + "\nRecommandations chiffrées : " + D.chif.map(function (x) { return (x.rc.ref || "") + " " + x.rc.texte + " : perte " + rmCourt(x.s.perte) + "/an, gain " + rmCourt(x.s.gain) + "/an"; }).join(" ; ");
+  var sys = "Tu es consultant senior en sûreté-sécurité. Écris la synthèse du rapport mensuel pour la direction générale du groupe client : 5 à 8 phrases simples, factuelles, sans jargon, qui disent ce qui progresse, ce qui reste faible, ce que la mission a apporté en temps et en argent, et les 2 ou 3 décisions attendues. N'invente aucun chiffre. Texte brut, sans titre.";
+  toast("✨ L’IA rédige la synthèse…");
+  var t = ""; try { t = await aiChat(sys, u, 900, "r5"); } catch (e) { t = ""; }
+  if (!t) { toast("L’IA n’a pas répondu."); return; }
+  var e = document.getElementById("rm-synthese"); if (e) e.value = String(t).trim(); toast("Synthèse proposée : relis et corrige.");
+}
+/* ---------- Le document ---------- */
+function rmH2(n, t) { return '<h2 class="docsec">' + n + '. ' + esc(t) + '</h2>'; }
+function rmKpis(L) { return '<table style="width:100%;border-collapse:separate;border-spacing:6px 0;margin:6px 0 10px"><tr>' + L.map(function (k) { return '<td style="border:1px solid #E5E7EB;border-radius:8px;padding:8px 10px;width:' + Math.floor(100 / L.length) + '%"><div style="font-size:9.5px;color:#6B7280">' + esc(k[0]) + '</div><div style="font-size:19px;font-weight:700;color:#102A43">' + k[1] + '</div></td>'; }).join("") + '</tr></table>'; }
+function rmMatriceSvg(pts) {
+  var W = 340, H = 220, m = 30, maxI = Math.max.apply(null, pts.map(function (p) { return p.inv; }).concat([1])), maxG = Math.max.apply(null, pts.map(function (p) { return p.gain; }).concat([1]));
+  var X = function (v) { return m + (W - m - 10) * Math.sqrt(v / maxI); }, Y = function (v) { return H - m - (H - m - 14) * Math.max(0, v) / maxG; };
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;max-width:440px"><rect x="' + m + '" y="10" width="' + ((W - m - 10) * 0.45) + '" height="' + (H - m - 10) + '" fill="#EEF7F0"/><text x="' + (m + 4) + '" y="22" font-size="9" fill="#22663F" font-weight="700">À faire tout de suite</text>'
+    + '<line x1="' + m + '" y1="' + (H - m) + '" x2="' + (W - 5) + '" y2="' + (H - m) + '" stroke="#9CA3AF"/><line x1="' + m + '" y1="10" x2="' + m + '" y2="' + (H - m) + '" stroke="#9CA3AF"/>'
+    + '<text x="' + (W - 8) + '" y="' + (H - m + 14) + '" font-size="9" text-anchor="end" fill="#6B7280">investissement →</text><text x="' + (m - 4) + '" y="12" font-size="9" text-anchor="end" fill="#6B7280" transform="rotate(-90 ' + (m - 14) + ' 60)">gain par an →</text>'
+    + pts.map(function (p) { var col = p.mois == null ? "#C0392B" : p.mois <= 6 ? "#2F855A" : p.mois <= 18 ? "#D97706" : "#C0392B"; return '<circle cx="' + X(p.inv) + '" cy="' + Y(p.gain) + '" r="5" fill="' + col + '"/><text x="' + X(p.inv) + '" y="' + (Y(p.gain) + 14) + '" font-size="8.5" text-anchor="' + (X(p.inv) < 90 ? "start" : X(p.inv) > W - 90 ? "end" : "middle") + '" fill="#111827">' + esc(p.lib) + '</text>'; }).join("") + '</svg>';
+}
+function rmTrimestre(rc, mois) {
+  var d = String(rc.dateCible || "").slice(0, 7);
+  if (d) { var a = new Date(mois + "-15"), b = new Date(d + "-15"), diff = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth(); return Math.max(1, Math.min(4, Math.floor(Math.max(0, diff) / 3) + 1)); }
+  var i = (typeof RECO_HORIZONS !== "undefined") ? RECO_HORIZONS.indexOf(rc.horizon) : -1; return i <= 1 ? 1 : i === 2 ? 2 : i === 3 ? 3 : 4;
+}
+function rmImprimer(cid, mois) {
+  var D = rmDonnees(cid, mois), R = D.R, on = function (k) { return R.sections.indexOf(k) >= 0; }, n = 0, h = "", L = D.lieux.filter(function (l) { return l.inclus; }), td = 'style="padding:6px 7px;border-bottom:1px solid #E5E7EB;font-size:11px;vertical-align:top"';
+  var titre = rmTitreVolet(D) + " · " + provMoisLabel(mois);
+  h += '<h1 style="font-family:\'Cormorant Garamond\',serif;font-size:26px;margin:4px 0 8px">' + esc(titre) + '</h1>'
+    + '<div style="background:#F3F6FA;border-radius:8px;padding:9px 12px;font-size:12px;margin-bottom:8px"><b>Ce mois-ci :</b> ' + esc(rmPhraseMois(D)) + '</div>';
+  var brouillons = L.filter(function (l) { return !l.valide; });
+  if (on("synthese") && String(R.synthese || "").trim()) h += rmH2(++n, "Synthèse du groupe") + String(R.synthese).split(/\n+/).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join("");
+  var secs = Object.keys(D.secteurs);
+  if (on("secteurs") && secs.length) {
+    h += rmH2(++n, "Par secteur") + '<table style="width:100%;border-collapse:collapse"><tr>' + secs.map(function (k) { var ls = D.secteurs[k], t = ls.filter(function (l) { return l.taux != null; }), moy = t.length ? Math.round(t.reduce(function (s, l) { return s + l.taux; }, 0) / t.length) : null; return '<td style="border:1px solid #E5E7EB;border-radius:8px;padding:8px 10px"><div style="font-size:10px;color:#6B7280">' + esc(k) + ' · ' + ls.length + ' lieu' + (ls.length > 1 ? "x" : "") + '</div>' + rmBarre(moy, 110) + '</td>'; }).join("") + '</tr></table><p style="font-size:10px;color:#6B7280">Taux de conformité moyen des lieux visités ce mois-ci (conforme = 1, partiel = ½).</p>';
+  }
+  if (on("lieux") && L.length) {
+    h += rmH2(++n, "Par lieu (détail des sous-rapports)") + '<table style="width:100%;border-collapse:collapse"><thead><tr>' + ["Lieu", "Secteur", "Conformité", "Niveau", "Points critiques", "À corriger"].map(function (x) { return '<th style="text-align:left;font-size:9px;text-transform:uppercase;color:#6B7280;padding:5px 7px;border-bottom:1px solid #9CA3AF">' + x + '</th>'; }).join("") + '</tr></thead><tbody>'
+      + L.map(function (l) { var M = revuesMoteur(); return '<tr><td ' + td + '><b>' + esc(l.site) + '</b><div style="color:#6B7280">visite du ' + frDate((l.r.mission || {}).date) + (l.valide ? '' : ' · brouillon') + '</div></td><td ' + td + '>' + esc(l.secteur || "Commun") + '</td><td ' + td + '>' + rmBarre(l.taux, 80) + '</td><td ' + td + '>' + (l.niveau ? l.niveau + " · " + esc(M.NIVEAUX[l.niveau] || "") : "—") + '</td><td ' + td + '>' + l.b.critiques.length + '</td><td ' + td + '>' + (l.b.n + l.b.p) + ' point' + (l.b.n + l.b.p > 1 ? "s" : "") + ' · page du lieu en annexe</td></tr>'; }).join("") + '</tbody></table>';
+  }
+  var F = D.form;
+  if (on("formations") && F && F.prevues) {
+    var maxP = Math.max.apply(null, F.sites.map(function (s) { return s.formes; }).concat([1]));
+    h += rmH2(++n, "Formations du mois") + rmKpis([["Sessions faites (total)", F.faites + " / " + F.prevues], ["Faites ce mois-ci", F.faitesPeriode], ["Personnes formées ce mois-ci", F.personnes], ["Acquis à l’évaluation", F.taux == null ? "—" : F.taux + " %"], ["Recyclages à venir", F.recyclages.length]])
+      + '<table style="width:100%"><tr><td style="width:50%;vertical-align:bottom"><div style="font-size:10px;color:#6B7280;margin-bottom:4px">Personnes formées par site</div><div style="display:flex;align-items:flex-end;gap:10px;height:120px;border-bottom:1px solid #9CA3AF">'
+      + F.sites.map(function (s) { return '<div style="flex:1;text-align:center;font-size:9.5px"><b>' + s.formes + '</b><div style="margin:0 auto;max-width:56px;background:#B7891A;height:' + Math.round(s.formes / maxP * 95) + 'px;border-radius:3px 3px 0 0"></div></div>'; }).join("") + '</div><div style="display:flex;gap:10px">' + F.sites.map(function (s) { return '<div style="flex:1;text-align:center;font-size:9px;color:#374151">' + esc(s.site.split("·")[0]) + '</div>'; }).join("") + '</div></td>'
+      + '<td style="vertical-align:top;padding-left:16px"><div style="font-size:10px;color:#6B7280;margin-bottom:4px">Avancement du plan de formation</div>' + F.sites.map(function (s) { var p = s.prevues ? Math.round(s.faites / s.prevues * 100) : 0; return '<div style="font-size:10.5px;margin:4px 0">' + esc(s.site) + '<br><span style="display:inline-block;width:70%;height:7px;background:#EEE8DA;border-radius:4px;overflow:hidden;vertical-align:middle"><span style="display:block;height:100%;width:' + p + '%;background:#B7891A"></span></span> <b>' + p + ' %</b></div>'; }).join("") + '</td></tr></table>';
+  }
+  if (on("recos") && D.attendues.length) {
+    h += rmH2(++n, "Recommandations à valider par la direction (" + D.attendues.length + ")") + '<table style="width:100%;border-collapse:collapse"><thead><tr>' + ["Réf.", "Recommandation", "Investissement", "Gain attendu", "Votre décision"].map(function (x) { return '<th style="text-align:left;font-size:9px;text-transform:uppercase;color:#6B7280;padding:5px 7px;border-bottom:1px solid #9CA3AF">' + x + '</th>'; }).join("") + '</tr></thead><tbody>'
+      + D.attendues.map(function (r) { var s = typeof recoChifResume === "function" ? recoChifResume(r) : null; return '<tr><td ' + td + '><b>' + esc(r.ref || "") + '</b></td><td ' + td + '>' + esc(r.texte || "") + (r.secteur ? '<div style="color:#6B7280">' + esc(r.secteur) + '</div>' : '') + '</td><td ' + td + ' style="white-space:nowrap">' + (s && s.invest != null ? rmCourt(s.invest) : esc(r.invest || "—")) + '</td><td ' + td + '>' + (s && s.gain != null ? rmCourt(s.gain) + " / an" + (s.rentab ? "<br><span style=\"color:#6B7280\">rentabilisé " + (/^\d/.test(s.rentab) ? "en " : "") + esc(s.rentab) + "</span>" : "") : esc(r.gain || "—")) + '</td><td ' + td + ' style="white-space:nowrap">☐ Valider ☐ Différer ☐ Refuser</td></tr>'; }).join("") + '</tbody></table>';
+  }
+  if (on("gains") && (D.chif.length || String(R.depenses || "").trim())) {
+    var pertes = 0, inv = 0, evite = 0; D.chif.forEach(function (x) { pertes += +x.s.perte || 0; if (x.rc.clientDecision !== "refusee") inv += +x.s.invest || 0; evite += +x.s.mesure || 0; });
+    h += rmH2(++n, "Ce que la mission vous rapporte") + rmKpis([["Pertes estimées repérées", rmCourt(pertes) + " / an"], ["Investissements proposés", rmCourt(inv)], ["Pertes évitées mesurées", evite ? rmCourt(evite) + " / an" : "à mesurer"], ["Pour 1 Ar d’honoraires", D.honoraires && evite ? (Math.round(evite / D.honoraires * 10) / 10).toLocaleString("fr-FR") + " Ar évités" : "—"]]);
+    var pts = D.chif.filter(function (x) { return x.s.gain != null; }).map(function (x) { var mm = /^(\d+)/.exec(String(x.s.rentab || "")); return { lib: (x.rc.ref || "") + " " + String(x.rc.texte || "").split(/\s+/).slice(0, 2).join(" "), inv: +x.s.invest || 0, gain: +x.s.gain || 0, mois: x.s.rentab === "tout de suite" ? 0 : mm ? +mm[1] : null }; });
+    var T = [1, 2, 3, 4].map(function (q) { var l = D.chif.filter(function (x) { return x.rc.clientDecision !== "refusee" && rmTrimestre(x.rc, mois) === q; }); return { q: q, l: l, inv: l.reduce(function (s, x) { return s + (+x.s.invest || 0); }, 0), gain: l.reduce(function (s, x) { return s + (+x.s.gain || 0); }, 0) }; }).filter(function (t) { return t.l.length; });
+    h += '<table style="width:100%"><tr>' + (pts.length ? '<td style="width:48%;vertical-align:top"><b style="font-size:12px">Où investir d’abord</b><div style="font-size:9.5px;color:#6B7280">Coût →, gain ↑. En haut à gauche : peu cher, rapporte beaucoup. Vert : rentabilisé en moins de 6 mois.</div>' + rmMatriceSvg(pts) + '</td>' : '')
+      + '<td style="vertical-align:top;padding-left:12px">' + (T.length ? '<b style="font-size:12px">Plan d’investissement proposé</b><table style="width:100%;border-collapse:collapse;margin-top:4px"><tr>' + ["Trimestre", "Mesures", "Investissement", "Gain attendu / an"].map(function (x) { return '<th style="text-align:left;font-size:9px;color:#6B7280;padding:4px 6px;border-bottom:1px solid #9CA3AF">' + x + '</th>'; }).join("") + '</tr>'
+      + T.map(function (t) { return '<tr><td ' + td + '>T' + t.q + '</td><td ' + td + '>' + t.l.map(function (x) { return esc(x.rc.ref || "") + " " + esc(String(x.rc.texte || "").slice(0, 40)); }).join("<br>") + '</td><td ' + td + '>' + rmCourt(t.inv) + '</td><td ' + td + '>' + rmCourt(t.gain) + '</td></tr>'; }).join("") + '</table>' : '')
+      + (String(R.depenses || "").trim() ? '<b style="font-size:12px;display:block;margin-top:10px">Dépenses actuelles à optimiser</b><ul style="font-size:11px">' + String(R.depenses).split(/\n+/).filter(function (x) { return x.trim(); }).map(function (x) { return '<li>' + esc(x.replace(/^[-•]\s*/, "")) + '</li>'; }).join("") + '</ul>' : '') + '</td></tr></table>';
+  }
+  if (on("province") && D.prov.length) {
+    var tp = D.prov.reduce(function (s, x) { return s + (+x.montant || 0); }, 0);
+    h += rmH2(++n, "Jours de province") + '<table style="width:100%;border-collapse:collapse">' + D.prov.map(function (x) { return '<tr><td ' + td + '>' + frDate(x.date) + '</td><td ' + td + '>' + esc(x.lieu) + '</td><td ' + td + '>' + String(x.jours).replace(".", ",") + ' j · transports ' + (x.transports === "sans" ? "fournis" : "compris") + '</td><td ' + td + ' style="text-align:right">' + esc(fmt(x.montant, "MGA")) + '</td></tr>'; }).join("") + '<tr><td colspan="3" style="text-align:right;padding:6px;font-weight:700">Total, porté sur la facture du mois</td><td style="text-align:right;padding:6px;font-weight:700">' + esc(fmt(tp, "MGA")) + '</td></tr></table>';
+  }
+  /* annexes : une page par lieu */
+  if (on("lieux") && L.length) {
+    var M = revuesMoteur();
+    h += L.map(function (l) {
+      var pts = []; M.grillesActives(l.r).forEach(function (g) { g.sections.forEach(function (s) { s.points.forEach(function (pt) { var v = (l.r.rep || {})[pt.id]; if (v && (v.v === "n" || v.v === "p")) pts.push({ id: pt.id, q: pt.q || pt.t || pt.libelle || "", v: v.v, r: v.r || "", g: g.court }); }); }); });
+      var recs = (DB.recommendations || []).filter(function (x) { return x.revueId === l.r.id; });
+      return '<div style="page-break-before:always;break-before:page"><h2 class="docsec">Annexe · ' + esc(l.site) + '</h2><p style="font-size:11px;color:#6B7280">' + esc(l.secteur || "Commun") + ' · visite du ' + frDate((l.r.mission || {}).date) + ' · ' + l.b.rens + ' points vus sur ' + l.b.total + (l.valide ? '' : ' · <b style="color:#B45309">brouillon</b>') + '</p>'
+        + rmKpis([["Conformité", rmBarre(l.taux, 70)], ["Niveau", l.niveau ? l.niveau + " · " + esc(M.NIVEAUX[l.niveau] || "") : "—"], ["Points critiques", l.b.critiques.length], ["À corriger", l.b.n + " NC · " + l.b.p + " partiel" + (l.b.p > 1 ? "s" : "")]])
+        + (pts.length ? '<table style="width:100%;border-collapse:collapse"><thead><tr>' + ["Point", "Constat", "État"].map(function (x) { return '<th style="text-align:left;font-size:9px;text-transform:uppercase;color:#6B7280;padding:5px 7px;border-bottom:1px solid #9CA3AF">' + x + '</th>'; }).join("") + '</tr></thead><tbody>' + pts.slice(0, 40).map(function (p) { return '<tr><td ' + td + '><b>' + esc(p.id) + '</b> ' + esc(p.q) + '</td><td ' + td + '>' + esc(p.r) + '</td><td ' + td + ' style="color:' + (p.v === "n" ? "#C0392B" : "#B45309") + ';font-weight:700">' + (p.v === "n" ? "Non conforme" : "Partiel") + '</td></tr>'; }).join("") + '</tbody></table>' : '<p>Aucun point à corriger relevé.</p>')
+        + (recs.length ? '<p style="font-size:11px;margin-top:8px"><b>Recommandations issues de ce lieu :</b> ' + recs.map(function (x) { return esc((x.ref || "") + " " + (x.texte || "")); }).join(" · ") + '</p>' : '') + '</div>';
+    }).join("");
+  }
+  if (brouillons.length) toast("⚠ " + brouillons.length + " rapport(s) de lieu encore en brouillon : " + brouillons.map(function (l) { return l.site; }).join(", ") + ".");
+  openPrintable(docChrome(h, { title: "Rapport mensuel · " + clientName(cid) + " · " + provMoisLabel(mois), clientName: clientName(cid), objet: "Rapport mensuel · " + titre, typeLabel: "Rapport mensuel", famille: "r5" }));
 }
 
 /* La trajectoire : chaque action à son horizon, compté depuis la date du rapport ; une action en retard reste dans les 30 jours. */
