@@ -867,7 +867,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.74";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.75";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                   // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -2307,7 +2307,41 @@ function modeDevBadge(){
 /* La séquence d'ouverture en mode développement. Remplace la porte du coffre, le portail
    et la synchro de démarrage. Ne pose jamais de question tant que le serveur répond. */
 /* patch 79 : l'ouverture du mode développement, puis les services du serveur — ils n'étaient plus jamais démarrés depuis le 21/09/2026. */
-async function modeDevEntrer(){ var d = await modeDevEntrerSequence(); try{ if(serverEnabled) serveurServicesDemarrer("mode-dev"); }catch(e){} return d; }
+async function modeDevEntrer(){ var d = await modeDevEntrerSequence(); try{ if(serverEnabled) serveurServicesDemarrer("mode-dev"); }catch(e){} try{ modeDevCloudRelier(); }catch(e){} return d; }
+/* v6.100.75 (JB, 17/12/2026 : « mon nouveau client n'apparaît pas sur le téléphone, il faut éviter les écarts ») :
+   le mode développement garde son entrée sans portail ni coffre, mais se relie au cloud Supabase si une session
+   cloud existe sur ce poste (connexion une fois dans ⚙ Paramètres · Cloud). Première liaison de la séance :
+   1) copie de la base chez le serveur (mise de côté datée) ; 2) on reprend du cloud ce qui n'existe pas ici
+   (créé au téléphone) ; 3) on envoie tout ce poste au cloud (aucune suppression) ; ensuite la synchro normale. */
+var _modeDevCloudFait = false;
+async function modeDevCloudRelier(){
+  if(!modeDevActif() || _modeDevCloudFait) return false;
+  var session = null; try{ session = await cloudGetSession(); }catch(e){ return false; }
+  if(!session) return false;
+  var profile = null; try{ profile = await cloudLoadProfile(); }catch(e){ return false; }
+  if(!profile || !profile.organization_id) return false;
+  _modeDevCloudFait = true;
+  try{
+    if(serverEnabled) await modeDevMettreDeCote("avant_liaison_cloud", JSON.stringify(DB));
+    cloudOrgId = profile.organization_id;
+    var c = await sbClient(), data = [];
+    for(var from = 0;; from += 1000){ var rq = await c.from("records").select("collection,record_id,data,updated_at").range(from, from + 999); if(rq.error) throw rq.error; data = data.concat(rq.data || []); if(!rq.data || rq.data.length < 1000) break; }
+    var ajouts = 0;
+    data.forEach(function(r){
+      if(r.updated_at && (!_cloudSince || r.updated_at > _cloudSince)) _cloudSince = r.updated_at;
+      if(CLOUD_COLLECTIONS.indexOf(r.collection) < 0 || !r.data) return;
+      if(!Array.isArray(DB[r.collection])) DB[r.collection] = [];
+      if(!DB[r.collection].some(function(x){ return recordId(x) === r.record_id; })){ DB[r.collection].push(r.data); ajouts++; }
+    });
+    _cloudSnap = {}; await cloudImportLocal(); snapshotFromLocal(); cloudDirtySet(false);
+    if(!_cloudSince) _cloudSince = new Date().toISOString();
+    cloudPrimary = true; save(); setCloudSyncStatus("ok"); cloudRealtimeStart();
+    if(typeof refreshAll === "function") refreshAll();
+    toast("☁️ Relié au cloud : le téléphone voit maintenant ce poste" + (ajouts ? " · " + ajouts + " fiche(s) venue(s) du téléphone" : "") + ".");
+    if(typeof logEvent === "function") logEvent("action", "Mode développement relié au cloud (" + ajouts + " ajout(s) venus du cloud)", true);
+    return true;
+  }catch(e){ _modeDevCloudFait = false; cloudPrimary = false; toast("Cloud non relié : " + (e.message || e) + ". Rien n’a été perdu, le serveur du PC fait foi."); return false; }
+}
 async function modeDevEntrerSequence(){
   var statut = null;
   try{
@@ -2521,6 +2555,7 @@ async function cloudUiLogin(){
   const { error } = await cloudSignIn(val("cl-email").trim(), val("cl-pass"));
   if(error){ if(msg){ msg.style.color="var(--red)"; msg.textContent="Échec : "+error.message; } return; }
   toast("Connecté au Cloud."); refreshCloudPanel();
+  if(modeDevActif()) modeDevCloudRelier();   // v6.100.75 : en mode développement, la liaison se fait tout de suite
 }
 async function cloudUiLogout(){ await cloudSignOut(); toast("Déconnecté du Cloud."); refreshCloudPanel(); }
 async function cloudUiImport(){
@@ -21130,6 +21165,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.75", le: "2026-12-17", quoi: "Le PC en mode développement se relie au cloud dès qu’une connexion cloud existe sur ce poste : le téléphone voit les mêmes clients, sans écart ni doublon.", ou: "⚙ Paramètres · Cloud : se connecter une fois sur le PC ; sauvegarde totale : ligne Cloud Supabase", verif: "Crée un client sur le PC : il apparaît sur le téléphone en moins d’une minute. La sauvegarde totale coche Cloud Supabase." },
   { v: "6.100.74", le: "2026-12-17", quoi: "Sur téléphone : un onglet « R5 » en bas mène aux revues clientes, risques, recommandations, formations, rapport mensuel et province ; les écrans Formations, fiches, rapport mensuel et recos chiffrées passent en une colonne.", ou: "Barre du bas sur téléphone : onglet R5", verif: "Sur téléphone, touche R5 : six raccourcis. Ouvre Formations : une seule colonne, rien ne déborde sur le côté." },
   { v: "6.100.73", le: "2026-12-17", quoi: "Sûreté-sécurité : cinq volets de mission et filtres par secteur d’activité ; visites et revues clientes séparées des revues assureurs, avec le complément client (41 points), la grille transport et les points propres aux secteurs ; l’IA propose risques et recommandations ; recommandations chiffrées (pertes, options, rentabilité, gain mesuré) ; onglet Formations (fiches proposées par l’IA et enrichies, sessions orales, émargement, attestations, recyclages) ; jours de province sur la facture du mois ; rapport mensuel unique.", ou: "Menu Méthode R5 : Visites et revues clientes, Risques (✨ Proposer avec l’IA), Recommandations (💰 Chiffrage), Formations · Revues assureurs dans son groupe · 🚗 Province du mois et 📅 Rapport mensuel sur les revues clientes et les formations", verif: "Choisis un client, ouvre Formations : crée une fiche, une session, note les participants et clos-la ; puis 📅 Rapport mensuel du mois : la section Formations y apparaît." },
   { v: "6.100.72", le: "2026-12-17", quoi: "Courriels : ta signature pour les directions ; pour les équipes (facturation, responsables d’actions), celle du cabinet, envoyée de contacts@.", ou: "Paramètres : « Signature des courriels » · fiche d’un client · tout courriel à une équipe", verif: "Paramètres : deux aperçus sous « Signature des courriels ». Fiche d’un client : une ligne sous l’adresse de facturation dit qui reçoit quoi.", aller: "clients" },
