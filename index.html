@@ -860,12 +860,12 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.68";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.71";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                   // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
                                             //   Remettre à false avant toute publication : build.js REFUSE de publier tant que c'est true.
-const APP_VERSION_DATE = "16 décembre 2026";
+const APP_VERSION_DATE = "17 décembre 2026";
 const STORE_KEY = "bsm_cockpit_v1";
 /* ===================== STOCKAGE COMPRESSÉ (patch 62, 23/09/2026) =====================
    Le navigateur n'accorde qu'environ 5 Mo à l'application ; la base réelle en pesait 2,5 le 23/09/2026, et un
@@ -8626,13 +8626,13 @@ function openClosureModal(mk){
         <br><b>Tu peux clôturer sans les perdre :</b> ces échéances restent vivantes et pointables après la clôture. Le jour où le client règle, l'encaissement compte <b>à la date du paiement</b> — le mois clos n'est ni rouvert ni réécrit. Tu les retrouveras dans « 💰 Restes à encaisser des mois clôturés ».
         <br><span style="color:var(--muted)">À traiter maintenant seulement si une ligne est erronée (mauvaise date, doublon) — dans ce cas : pointer, re-dater ou supprimer avant de verrouiller.</span></div>`; })():""}
     ${(bDays==null||bDays>7)?`<div class="hint" style="color:var(--orange)">Clique d'abord 💾 <b>Tout sauvegarder</b> (barre du haut) : on ne verrouille pas un mois sans copie de secours.</div>`:""}
-    <div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="closeMonth('${mk}')">🔒 Clôturer</button></div>`);
+    ${typeof comptaClotureLigneHtml==="function"?comptaClotureLigneHtml(mk):""}<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="closeMonth('${mk}')">🔒 Clôturer</button></div>`);
 }
-function closeMonth(mk){
+function closeMonth(mk){ const comptaEnvoi=(typeof comptaClotureCochee==="function")&&comptaClotureCochee();   // patch 248 : la case « envoyer » de la fenêtre de clôture
   DB.meta.closedMonths=DB.meta.closedMonths||{};
   DB.meta.closedMonths[mk]={ closedAt:new Date().toISOString(), by:currentUser?currentUser.login:"direction" };
   if(typeof logEvent==="function") logEvent("action","Clôture du mois "+mk,true);
-  save(); closeModal(); refreshAll(); toast("🔒 "+frMonth(mk+"-01")+" clôturé — mouvements réalisés verrouillés.");
+  save(); closeModal(); refreshAll(); toast("🔒 "+frMonth(mk+"-01")+" clôturé — mouvements réalisés verrouillés."); if(comptaEnvoi&&typeof comptaApresCloture==="function") comptaApresCloture(mk);   // patch 248 : le dossier du mois chez la comptable
 }
 function reopenMonth(mk){
   confirmModal("Rouvrir "+frMonth(mk+"-01")+" ?","Le mois redevient modifiable. L'action est journalisée.",()=>{
@@ -8640,6 +8640,475 @@ function reopenMonth(mk){
     if(typeof logEvent==="function") logEvent("action","Réouverture du mois "+mk,true);
     save(); refreshAll(); toast("🔓 "+frMonth(mk+"-01")+" rouvert.");
   });
+}
+
+/* ===== POUR LA COMPTABLE : LES PIÈCES DU MOIS EN PDF ET EN EXCEL, ENVOYÉES À LA CLÔTURE (patch 248, 15/12/2026)
+   JB, 14/12/2026 : « il faut que tout ce qui touche à la comptabilité puisse sortir sous format pdf et/ou excel pour notre comptable pour
+   le suivi avec envoi auto à cocher ». Planche maquettes/comptabilite/planche_pour_la_comptable validée le même jour (« oui les cinq »).
+   - Une carte « Pour la comptable » dans la Trésorerie : un mois, une entité, cinq documents (dépenses payées, sommes encaissées,
+     factures émises, rémunérations et IRCM, compte de résultat du mois et du cumul de l’exercice), chacun en PDF et en Excel.
+     Seul le réalisé entre, à sa date ; jamais une prévision.
+   - Une comptable par entité (DB.meta.comptables) ; celle de BSM A&C reprend l’adresse posée par le 243e (DB.meta.paieComptable).
+   - Le dossier part à la clôture du mois si l’envoi automatique est coché : un courriel par entité, au vouvoiement, les PDF et un
+     classeur Excel unique (une feuille par document), par le pont Google en version 13. Un mois rouvert puis changé repart en
+     rectificatif ; un mois inchangé ne repart pas. Trace : DB.meta.comptaEnvois. Le 10, « À gérer » rappelle un mois non clôturé.
+   - Exception à la règle des données des clients, validée par JB le 14/12/2026 : les factures et leur relevé nomment le client et
+     le montant. Rien d’autre d’un client ne part (ni parc, ni rapport, ni analyse).
+   - Le compte de résultat s’arrête à l’EBE : amortissements, résultat financier et impôt sont des réglages annuels du cabinet,
+     sans entité ni mois ; la comptable les établit. */
+var COMPTA_DOCS = [["depenses", "Relevé des dépenses payées", "Dépenses"], ["encaissements", "Encaissements", "Encaissements"], ["factures", "Factures émises", "Factures"], ["remunerations", "Rémunérations et IRCM", "Rémunérations"], ["resultat", "Compte de résultat", "Résultat"]];
+var COMPTA_FICHIERS = { depenses: "Depenses", encaissements: "Encaissements", factures: "Factures", remunerations: "Remunerations", resultat: "Resultat" };
+/* le type d’un classeur, en deux morceaux : l’extracteur des bancs écarte une déclaration où « document » est suivi d’un point */
+var COMPTA_XLSX = "application/vnd.openxmlformats-officedocument" + ".spreadsheetml.sheet";
+var COMPTA_NOMBRES = ["", "Une", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sept", "Huit", "Neuf", "Dix"];
+var COMPTA_CSS = ".cptd{font-family:Arial,Helvetica,sans-serif;color:#1F2937;font-size:11px;line-height:1.45;max-width:780px;margin:0 auto}.cptd .cptd-tete{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #B5923A;padding-bottom:8px;margin-bottom:12px}.cptd .cptd-ent{font-size:15px;font-weight:700;color:#102A43}.cptd .cptd-leg{font-size:10px;color:#6B7280;margin-top:2px}.cptd .cptd-dr{text-align:right;font-size:10px;color:#6B7280;text-transform:uppercase;letter-spacing:.08em}.cptd .cptd-dr b{font-size:13px;color:#102A43;text-transform:none;letter-spacing:0}.cptd h1{font-size:18px;color:#102A43;margin:6px 0 2px}.cptd h2{font-size:13px;color:#102A43;margin:14px 0 5px;page-break-after:avoid;break-after:avoid}.cptd .cptd-sous{font-size:10.5px;color:#6B7280;margin-bottom:10px}.cptd p{margin:6px 0}.cptd table{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:10px}.cptd th{background:#F6F1E8;color:#102A43;text-align:left;padding:5px 6px;border:1px solid #E4E0D6;font-size:9px;text-transform:uppercase;letter-spacing:.03em;hyphens:none}.cptd td{padding:4px 6px;border:1px solid #E4E0D6;vertical-align:top}.cptd td.n,.cptd th.n{text-align:right;white-space:nowrap}.cptd tr.tot td{font-weight:700;background:#EEF3F9}.cptd tr.sec td{background:#102A43;color:#fff;font-weight:700}.cptd tr{page-break-inside:avoid;break-inside:avoid}.cptd thead{display:table-header-group}.cptd .cptd-note{font-size:9.5px;color:#6B7280}.cptd .cptd-ora{color:#B45309}.cptd .cptd-saut{page-break-before:always;break-before:page}.cptd .cptd-pied{margin-top:16px;padding-top:6px;border-top:1px solid #E5E7EB;font-size:9px;color:#9CA3AF}@page{size:A4;margin:14mm}";
+var COMPTA_STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/><numFmt numFmtId="166" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+/* ---- les mots de tous les jours : entité, mois, adresse ---- */
+function comptaCourrielOk(s) { return /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i.test(String(s || "").trim()); }
+function comptaEntites() { return ENTITIES.map(function (x) { return x[0]; }); }
+function comptaEntiteNom(e) { var x = ENTITIES.filter(function (y) { return y[0] === e; })[0]; return x ? x[1] : entityShort(e); }
+function comptaEntiteCode(e) { return e === "bsmgroup" ? "BSM-Group" : "BSM-AC"; }
+function comptaMaj(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
+function comptaMoisLib(mk) { return frMonth(mk + "-01"); }
+function comptaDeMois(mk) { var m = comptaMoisLib(mk); return (/^[aeiouyàâéèêîôûh]/i.test(m) ? "d’" : "de ") + m; }
+function comptaMoisPrec(mk) { var y = +String(mk).slice(0, 4), m = +String(mk).slice(5, 7) - 1; if (m < 1) { m = 12; y--; } return y + "-" + String(m).padStart(2, "0"); }
+function comptaMoisChoix() { var out = [], k = todayISO().slice(0, 7); for (var i = 0; i < 13; i++) { out.push(k); k = comptaMoisPrec(k); } return out; }
+function comptaClos(mk) { return !!(DB.meta.closedMonths && DB.meta.closedMonths[mk]); }
+function comptaQuand(iso) { var d = new Date(iso || ""); if (isNaN(d.getTime())) return ""; return frDate(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")) + " à " + d.getHours() + " h " + String(d.getMinutes()).padStart(2, "0"); }
+function comptaArgs() { return Array.prototype.slice.call(arguments).map(function (x) { return "'" + String(x).replace(/[^A-Za-z0-9_-]/g, "") + "'"; }).join(","); }
+function comptaCopieA() { return String((DB.meta && DB.meta.mailCopyTo) || "").trim(); }
+
+/* ---- la comptable de chaque entité : nom, adresse, envoi à la clôture, envoi de la paie (BSM A&C), copie, documents décochés ---- */
+function comptaComptable(e) {
+  var M = DB.meta || {}, c = (M.comptables && M.comptables[e]) || null, v = M.paieComptable;
+  if (!c && e === "bsmac" && v) c = { nom: v.nom, email: v.email, paieAuto: v.auto, copie: v.copie };
+  c = c || {};
+  return { nom: String(c.nom || "").trim(), email: String(c.email || "").trim(), auto: c.auto !== false, paieAuto: c.paieAuto !== false, copie: c.copie !== false, sansPdf: (c.sansPdf || []).slice(), sansExcel: (c.sansExcel || []).slice() };
+}
+function comptaComptableEcrire(e, champs) {
+  var k = comptaComptable(e);
+  DB.meta.comptables = DB.meta.comptables || {};
+  DB.meta.comptables[e] = Object.assign({ nom: k.nom, email: k.email, auto: k.auto, paieAuto: k.paieAuto, copie: k.copie, sansPdf: k.sansPdf, sansExcel: k.sansExcel }, champs || {}, { modifieLe: todayISO() });
+  if (e === "bsmac") delete DB.meta.paieComptable;   /* l’adresse du 243e passe dans la carte, une seule fois */
+}
+
+/* ---- ce qui entre : le réalisé de l’entité, à sa date ---- */
+function comptaDeEntite(t, e) { return (t.entity || "bsmac") === e; }
+function comptaTri(a, b) { return String(a.date || "").localeCompare(String(b.date || "")) || String(a.label || "").localeCompare(String(b.label || "")); }
+function comptaMouvements(mk, e, sens) { return (DB.transactions || []).filter(function (t) { return t.sens === sens && t.status === "realise" && comptaDeEntite(t, e) && String(t.date || "").slice(0, 7) === mk; }).sort(comptaTri); }
+function comptaFactures(mk, e) {
+  return (DB.transactions || []).filter(function (t) { return t.sens === "entrant" && t.invoiceNo && comptaDeEntite(t, e) && String(t.invoiceDate || "").slice(0, 7) === mk; })
+    .sort(function (a, b) { return String(a.invoiceDate || "").localeCompare(String(b.invoiceDate || "")) || String(a.invoiceNo).localeCompare(String(b.invoiceNo)); });
+}
+function comptaPaies(mk, e) { if (e !== "bsmac" || typeof paieCalcul !== "function") return []; return (DB.paies || []).filter(function (f) { return f.statut === "payee" && f.periode === mk; }).sort(function (a, b) { return String(a.numero || "").localeCompare(String(b.numero || "")); }); }
+function comptaIrcmVerses(mk, e) { if (e !== "bsmac" || typeof paieCalcul !== "function") return []; return (DB.paies || []).filter(function (f) { return f.statut === "payee" && f.ircm && String(f.ircm.verseLe || "").slice(0, 7) === mk; }); }
+function comptaAvecEntite(e, fn) { var avant = entityFilter; entityFilter = e; try { return fn(); } finally { entityFilter = avant; } }
+function comptaHachage(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return ("0000000" + h.toString(16)).slice(-8) + ":" + s.length; }
+/* l’empreinte d’un mois : ce que le mois porte en propre (pas l’état d’une facture réglée plus tard, ni le cumul de l’exercice) */
+function comptaEmpreinte(mk, e) {
+  var tx = function (t) { return [t.id, t.date || "", +t.amount || 0, t.currency || "", t.label || "", t.category || "", t.supplier || "", t.pieceNo || "", t.method || "", t.clientId || "", t.invoiceNo || ""]; };
+  var donnees = [comptaMouvements(mk, e, "sortant").map(tx), comptaMouvements(mk, e, "entrant").map(tx),
+    comptaFactures(mk, e).map(function (t) { return [t.id, t.invoiceNo, t.invoiceDate || "", +t.amount || 0, t.currency || "", t.clientId || "", t.label || "", t.dueDate || ""]; }),
+    comptaPaies(mk, e).map(function (f) { var C = paieCalcul(f); return [f.numero || "", f.periode || "", C.brut, C.cotisations || 0, C.irsa || 0, C.ircm || 0, C.net, (f.paiement || {}).date || ""]; })];
+  return comptaHachage(JSON.stringify(donnees));
+}
+
+/* ---- un tableau du PDF : cellules échappées, sauf { html } ; colonnes chiffrées à droite ; lignes { sec } et { cl, c } ---- */
+function comptaTable(tetes, lignes, num) {
+  var n = function (i) { return (num || []).indexOf(i) >= 0 ? ' class="n"' : ""; };
+  return '<table><thead><tr>' + tetes.map(function (h, i) { return '<th' + n(i) + '>' + esc(h) + '</th>'; }).join("") + '</tr></thead><tbody>'
+    + lignes.map(function (l) {
+      if (l && l.sec) return '<tr class="sec"><td colspan="' + tetes.length + '">' + esc(l.sec) + '</td></tr>';
+      var c = (l && l.c) || l;
+      return '<tr' + (l && l.cl ? ' class="' + l.cl + '"' : "") + '>' + c.map(function (v, i) { return '<td' + n(i) + '>' + (v && v.html != null ? v.html : esc(v == null ? "" : String(v))) + '</td>'; }).join("") + '</tr>';
+    }).join("") + '</tbody></table>';
+}
+function comptaMontant(t, dc) { return fmt(+t.amount || 0, t.currency || dc); }
+function comptaNote(t) { return '<p class="cptd-note">' + esc(t) + '</p>'; }
+
+/* ---- 1. le relevé des dépenses payées ---- */
+function comptaDepenses(D) {
+  var L = comptaMouvements(D.mk, D.e, "sortant"), dc = D.dc, total = 0, sp = [], postes = {}, devises = {};
+  L.forEach(function (t) {
+    var v = txDefault(t), g = expenseGroup(t.category), c = t.currency || dc; total += v;
+    postes[g] = postes[g] || { nom: g, n: 0, val: 0 }; postes[g].n++; postes[g].val += v; devises[c] = (devises[c] || 0) + (+t.amount || 0);
+    if (!String(t.pieceNo || "").trim()) sp.push(t);
+  });
+  var ordre = EXPENSE_GROUPS.map(function (g) { return g.name; }), parPoste = ordre.map(function (k) { return postes[k]; }).filter(Boolean).concat(Object.keys(postes).filter(function (k) { return ordre.indexOf(k) < 0; }).map(function (k) { return postes[k]; }));
+  var cv = L.some(function (t) { return (t.currency || dc) !== dc; }), dv = Object.keys(devises), n = L.length;
+  var corps = !n ? '<p>Aucune dépense payée en ' + esc(D.moisLib) + '.</p>' :
+    '<p>' + n + ' dépense' + (n > 1 ? "s" : "") + ' payée' + (n > 1 ? "s" : "") + ' · total <b>' + esc(fmtD(total)) + '</b>' + (sp.length ? ' · <span class="cptd-ora">' + sp.length + ' sans n° de pièce</span>' : "") + '</p>'
+    + comptaTable(["Date", "Libellé", "Fournisseur", "N° de pièce", "Catégorie", "Paiement", "Montant"].concat(cv ? ["Contre-valeur " + dc] : []),
+      L.map(function (t) { return [frDate(t.date), t.label || "", t.supplier || "—", t.pieceNo ? t.pieceNo : { html: '<span class="cptd-ora">à compléter</span>' }, t.category || "—", t.method || "—", comptaMontant(t, dc)].concat(cv ? [(t.currency || dc) !== dc ? fmtD(txDefault(t)) : ""] : []); }), cv ? [6, 7] : [6])
+    + '<h2>Récapitulatif par poste</h2>' + comptaTable(["Poste", "Dépenses", "Total (" + dc + ")"], parPoste.map(function (g) { return [g.nom, g.n, fmtD(g.val)]; }).concat([{ cl: "tot", c: ["Total général", n, fmtD(total)] }]), [1, 2])
+    + (dv.length > 1 || dv[0] !== dc ? '<h2>Totaux par devise</h2>' + comptaTable(["Devise", "Total"], dv.map(function (c) { return [curName(c), fmt(devises[c], c)]; }), [1]) : "")
+    + (sp.length ? '<h2>Dépenses sans n° de pièce</h2>' + comptaTable(["Date", "Libellé", "Fournisseur", "Montant"], sp.map(function (t) { return [frDate(t.date), t.label || "", t.supplier || "—", comptaMontant(t, dc)]; }), [3]) : "")
+    + comptaNote("Base : les dépenses marquées « payé », à leur date de paiement. " + (cv ? "Contre-valeur au taux de change figé à la saisie de chaque dépense. " : "") + "Les dépenses prévues et non réglées n’y figurent pas.");
+  var R = [{ gras: true, c: ["Relevé des dépenses payées — " + comptaMaj(D.moisLib) + " — " + D.entite] }, ["Devise de référence", dc], [],
+    { gras: true, c: ["Date", "Libellé", "Fournisseur", "N° de pièce", "Poste", "Catégorie", "Paiement", "Montant", "Devise", "Contre-valeur " + dc] }];
+  L.forEach(function (t) { R.push([t.date || "", t.label || "", t.supplier || "", t.pieceNo || "", expenseGroup(t.category), t.category || "", t.method || "", +t.amount || 0, t.currency || dc, Math.round(txDefault(t))]); });
+  R.push({ gras: true, c: ["Total", "", "", "", "", "", "", "", "", Math.round(total)] }, [], { gras: true, c: ["Poste", "Dépenses", "Total " + dc] });
+  parPoste.forEach(function (g) { R.push([g.nom, g.n, Math.round(g.val)]); });
+  return { n: n, vide: !n, total: total, sansPiece: sp.length, resume: n ? n + " dépense" + (n > 1 ? "s" : "") + (sp.length ? " · " + sp.length + " sans n° de pièce" : "") : "aucune dépense payée", corps: corps, lignes: R };
+}
+
+/* ---- 2. les sommes encaissées ---- */
+function comptaEncaissements(D) {
+  var L = comptaMouvements(D.mk, D.e, "entrant"), dc = D.dc, total = 0, avecF = 0, n = L.length;
+  L.forEach(function (t) { total += txDefault(t); if (t.invoiceNo) avecF++; });
+  var cv = L.some(function (t) { return (t.currency || dc) !== dc; }), client = function (t) { return t.clientId ? clientName(t.clientId) : "—"; };
+  var corps = !n ? '<p>Aucune somme encaissée en ' + esc(D.moisLib) + '.</p>' :
+    '<p>' + n + ' somme' + (n > 1 ? "s" : "") + ' encaissée' + (n > 1 ? "s" : "") + ' · total <b>' + esc(fmtD(total)) + '</b></p>'
+    + comptaTable(["Date", "Client", "Libellé", "N° de facture", "Paiement", "Montant"].concat(cv ? ["Contre-valeur " + dc] : []),
+      L.map(function (t) { return [frDate(t.date), client(t), t.label || "", t.invoiceNo || "—", t.method || "—", comptaMontant(t, dc)].concat(cv ? [(t.currency || dc) !== dc ? fmtD(txDefault(t)) : ""] : []); })
+        .concat([{ cl: "tot", c: ["Total", "", "", "", "", cv ? "" : fmtD(total)].concat(cv ? [fmtD(total)] : []) }]), cv ? [5, 6] : [5])
+    + comptaNote("Base : les sommes marquées « encaissé », à leur date d’encaissement. Les échéances attendues et non réglées n’y figurent pas.");
+  var R = [{ gras: true, c: ["Encaissements — " + comptaMaj(D.moisLib) + " — " + D.entite] }, ["Devise de référence", dc], [],
+    { gras: true, c: ["Date", "Client", "Libellé", "N° de facture", "Catégorie", "Paiement", "Montant", "Devise", "Contre-valeur " + dc] }];
+  L.forEach(function (t) { R.push([t.date || "", t.clientId ? clientName(t.clientId) : "", t.label || "", t.invoiceNo || "", t.category || "", t.method || "", +t.amount || 0, t.currency || dc, Math.round(txDefault(t))]); });
+  R.push({ gras: true, c: ["Total", "", "", "", "", "", "", "", Math.round(total)] });
+  return { n: n, vide: !n, total: total, resume: n ? n + " somme" + (n > 1 ? "s" : "") + " encaissée" + (n > 1 ? "s" : "") + (avecF ? (avecF === n ? ", avec leur facture" : ", dont " + avecF + " avec leur facture") : "") : "aucune somme encaissée", corps: corps, lignes: R };
+}
+
+/* ---- 3. les factures émises, chacune jointe en PDF ---- */
+function comptaFactureDonnees(t) { return { date: t.invoiceDate || todayISO(), label: t.label, amount: t.amount, due: t.dueDate || t.date, notes: "", msg: "", to: "", relance: false }; }
+function comptaFactureEtat(t) { return t.status === "realise" ? "encaissée le " + frDate(t.date) : "à encaisser"; }
+function comptaFacturesDoc(D) {
+  var L = comptaFactures(D.mk, D.e), dc = D.dc, total = 0, aEnc = 0, n = L.length;
+  L.forEach(function (t) { total += txDefault(t); if (t.status !== "realise") aEnc++; });
+  var corps = !n ? '<p>Aucune facture émise en ' + esc(D.moisLib) + '.</p>' :
+    '<p>' + n + ' facture' + (n > 1 ? "s" : "") + ' émise' + (n > 1 ? "s" : "") + ' · total <b>' + esc(fmtD(total)) + '</b>' + (aEnc ? ' · ' + aEnc + ' à encaisser' : "") + '</p>'
+    + comptaTable(["N°", "Date", "Client", "Objet", "Échéance", "Montant", "État"],
+      L.map(function (t) { return [t.invoiceNo, frDate(t.invoiceDate), t.clientId ? clientName(t.clientId) : "—", t.label || "", t.dueDate ? frDate(t.dueDate) : "—", comptaMontant(t, dc), comptaFactureEtat(t)]; })
+        .concat([{ cl: "tot", c: ["Total", "", "", "", "", fmtD(total), ""] }]), [5])
+    + comptaNote("Chaque facture est jointe en PDF, telle qu’elle s’imprime dans le Cockpit. L’état est celui du jour d’édition.");
+  var R = [{ gras: true, c: ["Factures émises — " + comptaMaj(D.moisLib) + " — " + D.entite] }, ["Devise de référence", dc], [],
+    { gras: true, c: ["N° de facture", "Date", "Client", "Objet", "Échéance", "Montant", "Devise", "Contre-valeur " + dc, "État"] }];
+  L.forEach(function (t) { R.push([t.invoiceNo, t.invoiceDate || "", t.clientId ? clientName(t.clientId) : "", t.label || "", t.dueDate || "", +t.amount || 0, t.currency || dc, Math.round(txDefault(t)), comptaFactureEtat(t)]); });
+  R.push({ gras: true, c: ["Total", "", "", "", "", "", "", Math.round(total), ""] });
+  return { n: n, vide: !n, total: total, aEncaisser: aEnc, factures: L, resume: n ? n + " facture" + (n > 1 ? "s" : "") + ", chacune jointe en PDF" : "aucune facture émise", corps: corps, lignes: R };
+}
+
+/* ---- 4. les rémunérations du mois et l’IRCM (BSM A&C seulement : les fiches de paie sont celles du cabinet) ---- */
+function comptaRemunerations(D) {
+  var F = comptaPaies(D.mk, D.e), V = comptaIrcmVerses(D.mk, D.e), n = F.length, brut = 0, net = 0, aVerser = [];
+  var lig = F.map(function (f) {
+    var C = paieCalcul(f), g = paieRegime(f) === "gerant", E = paieIrcmEtat(f); brut += C.brut; net += C.net;
+    if (E && !E.verse) aVerser.push({ f: f, E: E });
+    return { f: f, C: C, g: g, E: E };
+  });
+  var corps = !n && !V.length ? '<p>Aucune rémunération payée pour ' + esc(D.moisLib) + '.</p>' :
+    (n ? comptaTable(["Fiche", "Bénéficiaire", "Régime", "Payée le", "Brut", "Cotisations", "IRSA / IRCM", "Net versé", "Charges patronales"],
+      lig.map(function (x) { return [x.f.numero || "", (x.f.benef && x.f.benef.nom) || "", x.g ? "Gérant (IRCM)" : "Salarié", frDate((x.f.paiement || {}).date), fmt(x.C.brut, "MGA"), fmt(x.C.cotisations || 0, "MGA"), fmt(x.g ? (x.C.ircm || 0) : (x.C.irsa || 0), "MGA"), fmt(x.C.net, "MGA"), fmt(x.C.patTotal || 0, "MGA")]; })
+        .concat(n > 1 ? [{ cl: "tot", c: ["Total", "", "", "", fmt(brut, "MGA"), "", "", fmt(net, "MGA"), ""] }] : []), [4, 5, 6, 7, 8]) : '<p>Aucune rémunération payée pour ' + esc(D.moisLib) + '.</p>')
+    + (lig.some(function (x) { return x.E; }) ? '<h2>IRCM du gérant</h2>' + comptaTable(["Fiche", "IRCM", "À déclarer et payer avant le", "Versé le", "Quittance"], lig.filter(function (x) { return x.E; }).map(function (x) { return [x.f.numero || "", fmt(x.E.montant, "MGA"), frDate(x.E.echeance), x.E.verse ? frDate(x.E.verseLe) : { html: '<span class="cptd-ora">à verser</span>' }, x.E.quittance || "—"]; }), [1]) : "")
+    + (V.length ? '<h2>IRCM versés en ' + esc(D.moisLib) + '</h2>' + comptaTable(["Fiche", "Mois de la fiche", "IRCM", "Versé le", "Quittance"], V.map(function (f) { return [f.numero || "", comptaMaj(paieMois(f)), fmt(paieCalcul(f).ircm || 0, "MGA"), frDate(f.ircm.verseLe), f.ircm.quittance || "—"]; }), [2]) : "")
+    + (lig.some(function (x) { return x.g; }) && typeof paieIrcmSource === "function" ? comptaNote(paieIrcmSource(paieBareme())) : "");
+  var R = [{ gras: true, c: ["Rémunérations et IRCM — " + comptaMaj(D.moisLib) + " — " + D.entite] }, ["Devise", "MGA"], [],
+    { gras: true, c: ["Fiche", "Bénéficiaire", "Régime", "Période", "Payée le", "Brut", "Avantages en nature", "Cotisations salariales", "IRSA", "IRCM", "Net versé", "Charges patronales", "IRCM : échéance", "IRCM : versé le", "IRCM : quittance"] }];
+  lig.forEach(function (x) { R.push([x.f.numero || "", (x.f.benef && x.f.benef.nom) || "", x.g ? "Gérant (IRCM)" : "Salarié", x.f.periode || "", (x.f.paiement || {}).date || "", x.C.brut, x.C.avantages || 0, x.C.cotisations || 0, x.C.irsa || 0, x.C.ircm || 0, x.C.net, x.C.patTotal || 0, x.E ? x.E.echeance : "", x.E && x.E.verse ? x.E.verseLe : "", x.E ? x.E.quittance || "" : ""]); });
+  if (V.length) { R.push([], { gras: true, c: ["IRCM versés en " + D.moisLib, "Mois de la fiche", "IRCM", "Versé le", "Quittance"] }); V.forEach(function (f) { R.push([f.numero || "", f.periode || "", paieCalcul(f).ircm || 0, f.ircm.verseLe || "", f.ircm.quittance || ""]); }); }
+  var a = aVerser[0];
+  return { n: n, vide: !n && !V.length, brut: brut, net: net, gerantSeul: n === 1 && lig[0].g ? lig[0] : null, aVerser: aVerser, resume: n ? n + " fiche" + (n > 1 ? "s" : "") + " payée" + (n > 1 ? "s" : "") + (a ? " · IRCM à verser avant le " + frDate(a.E.echeance).slice(0, 5) : "") : (V.length ? "un IRCM versé ce mois" : (D.e === "bsmac" ? "aucune fiche payée" : "pas de fiche de paie pour cette entité")), corps: corps, lignes: R };
+}
+
+/* ---- 5. le compte de résultat : le mois et le cumul de l’exercice, jusqu’à l’EBE ---- */
+function comptaResultat(D) {
+  var mk = D.mk, y = mk.slice(0, 4), moisSeul = comptaMoisLib(mk).split(" ")[0];
+  var cols = comptaAvecEntite(D.e, function () {
+    return [pnlColumn(function (t) { return t.status === "realise" && String(t.date || "").slice(0, 7) === mk; }),
+      pnlColumn(function (t) { var d = String(t.date || ""); return t.status === "realise" && d.slice(0, 4) === y && d.slice(0, 7) <= mk; })];
+  });
+  var m = cols[0], c = cols[1], hors = ["Salaires", "Primes & indemnités", "Charges & taxes"];
+  var entrees = Object.keys(c.inn), sorties = Object.keys(c.out).filter(function (k) { return hors.indexOf(k) < 0; });
+  var L = [{ sec: "Produits d’exploitation" }];
+  entrees.forEach(function (k) { L.push([k, m.inn[k] || 0, c.inn[k] || 0]); });
+  L.push({ cl: "tot", c: ["Total des produits", m.produits, c.produits] }, { sec: "Charges d’exploitation" });
+  var neg = function (v) { return v ? -v : 0; };   /* un zéro reste un zéro : « -0 Ar » ne s’imprime pas */
+  sorties.forEach(function (k) { L.push([k, neg(m.out[k]), neg(c.out[k])]); });
+  L.push({ cl: "tot", c: ["Total des charges externes", neg(m.chargesExt), neg(c.chargesExt)] }, ["Charges de personnel (salaires et primes)", neg(m.personnel), neg(c.personnel)], ["Impôts et taxes", neg(m.taxes), neg(c.taxes)], { cl: "tot", c: ["Excédent brut d’exploitation (EBE)", m.ebe, c.ebe] });
+  var cumul = "Cumul " + y + (mk.slice(5, 7) === "01" ? " (janvier)" : " (janvier à " + moisSeul + ")");
+  var corps = comptaTable(["Poste", comptaMaj(D.moisLib), cumul], L.map(function (l) { if (l.sec) return l; var x = l.c || l; var v = [x[0], fmtD(x[1]), fmtD(x[2])]; return l.cl ? { cl: l.cl, c: v } : v; }), [1, 2])
+    + comptaNote("Réalisé seulement : sommes encaissées et dépenses payées, à leur date. Les salaires sont les nets versés ; l’IRCM et les autres impôts versés sont dans « Impôts et taxes ». Amortissements, résultat financier et impôt sur les bénéfices sont établis par la comptable : le Cockpit ne les ventile ni par mois ni par entité.");
+  var R = [{ gras: true, c: ["Compte de résultat — " + comptaMaj(D.moisLib) + " — " + D.entite] }, ["Devise", D.dc], [], { gras: true, c: ["Poste", comptaMaj(D.moisLib), cumul] }];
+  L.forEach(function (l) { if (l.sec) R.push({ gras: true, c: [comptaMaj(l.sec)] }); else { var x = l.c || l; R.push(l.cl ? { gras: true, c: [x[0], Math.round(x[1]), Math.round(x[2])] } : [x[0], Math.round(x[1]), Math.round(x[2])]); } });
+  return { n: 1, vide: false, ebe: m.ebe, resume: "le mois et le cumul de l’exercice, jusqu’à l’EBE", corps: corps, lignes: R };
+}
+
+/* ---- le dossier d’un mois et d’une entité ---- */
+function comptaDossier(mk, e) {
+  var cm = (DB.meta.closedMonths || {})[mk] || null;
+  var D = { mk: mk, e: e, dc: DB.meta.defaultCurrency, moisLib: comptaMoisLib(mk), entite: comptaEntiteNom(e), court: entityShort(e), clos: !!cm, closLe: cm ? String(cm.closedAt || "").slice(0, 10) : "" };
+  D.docs = { depenses: comptaDepenses(D), encaissements: comptaEncaissements(D), factures: comptaFacturesDoc(D), remunerations: comptaRemunerations(D), resultat: comptaResultat(D) };
+  COMPTA_DOCS.forEach(function (x) { D.docs[x[0]].cle = x[0]; D.docs[x[0]].titre = x[1]; D.docs[x[0]].feuille = x[2]; });
+  D.vide = ["depenses", "encaissements", "factures", "remunerations"].every(function (k) { return D.docs[k].vide; });
+  return D;
+}
+function comptaPage(D, titre, corps) {
+  var s = (typeof docIdentity === "function") ? docIdentity() : {}, legal = "";
+  if (D.e === "bsmac") legal = ((typeof docLegalRS === "function") ? docLegalRS() : "") + ((s.nif || s.stat) ? " · NIF " + (s.nif || "—") + " · STAT " + (s.stat || "—") : "");
+  return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>' + esc(titre + " — " + D.moisLib + " — " + D.court) + '</title><style>' + COMPTA_CSS + '</style></head><body><div class="cptd">'
+    + '<div class="cptd-tete"><div><div class="cptd-ent">' + esc(D.entite) + '</div>' + (legal ? '<div class="cptd-leg">' + esc(legal) + '</div>' : "") + '</div><div class="cptd-dr">Pour la comptable<br><b>' + esc(comptaMaj(D.moisLib)) + '</b></div></div>'
+    + '<h1>' + esc(titre) + '</h1><div class="cptd-sous">' + esc(comptaMaj(D.moisLib) + " · " + D.entite + " · devise de référence " + curName(D.dc) + " · " + (D.clos ? "mois clôturé le " + frDate(D.closLe) : "mois non clôturé : état provisoire") + " · édité le " + frDate(todayISO())) + '</div>'
+    + corps + '<div class="cptd-pied">' + esc((DB.meta.cabinetName || "BSM Advisory & Consulting") + " — préparé par le Cockpit du cabinet pour la comptabilité ; les écritures restent chez la comptable.") + '</div></div></body></html>';
+}
+function comptaDocHtml(D, k) { return comptaPage(D, D.docs[k].titre, D.docs[k].corps); }
+function comptaToutHtml(D) {
+  var L = COMPTA_DOCS.filter(function (x) { return !D.docs[x[0]].vide; });
+  return comptaPage(D, "Dossier de la comptable", L.map(function (x, i) { return (i ? '<div class="cptd-saut"></div>' : "") + '<h1>' + esc(x[1]) + '</h1>' + D.docs[x[0]].corps; }).join(""));
+}
+
+/* ---- le classeur Excel : nombres en nombres, dates en dates, textes en textes (un n° de pièce « 0412 » garde son zéro) ---- */
+function comptaXlsxCellule(v, ref, gras) {
+  if (v == null || v === "") return "";
+  if (typeof v === "number") { if (!isFinite(v)) return ""; var ent = Math.round(v) === v; return '<c r="' + ref + '" s="' + (gras ? (ent ? 4 : 6) : (ent ? 1 : 5)) + '"><v>' + v + '</v></c>'; }
+  var s = String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { var p = s.split("-"), j = (Date.UTC(+p[0], +p[1] - 1, +p[2]) - Date.UTC(1899, 11, 30)) / 86400000; if (j > 0 && isFinite(j)) return '<c r="' + ref + '" s="2"><v>' + j + '</v></c>'; }
+  return '<c r="' + ref + '" t="inlineStr"' + (gras ? ' s="3"' : "") + '><is><t xml:space="preserve">' + a1XmlEsc(s) + '</t></is></c>';
+}
+function comptaFeuilleXml(rows) {
+  var larg = [];
+  var corps = (rows || []).map(function (r, ri) {
+    var gras = !!(r && r.gras) || ri === 0, c = (r && r.c) || r || [];
+    return '<row r="' + (ri + 1) + '">' + c.map(function (v, ci) {
+      if (c.length > 1 && v != null && v !== "") larg[ci] = Math.max(larg[ci] || 10, Math.min(60, (typeof v === "number" ? Math.round(String(Math.round(v)).length * 1.4) : String(v).length) + 3));
+      return comptaXlsxCellule(v, a1ColLetter(ci) + (ri + 1), gras);
+    }).join("") + '</row>';
+  }).join("");
+  var cols = "";
+  for (var i = 0; i < larg.length; i++) cols += '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + (larg[i] || 10) + '" customWidth="1"/>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + (cols ? '<cols>' + cols + '</cols>' : "") + '<sheetData>' + corps + '</sheetData></worksheet>';
+}
+function comptaXlsxBytes(feuilles) {
+  var enc = new TextEncoder(), vus = {}, x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  var noms = feuilles.map(function (s, i) { var n = String(s.name || ("Feuille " + (i + 1))).replace(/[\[\]:*?\/\\]/g, " ").slice(0, 31).trim() || ("Feuille " + (i + 1)), b = n, k = 2; while (vus[n.toLowerCase()]) { n = (b.slice(0, 28) + " " + k).slice(0, 31); k++; } vus[n.toLowerCase()] = 1; return n; });
+  var files = [
+    { name: "[Content_Types].xml", data: enc.encode(x + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + noms.map(function (n, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + '</Types>') },
+    { name: "_rels/.rels", data: enc.encode(x + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>') },
+    { name: "xl/workbook.xml", data: enc.encode(x + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + noms.map(function (n, i) { return '<sheet name="' + a1XmlEsc(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join("") + '</sheets></workbook>') },
+    { name: "xl/_rels/workbook.xml.rels", data: enc.encode(x + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + noms.map(function (n, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join("") + '<Relationship Id="rId' + (noms.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>') },
+    { name: "xl/styles.xml", data: enc.encode(COMPTA_STYLES) }];
+  feuilles.forEach(function (s, i) { files.push({ name: "xl/worksheets/sheet" + (i + 1) + ".xml", data: enc.encode(comptaFeuilleXml(s.rows)) }); });
+  return a1zipStore(files);
+}
+function comptaTelecharger(nom, bytes, type) { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: type })); a.download = nom; a.click(); }
+/* les boutons « Excel » de la Trésorerie (relevé des dépenses, compte de résultat) donnent un vrai classeur, plus un CSV */
+function comptaXlsxTelecharger(nom, feuilles) { comptaTelecharger(nom, comptaXlsxBytes(feuilles), COMPTA_XLSX); toast("Classeur Excel enregistré : " + nom + "."); }
+function comptaSuffixe(D, rectif) { return "_" + D.mk + "_" + comptaEntiteCode(D.e) + (rectif ? "_rectificatif" : ""); }
+
+/* ---- les gestes de la carte : ouvrir un PDF, télécharger un classeur ---- */
+function comptaOuvrirPdf(mk, e, k) {
+  var D = comptaDossier(mk, e), d = D.docs[k]; if (!d) return;
+  if (d.vide) { toast(comptaMaj(d.resume) + " : rien à imprimer."); return; }
+  openPrintable(comptaDocHtml(D, k), { titre: d.titre + " — " + D.moisLib + " · " + D.court });
+}
+function comptaTelechargerXlsx(mk, e, k) {
+  var D = comptaDossier(mk, e), d = D.docs[k]; if (!d) return;
+  if (d.vide) { toast(comptaMaj(d.resume) + " : rien à exporter."); return; }
+  comptaXlsxTelecharger(COMPTA_FICHIERS[k] + comptaSuffixe(D) + ".xlsx", [{ name: d.feuille, rows: d.lignes }]);
+}
+function comptaToutPdf(mk, e) { var D = comptaDossier(mk, e); if (D.vide) { toast("Aucun mouvement réalisé " + comptaDeMois(mk).replace(/^d’|^de /, "en ") + " pour " + D.court + "."); return; } openPrintable(comptaToutHtml(D), { titre: "Dossier de la comptable — " + D.moisLib + " · " + D.court }); }
+function comptaToutXlsx(mk, e) {
+  var D = comptaDossier(mk, e); if (D.vide) { toast("Aucun mouvement réalisé " + comptaDeMois(mk).replace(/^d’|^de /, "en ") + " pour " + D.court + "."); return; }
+  comptaXlsxTelecharger("Comptabilite" + comptaSuffixe(D) + ".xlsx", COMPTA_DOCS.filter(function (x) { return !D.docs[x[0]].vide; }).map(function (x) { return { name: x[2], rows: D.docs[x[0]].lignes }; }));
+}
+
+/* ---- les pièces jointes du courriel : un PDF par document coché, chaque facture, un classeur des feuilles cochées ---- */
+function comptaPieces(D, K, rectif) {
+  var suf = comptaSuffixe(D, rectif), pdfs = [], feuilles = [];
+  if (!D.vide) COMPTA_DOCS.forEach(function (x) {
+    var k = x[0], d = D.docs[k]; if (d.vide) return;
+    if (K.sansPdf.indexOf(k) < 0) {
+      pdfs.push({ name: COMPTA_FICHIERS[k] + suf + ".pdf", html: comptaDocHtml(D, k) });
+      if (k === "factures") d.factures.forEach(function (t) { pdfs.push({ name: t.invoiceNo + ".pdf", html: invoiceDocRetouche(t, comptaFactureDonnees(t)) }); });
+    }
+    if (K.sansExcel.indexOf(k) < 0) feuilles.push({ name: x[2], rows: d.lignes });
+  });
+  var fichiers = feuilles.length ? [{ name: "Comptabilite" + suf + ".xlsx", type: COMPTA_XLSX, base64: bsmB64(comptaXlsxBytes(feuilles)) }] : [];
+  return { pdfs: pdfs, fichiers: fichiers, n: pdfs.length + fichiers.length, noms: pdfs.map(function (p) { return p.name; }).concat(fichiers.map(function (f) { return f.name + " (" + feuilles.length + " feuille" + (feuilles.length > 1 ? "s" : "") + ")"; })) };
+}
+function comptaObjet(D, rectif) { return (rectif ? "Rectificatif : " : "") + "Comptabilité " + comptaDeMois(D.mk) + " · " + D.court + (D.clos ? "" : " · provisoire"); }
+function comptaCourrielHtml(D, K, rectif, avant, auto) {
+  var d = D.docs, td = '<td style="padding:4px 0">', tm = '<td style="padding:4px 0 4px 40px;text-align:right;white-space:nowrap">', L = [], notes = [];
+  if (!d.depenses.vide) L.push(["Dépenses payées (" + d.depenses.n + ")", fmtD(d.depenses.total)]);
+  if (!d.encaissements.vide) L.push(["Sommes encaissées (" + d.encaissements.n + ")", fmtD(d.encaissements.total)]);
+  if (!d.factures.vide) L.push(["Factures émises", d.factures.n + (d.factures.aEncaisser ? ", dont " + d.factures.aEncaisser + " à encaisser" : "")]);
+  var r = d.remunerations;
+  if (r.gerantSeul) L.push(["Rémunération du gérant", "brut " + fmt(r.gerantSeul.C.brut, "MGA") + " · IRCM " + fmt(r.gerantSeul.C.ircm || 0, "MGA")]);
+  else if (r.n) L.push(["Rémunérations (" + r.n + ")", "brut " + fmt(r.brut, "MGA") + " · net " + fmt(r.net, "MGA")]);
+  var sp = d.depenses.sansPiece;
+  if (sp) notes.push((COMPTA_NOMBRES[sp] || sp) + " dépense" + (sp > 1 ? "s n’ont" : " n’a") + " pas encore de n° de pièce : elle" + (sp > 1 ? "s sont listées" : " est listée") + " à la fin du relevé.");
+  r.aVerser.forEach(function (x) { notes.push("L’IRCM " + comptaDeMoisFiche(x.f) + " est à déclarer et à payer avant le " + frDate(x.E.echeance) + "."); });
+  return comptaSigne('<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#1F2937;max-width:640px"><p>Bonjour' + (K.nom ? " " + esc(K.nom) : "") + ',</p>'
+    + (rectif && avant ? '<p><b>Rectificatif</b> : ce dossier remplace celui envoyé le ' + esc(comptaQuand(avant.le)) + '.</p>' : "")
+    + (D.vide ? '<p>Aucun mouvement réalisé en ' + esc(D.moisLib) + ' pour ' + esc(D.court) + ' : ni dépense payée, ni somme encaissée, ni facture émise, ni rémunération.</p>'
+      : '<p>Veuillez trouver ci-joint les pièces ' + esc(comptaDeMois(D.mk)) + ' pour ' + esc(D.court) + '. ' + (D.clos ? "Le mois a été clôturé le " + frDate(D.closLe) + "." : "Le mois n’est pas encore clôturé : ces pièces sont provisoires.") + '</p>'
+        + '<table style="border-collapse:collapse;font-size:14px;margin:4px 0 12px">' + L.map(function (l) { return '<tr>' + td + esc(l[0]) + '</td>' + tm + esc(l[1]) + '</td></tr>'; }).join("") + '</table>')
+    + notes.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join("")
+    + '<p>Bien cordialement,</p></div><div style="font-family:Arial,sans-serif;max-width:640px"><p style="color:#6B7280;font-size:12px">Ce message part du Cockpit du cabinet' + (auto ? " à la clôture du mois" : "") + '. Pour toute question, il suffit de répondre à ce courriel.</p></div>');
+}
+/* patch 248b : le dossier finit par « Bien cordialement, » et la signature de JB s'y pose, en pleine largeur comme sous les courriels des clients (mailAvecSignature, patch 251) ; un défaut de signature n'arrête pas l'envoi */
+function comptaSigne(html) { try { return mailAvecSignature({ html: html }).html; } catch (e) { return html; } }
+function comptaDeMoisFiche(f) { var m = (typeof paieMois === "function") ? paieMois(f) : comptaMoisLib(f.periode); return (/^[aeiouyàâéèêîôûh]/i.test(m) ? "d’" : "de ") + m; }
+
+/* ---- la trace des envois ---- */
+function comptaTracer(x) { DB.meta.comptaEnvois = (DB.meta.comptaEnvois || []).concat([x]).slice(-200); }
+function comptaDernierEnvoi(mk, e, reussi) { var L = DB.meta.comptaEnvois || []; for (var i = L.length - 1; i >= 0; i--) { var x = L[i]; if (x.mois === mk && x.entite === e && (!reussi || x.le)) return x; } return null; }
+function comptaDerniers() {
+  var vu = {}, out = [];
+  (DB.meta.comptaEnvois || []).slice().reverse().forEach(function (x) { var k = x.mois + "|" + x.entite; if (vu[k]) return; vu[k] = 1; out.push(x); });
+  return out.sort(function (a, b) { return String(b.mois).localeCompare(String(a.mois)) || String(a.entite).localeCompare(String(b.entite)); });
+}
+
+/* ---- l’envoi : le pont Google en version 13 (plusieurs PDF, un classeur) ; « auto » à la clôture, « manuel » depuis la carte ---- */
+async function comptaEnvoyer(mk, e, mode) {
+  var auto = mode === "auto", K = comptaComptable(e);
+  if (!comptaCourrielOk(K.email)) { if (!auto) toast("L’adresse de la comptable de " + entityShort(e) + " manque : « Modifier » dans la carte « Pour la comptable »."); return { ok: false, raison: "adresse" }; }
+  var D = comptaDossier(mk, e), emp = comptaEmpreinte(mk, e), avant = comptaDernierEnvoi(mk, e, true);
+  if (auto && avant && avant.empreinte === emp) return { ok: true, inchange: true };
+  var rectif = !!(avant && avant.empreinte !== emp), cc = K.copie ? comptaCopieA() : "", P = null;
+  if (!comptaCourrielOk(cc) || cc.toLowerCase() === K.email.toLowerCase()) cc = "";
+  var trace = { id: uid(), mois: mk, entite: e, a: K.email, cc: cc, empreinte: emp, rectificatif: rectif, auto: auto, tente: new Date().toISOString(), le: "", erreur: "", pieces: 0 };
+  try {
+    var pong = await googleCall("ping", {});
+    if (!(+(pong && pong.version) >= 13) || !(pong && pong.piecesMultiples)) throw new Error("le pont Google est en version " + ((pong && pong.version) || "inconnue") + " ; il faut la version 13 pour joindre plusieurs fichiers");
+    P = comptaPieces(D, K, rectif);
+    var r = await googleCall("mail", { to: K.email, cc: cc, subject: comptaObjet(D, rectif), html: comptaCourrielHtml(D, K, rectif, avant, auto), name: DB.meta.cabinetName || "BSM Advisory & Consulting", pdfs: P.pdfs, fichiers: P.fichiers });
+    if (r && r.pieces != null && +r.pieces !== P.n) throw new Error("le pont a joint " + r.pieces + " fichier(s) sur " + P.n);
+  } catch (err) {
+    trace.erreur = String((err && err.message) || err || "erreur inconnue").slice(0, 200);
+    comptaTracer(trace);
+    if (typeof logEvent === "function") logEvent("action", "Dossier de la comptable " + mk + " (" + entityShort(e) + ") : envoi en échec", false);
+    save(); refreshAll(); toast("Dossier " + comptaDeMois(mk) + " (" + entityShort(e) + ") pas envoyé : " + trace.erreur + ". « Renvoyer » dans la carte « Pour la comptable ».");
+    return { ok: false, raison: "pont", erreur: trace.erreur };
+  }
+  trace.le = new Date().toISOString(); trace.pieces = P.n; comptaTracer(trace);
+  if (typeof logEvent === "function") logEvent("action", "Dossier de la comptable " + mk + " (" + entityShort(e) + ")" + (rectif ? " : rectificatif envoyé" : " : envoyé"), false);
+  save(); refreshAll(); toast((rectif ? "Rectificatif du dossier " : "Dossier ") + comptaDeMois(mk) + " (" + entityShort(e) + ") envoyé à " + (K.nom || K.email) + (cc ? ", copie à " + cc : "") + " : " + P.n + " fichier" + (P.n > 1 ? "s" : "") + ".");
+  return { ok: true, rectificatif: rectif, pieces: P.n };
+}
+function comptaEnvoyerDemande(mk, e) {
+  var K = comptaComptable(e);
+  if (!comptaCourrielOk(K.email)) { toast("L’adresse de la comptable de " + entityShort(e) + " manque : « Modifier »."); return; }
+  var D = comptaDossier(mk, e), av = comptaDernierEnvoi(mk, e, true), rectif = !!(av && av.empreinte !== comptaEmpreinte(mk, e)), P = comptaPieces(D, K, rectif), cc = K.copie ? comptaCopieA() : "";
+  if (!comptaCourrielOk(cc) || cc.toLowerCase() === K.email.toLowerCase()) cc = "";
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2 style="padding-right:40px">Envoyer le dossier ' + esc(comptaDeMois(mk)) + '</h2><div class="msub">' + esc(D.court) + ' → ' + esc(K.nom ? K.nom + " (" + K.email + ")" : K.email) + (cc ? ", copie à " + esc(cc) : "") + ' · objet « ' + esc(comptaObjet(D, rectif)) + ' »</div>'
+    + (D.clos ? "" : '<div class="hint" style="color:var(--orange)">Le mois n’est pas clôturé : la comptable reçoit un état provisoire.</div>')
+    + (rectif ? '<div class="hint">Le dossier a changé depuis l’envoi du ' + esc(comptaQuand(av.le)) + ' : il part en rectificatif.</div>' : (av ? '<div class="hint">Déjà envoyé le ' + esc(comptaQuand(av.le)) + ', inchangé : il repart à l’identique.</div>' : ""))
+    + '<div class="mini-list" style="margin-top:8px">' + (P.noms.length ? P.noms.map(function (n) { return '<div class="li"><span>📎 ' + esc(n) + '</span></div>'; }).join("") : '<div class="li"><span>' + (D.vide ? "Aucun mouvement : un courriel le dit, sans pièce jointe." : "Aucune pièce cochée : seul le courriel part.") + '</span></div>') + '</div>'
+    + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="closeModal();comptaEnvoyer(' + comptaArgs(mk, e, "manuel") + ')">Envoyer</button></div>');
+}
+
+/* ---- la clôture : la ligne de la fenêtre, puis l’envoi des dossiers, une entité après l’autre ---- */
+function comptaClotureCochee() { var c = document.getElementById("f-compta-cloture"); return !!(c && c.checked); }
+function comptaClotureLigneHtml(mk) {
+  var L = comptaEntites().map(function (e) {
+    var K = comptaComptable(e); if (!K.auto || !comptaCourrielOk(K.email)) return "";
+    var D = comptaDossier(mk, e), av = comptaDernierEnvoi(mk, e, true);
+    if (av && av.empreinte === comptaEmpreinte(mk, e)) return '<span>📒 Dossier de la comptable : ' + esc(D.court) + ' → ' + esc(K.nom || K.email) + '</span><b>déjà envoyé le ' + esc(comptaQuand(av.le)) + ', inchangé</b>';
+    var docs = COMPTA_DOCS.filter(function (x) { return !D.vide && !D.docs[x[0]].vide; }), pdf = docs.some(function (x) { return K.sansPdf.indexOf(x[0]) < 0; }), xl = docs.some(function (x) { return K.sansExcel.indexOf(x[0]) < 0; });
+    var quoi = D.vide ? "aucun mouvement : un courriel le dit" : docs.length + " document" + (docs.length > 1 ? "s" : "") + (pdf && xl ? " en PDF et Excel" : (pdf ? " en PDF" : (xl ? " en Excel" : " : aucune pièce cochée")));
+    return '<span>📒 Dossier de la comptable : ' + esc(D.court) + ' → ' + esc(K.nom || K.email) + ', ' + esc(quoi) + (av ? " (rectificatif)" : "") + '</span>';
+  }).filter(Boolean);
+  if (!L.length) return '<div class="hint">📒 Pas de comptable avec l’envoi automatique : rien ne part à la clôture (Trésorerie, carte « Pour la comptable »).</div>';
+  var caseHtml = '<label style="display:inline-flex;gap:6px;align-items:center;font-weight:600;white-space:nowrap"><input type="checkbox" id="f-compta-cloture" style="width:auto" checked> envoyer</label>';
+  return '<div class="mini-list" style="margin-top:8px">' + L.map(function (l, i) { return '<div class="li">' + l + (L.length === 1 && i === 0 ? caseHtml : "") + '</div>'; }).join("") + (L.length > 1 ? '<div class="li"><span>Envoyer ces dossiers à la clôture</span>' + caseHtml + '</div>' : "") + '</div>';
+}
+function comptaApresCloture(mk) {
+  return comptaEntites().filter(function (e) { var K = comptaComptable(e); return K.auto && comptaCourrielOk(K.email); })
+    .reduce(function (p, e) { return p.then(function () { return comptaEnvoyer(mk, e, "auto"); }); }, Promise.resolve());
+}
+
+/* ---- « À gérer » : le 10, le mois d’avant non clôturé ; un envoi en échec, avec « Renvoyer » ---- */
+function comptaAGerer() {
+  if (typeof isDirection === "function" && !isDirection()) return [];
+  var out = [], auj = todayISO(), pm = comptaMoisPrec(auj.slice(0, 7));
+  var actifs = comptaEntites().filter(function (e) { var K = comptaComptable(e); return K.auto && comptaCourrielOk(K.email); });
+  if (actifs.length && +auj.slice(8, 10) >= 10 && !comptaClos(pm)) out.push({ categorie: "compta", nature: "rappel", picto: "receipt", objet: comptaMaj(comptaMoisLib(pm)) + " n’est pas clôturé", etat: "à clôturer", etatCol: "#B5923A", detail: "le dossier de la comptable part à la clôture du mois (Trésorerie, Clôture mensuelle)", libelle: "Clôturer " + comptaMoisLib(pm) + " : le dossier de la comptable attend la clôture", go: "budget" });
+  comptaDerniers().forEach(function (x) {
+    if (x.le || !x.erreur) return;
+    out.push({ categorie: "compta", nature: "alerte", picto: "send", objet: "Dossier de la comptable " + comptaDeMois(x.mois) + " · " + entityShort(x.entite), etat: "envoi en échec", etatCol: "#B91C1C", detail: x.erreur, libelle: "Envoi à la comptable en échec — " + comptaMoisLib(x.mois) + " · " + entityShort(x.entite), go: "budget", action: "comptaEnvoyer(" + comptaArgs(x.mois, x.entite, "manuel") + ")", bouton: "Renvoyer" });
+  });
+  return out;
+}
+
+/* ---- les réglages de la carte ---- */
+function comptaCaseDoc(e, k, format, on) {
+  var K = comptaComptable(e), cle = format === "pdf" ? "sansPdf" : "sansExcel", L = K[cle].filter(function (x) { return x !== k; }), ch = {};
+  if (!on) L.push(k);
+  ch[cle] = L; comptaComptableEcrire(e, ch); save(); renderBudget();
+}
+function comptaCaseReglage(e, champ, on) {
+  if (["auto", "paieAuto", "copie"].indexOf(champ) < 0) return;
+  var ch = {}; ch[champ] = !!on; comptaComptableEcrire(e, ch);
+  if (typeof logEvent === "function") logEvent("action", "Comptable de " + entityShort(e) + " : " + ({ auto: "envoi à la clôture", paieAuto: "envoi de la paie", copie: "copie à la direction" })[champ] + (on ? " coché" : " décoché"), false);
+  save(); renderBudget();
+}
+function comptaComptableModifier(e) {
+  var K = comptaComptable(e);
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2 style="padding-right:40px">Comptable de ' + esc(comptaEntiteNom(e)) + '</h2><div class="msub">Le dossier du mois lui part par courriel, depuis l’adresse du cabinet. Rien ne part tant que l’adresse est vide.</div>'
+    + '<div class="field"><label>Nom</label><input id="f-cptnom" value="' + esc(K.nom) + '" placeholder="Nom"></div>'
+    + '<div class="field"><label>Adresse e-mail</label><input id="f-cptmail" type="email" value="' + esc(K.email) + '" placeholder="Adresse e-mail"></div>'
+    + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="comptaComptableEnregistrer(' + comptaArgs(e) + ')">Enregistrer</button></div>');
+}
+function comptaComptableEnregistrer(e) {
+  var nom = String(val("f-cptnom") || "").trim(), mail = String(val("f-cptmail") || "").trim();
+  if (mail && !comptaCourrielOk(mail)) { toast("L’adresse de la comptable n’est pas une adresse e-mail valide."); return; }
+  comptaComptableEcrire(e, { nom: nom, email: mail });
+  if (typeof logEvent === "function") logEvent("action", "Comptable de " + entityShort(e) + " : " + (mail ? "adresse enregistrée" : "adresse retirée"), false);
+  save(); closeModal(); refreshAll(); toast(mail ? "Comptable de " + entityShort(e) + " enregistrée." : "Adresse retirée : rien ne part pour " + entityShort(e) + ".");
+}
+
+/* ---- la carte « Pour la comptable », sous la clôture mensuelle ---- */
+function comptaChoix() {
+  var mk = window.__comptaMois, e = window.__comptaEntite;
+  if (comptaMoisChoix().indexOf(mk) < 0) mk = comptaMoisPrec(todayISO().slice(0, 7));
+  if (comptaEntites().indexOf(e) < 0) e = comptaEntites().indexOf(entityFilter) >= 0 ? entityFilter : "bsmac";
+  return { mk: mk, e: e };
+}
+function comptaHistoriqueHtml(e) {
+  var K = comptaComptable(e), L = comptaDerniers().filter(function (x) { return x.entite === e; }).slice(0, 6);
+  var lignes = L.map(function (x) {
+    var etat = x.le ? (x.rectificatif ? "Rectificatif le " : "Envoyé le ") + comptaQuand(x.le) + (comptaEmpreinte(x.mois, x.entite) !== x.empreinte ? " · modifié depuis l’envoi" : "") : "";
+    return '<div class="li"><span>' + esc(comptaMaj(comptaMoisLib(x.mois)) + " · " + entityShort(x.entite)) + '</span><span style="display:inline-flex;gap:8px;align-items:center">'
+      + (x.le ? '<span style="color:var(--muted)">' + esc(etat) + '</span>' : '<span style="color:var(--red)">' + esc("En échec le " + comptaQuand(x.tente) + " : " + x.erreur) + '</span>')
+      + (comptaCourrielOk(K.email) ? '<button class="cta ghost sm" onclick="comptaEnvoyerDemande(' + comptaArgs(x.mois, x.entite) + ')">Renvoyer</button>' : "") + '</span></div>';
+  });
+  if (!comptaCourrielOk(K.email)) lignes.unshift('<div class="li"><span>' + esc(entityShort(e)) + '</span><span style="color:var(--muted)">Pas de comptable : rien ne part</span></div>');
+  return '<div style="font-size:11px;color:var(--muted);letter-spacing:.04em;margin:12px 0 2px">ENVOIS À LA COMPTABLE</div>'
+    + (lignes.length ? '<div class="mini-list">' + lignes.join("") + '</div>' : '<div class="hint" style="margin:0">Aucun envoi pour l’instant.</div>')
+    + '<div class="hint" style="margin-top:4px">Un mois rouvert puis changé repart en « rectificatif » à la clôture suivante ; un mois inchangé ne repart pas. Un envoi en échec reste en rouge, avec « Renvoyer ».</div>';
+}
+function comptaCarteHtml() {
+  if (typeof isDirection === "function" && !isDirection()) return "";
+  var ch = comptaChoix(), mk = ch.mk, e = ch.e, K = comptaComptable(e), D = comptaDossier(mk, e), ok = comptaCourrielOk(K.email);
+  var selM = '<select class="chip" style="padding:6px 8px" title="Mois du dossier" onchange="window.__comptaMois=this.value;renderBudget()">' + comptaMoisChoix().map(function (k) { return '<option value="' + k + '"' + (k === mk ? " selected" : "") + '>' + esc(comptaMaj(comptaMoisLib(k))) + (comptaClos(k) ? " · clôturé" : "") + '</option>'; }).join("") + '</select>';
+  var selE = '<select class="chip" style="padding:6px 8px" title="Entité" onchange="window.__comptaEntite=this.value;renderBudget()">' + ENTITIES.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === e ? " selected" : "") + '>' + esc(x[1]) + '</option>'; }).join("") + '</select>';
+  var td = function (x) { return 'style="padding:7px 8px;border-top:1px solid var(--line);vertical-align:middle' + (x ? ";" + x : "") + '"'; };
+  var lignes = COMPTA_DOCS.map(function (x) {
+    var k = x[0], d = D.docs[k];
+    var c = function (format, on) { return '<input type="checkbox" style="width:auto;margin:0" title="' + (format === "pdf" ? "Joindre le PDF à l’envoi" : "Mettre la feuille dans le classeur envoyé") + '" onchange="comptaCaseDoc(' + comptaArgs(e, k, format) + ',this.checked)"' + (on ? " checked" : "") + (d.vide ? " disabled" : "") + '>'; };
+    var dl = function (format) { return d.vide ? "" : ' <button class="cta ghost sm" style="padding:2px 8px" title="' + (format === "pdf" ? "Ouvrir pour imprimer ou enregistrer en PDF" : "Télécharger le classeur Excel") + '" onclick="' + (format === "pdf" ? "comptaOuvrirPdf" : "comptaTelechargerXlsx") + '(' + comptaArgs(mk, e, k) + ')">⬇</button>'; };
+    return '<tr><td ' + td() + '><b>' + esc(x[1]) + '</b><br><span style="color:var(--muted);font-size:11.5px">' + esc(d.resume) + '</span></td><td ' + td("white-space:nowrap") + '>' + c("pdf", K.sansPdf.indexOf(k) < 0) + dl("pdf") + '</td><td ' + td("white-space:nowrap") + '>' + c("xlsx", K.sansExcel.indexOf(k) < 0) + dl("xlsx") + '</td></tr>';
+  }).join("");
+  var coche = function (champ, on, lib) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:6px"><input type="checkbox" style="width:auto;margin:0" onchange="comptaCaseReglage(' + comptaArgs(e, champ) + ',this.checked)"' + (on ? " checked" : "") + (ok ? "" : " disabled") + '> ' + lib + '</label>'; };
+  var copie = comptaCopieA();
+  var bloc = '<div style="margin-top:10px;padding:10px 12px;background:#FCFBF7;border-left:3px solid var(--gold);border-radius:6px">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>Comptable de ' + esc(D.court) + ' : ' + (ok ? '<b>' + esc(K.nom || K.email) + '</b>' + (K.nom ? ' · ' + esc(K.email) : "") : '<span style="color:var(--muted)">pas encore d’adresse : rien ne part</span>') + '</span><button class="cta ghost sm" onclick="comptaComptableModifier(' + comptaArgs(e) + ')">' + (ok ? "Modifier" : "Renseigner") + '</button></div>'
+    + coche("auto", K.auto, "Envoi automatique quand je clôture le mois")
+    + (e === "bsmac" ? coche("paieAuto", K.paieAuto, "La rémunération du gérant part dès qu’elle est payée") : "")
+    + coche("copie", K.copie, "Me mettre en copie" + (copie ? " (" + esc(copie) + ")" : "")) + '</div>';
+  return '<div class="card" style="border-left:3px solid var(--gold)">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">📒 Pour la comptable</h2><div class="msub" style="margin:2px 0 0">Les pièces du mois, entité par entité. Seul le réalisé y entre : dépenses payées, sommes encaissées, factures émises.</div></div>'
+    + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' + selM + selE + '</div></div>'
+    + (D.clos ? "" : '<div class="hint" style="margin:6px 0 0">' + esc(comptaMaj(D.moisLib)) + ' n’est pas clôturé : le dossier part à la clôture ; « Envoyer maintenant » l’envoie en provisoire.</div>')
+    + '<table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:13px"><tr><th style="text-align:left;padding:4px 8px;font-size:11px;color:var(--muted)">DOCUMENT</th><th style="text-align:left;padding:4px 8px;font-size:11px;color:var(--muted)">PDF</th><th style="text-align:left;padding:4px 8px;font-size:11px;color:var(--muted)">EXCEL</th></tr>' + lignes + '</table>'
+    + '<div class="hint" style="margin:4px 0 0">La case met le fichier dans l’envoi ; ⬇ le sort tout de suite. Les factures partent chacune en PDF avec leur relevé.</div>'
+    + bloc
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="cta ghost sm" onclick="comptaToutPdf(' + comptaArgs(mk, e) + ')">⬇ Tout en PDF</button><button class="cta ghost sm" onclick="comptaToutXlsx(' + comptaArgs(mk, e) + ')">⬇ Tout en Excel</button><button class="cta sm" onclick="comptaEnvoyerDemande(' + comptaArgs(mk, e) + ')"' + (ok ? "" : ' title="Renseigner d’abord l’adresse de la comptable"') + '>Envoyer maintenant…</button></div>'
+    + '<div class="hint" style="margin:4px 0 0">« Tout en Excel » donne un seul classeur, une feuille par document, montants en nombres.</div>'
+    + comptaHistoriqueHtml(e) + '</div>';
 }
 
 /* ===== LES FICHES DE PAIE : UN BULLETIN PAR MOIS, EN ARIARY, AVEC L’OBJET DE CHAQUE MISSION ; LE PAIEMENT ENTRE AU BUDGET AVEC SA PIÈCE (patch 243, 07/12/2026)
@@ -8665,7 +9134,17 @@ function reopenMonth(mk){
      source ; ni CNaPS, ni santé, ni IRSA, ni FMFP. Le document s’appelle « Rémunération du gérant » et dit l’IRCM à déposer et payer avant
      le 15 du mois qui suit le paiement. « IRCM versé » inscrit au Budget une seconde dépense, « Charges & taxes », à la date du versement,
      avec le numéro de quittance pour pièce. La décision des associés (AG, enregistrement) se saisit si elle existe et s’imprime. Régime par
-     défaut : « Gérant » pour la direction, « Salarié » pour l’équipe, modifiable sur chaque fiche ; une fiche sans régime est un bulletin. */
+     défaut : « Gérant » pour la direction, « Salarié » pour l’équipe, modifiable sur chaque fiche ; une fiche sans régime est un bulletin.
+   - Patch 243e (JB, 10/12/2026, planche validée le même jour : « Oui, les quatre ») : une rémunération du gérant marquée payée part chez la
+     comptable, en PDF par le pont Google (comme les factures), la direction en copie ; son adresse se met dans ⚙ Barème et cotisations et
+     rien ne part tant qu’elle est vide ; une fiche repayée après un changement repart seule, en rectificatif ; « Renvoyer » renvoie la
+     fiche, en rectificatif si elle a changé depuis l’envoi. Deux rappels de
+     l’IRCM entrent dans l’agenda, cinq jours et la veille de l’échéance, sans montant ; les notifications du Cockpit les portent sur le
+     téléphone ; « IRCM versé » les passe en « réalisé », « Annuler le paiement » les retire ; une fiche payée avant la 243e prend
+     les siens à l’ouverture de l’onglet.
+   - Patch 248 (JB, 14/12/2026, « oui les cinq ») : la comptable se règle dans la Trésorerie, carte « Pour la comptable », une par
+     entité ; paieComptable() lit celle de BSM A&C (DB.meta.comptables.bsmac, ou l’adresse du 243e tant que la carte ne l’a pas reprise) ;
+     ⚙ Barème et cotisations ne fait plus que le dire. */
 var PAIE_NATURES =["Rémunération du mois", "Mission de conseil", "Revue de risques", "Diagnostic 360°", "Accompagnement R5", "Programme de parc", "Formation", "Prime", "Autre"];
 var PAIE_BAREME_DEFAUT = { irsa: [[350000, 0], [400000, 5], [500000, 10], [600000, 15], [4000000, 20], [null, 25]], irsaMin: 3000, irsaParCharge: 2000, arrondi: 100, sme: [["", 262680], ["2026-03-01", 300000], ["2026-10-01", 315000]], plafondFois: 8, fmfpPat: 1, ircmTaux: 20, ircmJour: 15, employeurCnaps: "", verifieLe: "2026-12-07", modifieLe: "", source: "IRSA : loi de finances 2026, tranche à 25 % au-delà de 4 000 000 Ar depuis le 1er janvier 2026. Cotisations : taux au 1er janvier 2026, sur le salaire plafonné à 8 fois le SME du mois de la fiche : 262 680 Ar jusqu’en février 2026, 300 000 Ar de mars à septembre, 315 000 Ar depuis le 1er octobre 2026 (décret n° 2026-1358), soit 2 520 000 Ar par mois." };
 var PAIE_CODES = { "Rémunération du mois": 100, "Mission de conseil": 110, "Revue de risques": 120, "Diagnostic 360°": 130, "Accompagnement R5": 140, "Programme de parc": 150, "Formation": 160, "Prime": 170, "Autre": 190 };
@@ -8814,10 +9293,113 @@ function paieDeMois(f) { var m = paieMois(f); return (/^[aeiouyàâéèêîôûh
 function paieIrcmLibelle(f) { return "IRCM " + paieDeMois(f) + " (" + (f.numero || "") + ")"; }
 function paieIrcmSource(B) { return "IRCM du gérant : " + String(paieIrcmTaux(B)).replace(".", ",") + " % de la rémunération brute, avantages en nature compris, retenus à la source ; formulaire et paiement avant le " + paieIrcmJour(B) + " du mois qui suit le paiement."; }
 
+/* ---- la comptable et les rappels de l’IRCM (patch 243e) ; la comptable se règle dans la Trésorerie depuis le patch 248 ---- */
+function paieComptable() { var M = DB.meta || {}, c = (M.comptables && M.comptables.bsmac) || null, v = M.paieComptable || {}; if (!c) c = { nom: v.nom, email: v.email, paieAuto: v.auto, copie: v.copie }; return { nom: String(c.nom || "").trim(), email: String(c.email || "").trim(), auto: c.paieAuto !== false, copie: c.copie !== false }; }
+function paieCopieA() { return String((DB.meta && DB.meta.mailCopyTo) || "").trim(); }
+function paieCourrielOk(s) { return /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i.test(String(s || "").trim()); }
+/* ce que dit la fiche envoyée : numéro, mois, montants, date du paiement ; si l’un change, elle est « modifiée depuis l’envoi » */
+function paieEmpreinte(f) { var C = paieCalcul(f); return [f.numero || "", f.periode || "", C.brut, C.ircm || 0, C.net, (f.paiement || {}).date || ""].join("|"); }
+/* l’envoi d’une rémunération du gérant payée : envoyée (quand, à qui, modifiée depuis), en échec, ou pas encore ; null pour le reste */
+function paieEnvoiEtat(f) {
+  if (!f || paieRegime(f) !== "gerant" || f.statut !== "payee") return null;
+  var V = f.envoi || {};
+  return { envoye: !!V.le, le: V.le || "", a: V.a || "", modifiee: !!V.le && V.empreinte !== paieEmpreinte(f), erreur: V.erreur || "" };
+}
+function paieQuand(iso) { var d = new Date(iso || ""); if (isNaN(d.getTime())) return ""; return frDate(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")) + " à " + d.getHours() + " h " + String(d.getMinutes()).padStart(2, "0"); }
+function paieCourrielHtml(f, rectificatif) {
+  var C = paieCalcul(f), E = paieIrcmEtat(f), K = paieComptable(), P = f.paiement || {};
+  var td = '<td style="padding:4px 0">', tm = '<td style="padding:4px 0 4px 40px;text-align:right;white-space:nowrap">';
+  return paieSigne('<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#1F2937;max-width:640px"><p>Bonjour' + (K.nom ? " " + esc(K.nom) : "") + ',</p>'
+    + (rectificatif ? '<p><b>Rectificatif</b> : cette version remplace celle envoyée le ' + esc(paieQuand((f.envoi || {}).le)) + '.</p>' : "")
+    + '<p>Veuillez trouver ci-joint la rémunération du gérant ' + esc(paieDeMois(f)) + ', payée le ' + frDate(P.date) + ' (fiche <span style="white-space:nowrap">' + esc(f.numero || "") + '</span>).</p>'
+    + '<table style="border-collapse:collapse;font-size:14px;margin:4px 0 12px"><tr>' + td + 'Brut' + (C.avantages ? ", dont " + fmt(C.avantages, "MGA") + " d’avantages en nature" : "") + '</td>' + tm + fmt(C.brut, "MGA") + '</td></tr>'
+    + '<tr>' + td + 'IRCM retenu (' + String(C.ircmTaux).replace(".", ",") + ' %)</td>' + tm + fmt(C.ircm, "MGA") + '</td></tr><tr>' + td + '<b>Net versé</b></td>' + tm + '<b>' + fmt(C.net, "MGA") + '</b></td></tr></table>'
+    + (E ? '<p>L’IRCM est à déclarer et à payer avant le ' + frDate(E.echeance) + '.</p>' : "")
+    + '<p>Bien cordialement,</p></div><div style="font-family:Arial,sans-serif;max-width:640px"><p style="color:#6B7280;font-size:12px">Ce message part du Cockpit du cabinet dès que la fiche est marquée payée. Pour toute question, il suffit de répondre à ce courriel.</p></div>');
+}
+/* patch 248b : la fiche finit par « Bien cordialement, » et la signature de JB s'y pose, en pleine largeur comme sous les courriels des clients (mailAvecSignature, patch 251) ; un défaut de signature n'arrête pas l'envoi */
+function paieSigne(html) { try { return mailAvecSignature({ html: html }).html; } catch (e) { return html; } }
+/* l’envoi à la comptable par le pont Google, comme les factures : la fiche en PDF telle qu’elle s’imprime, la direction en copie.
+   auto : l’envoi qui suit la paie, sans message quand rien ne part. Une fiche changée depuis le dernier envoi part en rectificatif. */
+async function paieEnvoyerComptable(id, auto) {
+  var f = paieTrouver(id), S = paieEnvoiEtat(f), K = paieComptable();
+  if (!S) { if (!auto) toast("Seule une rémunération du gérant payée part chez la comptable."); return { ok: false, raison: "fiche" }; }
+  if (!paieCourrielOk(K.email)) { if (!auto) toast("L’adresse de la comptable manque : Trésorerie, carte « Pour la comptable »."); return { ok: false, raison: "adresse" }; }
+  var rectificatif = S.envoye && S.modifiee, cc = K.copie ? paieCopieA() : "";
+  if (!paieCourrielOk(cc) || cc.toLowerCase() === K.email.toLowerCase()) cc = "";
+  var M = { to: K.email, cc: cc, subject: (rectificatif ? "Rectificatif : " : "") + "Rémunération du gérant · " + paieMois(f) + " (" + f.numero + ")", html: paieCourrielHtml(f, rectificatif), pdfHtml: docAvecRetouche("paie:" + f.id, paieDocHtml(f)), pdfName: "Remuneration du gerant " + f.numero + (rectificatif ? " rectificatif" : ""), name: DB.meta.cabinetName || "BSM Advisory & Consulting" };
+  var empreinte = paieEmpreinte(f);
+  try { await googleCall("mail", M); }
+  catch (e) {
+    var g = paieTrouver(id) || f;
+    g.envoi = Object.assign({}, g.envoi || {}, { erreur: String((e && e.message) || e || "erreur inconnue").slice(0, 200), tente: new Date().toISOString() });
+    if (typeof logEvent === "function") logEvent("action", "Fiche de paie " + g.numero + " : envoi à la comptable en échec", false);
+    save(); refreshAll(); toast("Envoi à la comptable en échec : " + g.envoi.erreur + ". « Renvoyer » sur la fiche.");
+    return { ok: false, raison: "pont", erreur: g.envoi.erreur };
+  }
+  var h = paieTrouver(id) || f;
+  h.envoi = { le: new Date().toISOString(), a: K.email, cc: cc, empreinte: empreinte, rectificatif: rectificatif, erreur: "" };
+  if (typeof logEvent === "function") logEvent("action", "Fiche de paie " + h.numero + (rectificatif ? " : rectificatif envoyé" : " : envoyée") + " à la comptable", false);
+  save(); refreshAll(); toast((rectificatif ? "Rectificatif de la fiche " : "Fiche ") + h.numero + " envoyée à la comptable" + (cc ? ", copie à " + cc : "") + ".");
+  return { ok: true, rectificatif: rectificatif };
+}
+function paieEnvoiCase(f) {
+  var S = paieEnvoiEtat(f); if (!S) return "";
+  var K = paieComptable(), bt = function (l, t) { return '<br><button class="cta ghost sm" style="margin-top:4px" onclick="paieEnvoyerComptable(\'' + f.id + '\')" title="' + esc(t) + '">' + l + '</button>'; };
+  if (S.envoye) return '<br><span class="badge b-actif" title="' + esc("À " + S.a) + '">Envoyée le ' + paieQuand(S.le) + '</span>' + (S.modifiee ? '<br><span style="color:var(--orange);font-size:11px">modifiée depuis l’envoi : « Renvoyer » envoie le rectificatif</span>' : "") + (S.erreur ? '<br><span style="color:var(--red);font-size:11px">dernier envoi en échec</span>' : "") + bt("Renvoyer", "Envoyer de nouveau à la comptable");
+  if (!paieCourrielOk(K.email)) return '<br><span style="color:var(--muted);font-size:11px">pas envoyée : l’adresse de la comptable se met dans la Trésorerie (« Pour la comptable »)</span>';
+  return '<br><span style="color:' + (S.erreur ? "var(--red)" : "var(--muted)") + ';font-size:11px">' + (S.erreur ? "envoi à la comptable en échec" : "pas encore envoyée à la comptable") + '</span>' + bt(S.erreur ? "Renvoyer" : "Envoyer à la comptable", "Envoyer à " + K.email);
+}
+/* les deux rappels de l’IRCM dans l’agenda : cinq jours avant l’échéance et la veille, sans montant (un événement sans client n’est vu que de
+   son auteur et de la direction) ; « IRCM versé » les passe en « réalisé », un paiement annulé les retire. Le pont Google les pose dans
+   Google Agenda comme tout événement du Cockpit, et les en retire quand ils n’ont plus à sonner. */
+function paieJourMoins(iso, n) { var d = new Date(String(iso).slice(0, 10) + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); }
+function paieRappels(f) { return (DB.events || []).filter(function (e) { return !!f && !!f.id && e.paieId === f.id; }); }
+function paieRappelGoogle(e, quoi) {
+  if (typeof serverEnabled === "undefined" || !serverEnabled || !e) return;
+  if (quoi === "poser") { if (DB.meta.autoCalendar !== false && !e.gcalId && typeof sendEventToCalendar === "function") sendEventToCalendar(e.id, true); return; }
+  if (e.gcalId) { var gid = e.gcalId; delete e.gcalId; delete e.gcalSent; googleCall("deleteCalendar", { eventId: gid }).catch(function () { }); }
+}
+function paieRappelsSynchro(f) {
+  if (!f || !f.id) return;
+  DB.events = DB.events || [];
+  var E = paieIrcmEtat(f), auj = todayISO(), garder = {}, statut = E && E.verse ? "realise" : "planifie";
+  var voulus = E ? [{ cle: "j5", date: paieJourMoins(E.echeance, 5), title: "IRCM " + paieDeMois(f) + " : déclarer et payer avant le " + frDate(E.echeance) }, { cle: "j1", date: paieJourMoins(E.echeance, 1), title: "IRCM " + paieDeMois(f) + " : dernier jour demain" }] : [];
+  voulus.forEach(function (v) {
+    var ex = paieRappels(f).filter(function (e) { return e.paieRappel === v.cle; })[0];
+    if (!ex) {
+      if (statut === "realise" || v.date < auj) return;
+      ex = { id: uid(), title: v.title, type: "autre", clientId: "", date: v.date, time: "08:00", duree: 15, location: "", status: "planifie", notes: "Rappel posé par la fiche de paie " + f.numero + " ; il s’éteint quand l’IRCM est versé.", guests: "", owner: (typeof currentUser !== "undefined" && currentUser && currentUser.login) || "", paieId: f.id, paieRappel: v.cle };
+      DB.events.push(ex); garder[ex.id] = 1; f.rappels = f.rappels || auj; paieRappelGoogle(ex, "poser"); return;
+    }
+    garder[ex.id] = 1;
+    if (ex.date === v.date && ex.title === v.title && ex.status === statut) return;
+    paieRappelGoogle(ex, "retirer");
+    ex.date = v.date; ex.title = v.title; ex.status = statut;
+    if (statut === "planifie" && ex.date >= auj) paieRappelGoogle(ex, "poser");
+  });
+  var partis = paieRappels(f).filter(function (e) { return !garder[e.id]; });
+  partis.forEach(function (e) { paieRappelGoogle(e, "retirer"); });
+  if (partis.length) DB.events = DB.events.filter(function (e) { return !(e.paieId === f.id && !garder[e.id]); });
+}
+/* une fiche payée avant la 243e prend ses rappels à l’ouverture de l’onglet, une seule fois (f.rappels) : des rappels effacés à la main
+   ne reviennent pas tant que la fiche ne change pas d’état */
+function paieRappelsRattraper() {
+  var n = 0;
+  (DB.paies || []).forEach(function (f) {
+    var E = paieIrcmEtat(f); if (!E || E.verse || f.rappels) return;
+    var avant = paieRappels(f).length; paieRappelsSynchro(f); f.rappels = f.rappels || todayISO();
+    if (paieRappels(f).length !== avant) n++;
+  });
+  if (n) save();
+  return n;
+}
+
 /* ---- l’onglet « Fiches de paie » de l’équipe du cabinet (direction seulement) ---- */
 function paieOngletVisible() { return typeof isDirection === "function" && isDirection(); }
 function rhPaie() {
   if (!paieOngletVisible()) return '<div class="card"><div class="empty">Les fiches de paie sont réservées à la direction.</div></div>';
+  paieRappelsRattraper();   /* une fiche payée avant la 243e prend ses rappels (patch 243e) */
   var y = String(curYear()), L = (DB.paies || []).slice().sort(function (a, b) { return String(b.periode).localeCompare(String(a.periode)) || String(b.numero || "").localeCompare(String(a.numero || "")); });
   var tot = { net: 0, irsa: 0, cot: 0, ircm: 0 };
   L.forEach(function (f) { if (f.statut !== "payee" || String((f.paiement || {}).date || "").slice(0, 4) !== y) return; var C = paieCalcul(f); tot.net += C.net; tot.irsa += C.irsa; tot.cot += C.cnaps + C.ostie + C.patTotal; tot.ircm += C.ircm || 0; });
@@ -8836,7 +9418,7 @@ function rhPaie() {
     var C = paieCalcul(f), payee = f.statut === "payee", t = payee ? paieTx(f) : null, objets = [];
     (f.lignes || []).forEach(function (l) { if (objets.indexOf(l.nature) < 0) objets.push(l.nature); });
     var txt = (f.lignes || []).map(function (l) { return l.objet; }).filter(Boolean).join(" · "); if (txt.length > 90) txt = txt.slice(0, 88) + "…";
-    var etat = payee ? '<span class="badge b-actif">Payée le ' + frDate((f.paiement || {}).date) + '</span>' + (t ? "" : '<br><span style="color:var(--orange);font-size:11px">absente du Budget : ✎ puis « Enregistrer » la remet</span>') : '<span class="badge b-prospect">Brouillon</span>';
+    var etat = payee ? '<span class="badge b-actif">Payée le ' + frDate((f.paiement || {}).date) + '</span>' + (t ? "" : '<br><span style="color:var(--orange);font-size:11px">absente du Budget : ✎ puis « Enregistrer » la remet</span>') + paieEnvoiCase(f) : '<span class="badge b-prospect">Brouillon</span>';
     return '<tr><td style="white-space:nowrap"><b>' + esc(f.numero || "—") + '</b></td><td style="white-space:nowrap">' + esc(paieMois(f)) + '</td><td>' + esc((f.benef || {}).nom || "—") + '<br><span style="color:var(--muted);font-size:11px">' + (paieRegime(f) === "gerant" ? "gérant, IRCM" : "salarié, bulletin") + '</span></td>'
       + '<td style="font-size:12px">' + esc(objets.join(" · ")) + (txt ? '<br><span style="color:var(--muted);font-size:11px">' + esc(txt) + '</span>' : "") + '</td><td style="text-align:right;white-space:nowrap">' + fmt(C.brut, "MGA") + '</td><td style="text-align:right;white-space:nowrap"><b>' + fmt(C.net, "MGA") + '</b></td><td>' + ircmCase(f, C) + '</td><td>' + etat + '</td>'
       + '<td><div class="rowact"><button class="iconbtn" onclick="paieVoir(\'' + f.id + '\')" title="Voir la fiche : imprimer, PDF ou Word">👁</button><button class="iconbtn" onclick="openPaieForm(\'' + f.id + '\')" title="Modifier la fiche">✎</button>'
@@ -8845,7 +9427,7 @@ function rhPaie() {
   return '<div class="kpis" style="margin-bottom:12px">' + kpi(fmt(tot.net, "MGA"), "Net versé en " + y) + kpi(fmt(tot.irsa, "MGA"), "IRSA retenu en " + y) + kpi(fmt(tot.cot, "MGA"), "Cotisations sociales " + y + " (salarié et employeur)") + kpi(fmt(tot.ircm, "MGA"), "IRCM retenu en " + y + " (gérant)") + '</div>'
     + '<div class="card">' + (L.length ? '<table><thead><tr><th>N°</th><th>Mois</th><th>Bénéficiaire</th><th>Objet</th><th style="text-align:right">Brut</th><th style="text-align:right">Net à payer</th><th>IRCM</th><th>État</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table>'
       : '<div class="empty">Aucune fiche de paie. « + Fiche de paie » en prépare une : le mois, l’objet de chaque mission, le montant en ariary.</div>') + '</div>'
-    + '<div class="hint" style="margin-top:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="cta ghost sm" onclick="openPaieBareme()">⚙ Barème et cotisations</button><span>Une fiche payée entre au Budget en dépense « Salaires », avec son numéro pour pièce : elle sort au relevé des dépenses. L’IRCM du gérant se verse avant le ' + paieIrcmJour(paieBareme()) + ' du mois qui suit la paie : « IRCM versé… » l’inscrit en « Charges & taxes », avec la quittance.</span></div>';
+    + '<div class="hint" style="margin-top:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="cta ghost sm" onclick="openPaieBareme()">⚙ Barème et cotisations</button><span>Une fiche payée entre au Budget en dépense « Salaires », avec son numéro pour pièce : elle sort au relevé des dépenses. L’IRCM du gérant se verse avant le ' + paieIrcmJour(paieBareme()) + ' du mois qui suit la paie : « IRCM versé… » l’inscrit en « Charges & taxes », avec la quittance. Une rémunération du gérant payée part chez la comptable (adresse dans ⚙) et pose deux rappels de l’IRCM dans l’agenda.</span></div>';
 }
 
 /* ---- le formulaire ---- */
@@ -9026,15 +9608,19 @@ function paieEnregistrer(payer) {
   var r = payee ? paieTxSynchro(f, C, false) : { ok: true };
   DB.paies = DB.paies || [];
   if (etait) { Object.keys(etait).forEach(function (k) { delete etait[k]; }); Object.assign(etait, f); } else DB.paies.push(f);
+  paieRappelsSynchro(paieTrouver(f.id));   /* les rappels de l’IRCM suivent la fiche (patch 243e) */
   docRetoucheOublier("paie:" + f.id);
   var renumerote = !!(numeroAvant && numeroAvant !== f.numero);
   if (typeof logEvent === "function") logEvent("action", "Fiche de paie " + f.numero + " — " + f.benef.nom + " — " + paieMois(f) + (moisAvant ? " (mois changé : " + moisAvant + " → " + paieMois(f) + (renumerote ? ", ancien numéro " + numeroAvant : "") + ")" : "") + (payee ? " — payée " + fmt(C.net, "MGA") : " — brouillon"), false);
   if (r.cree) notify("depense", "Dépense", r.label + " · " + fmt(C.net, "MGA"), {});
   window.__paie = null; save(); closeModal(); refreshAll();
   var noteMois = moisAvant ? " Mois changé : " + moisAvant + " → " + paieMois(f) + (renumerote ? " ; la fiche " + numeroAvant + " devient " + f.numero + ", le numéro suit l’année du mois" : "") + "." : "";
-  var E2 = paieIrcmEtat(f), noteIrcm = E2 && !E2.verse ? " IRCM " + fmt(E2.montant, "MGA") + " à déposer et payer avant le " + frDate(E2.echeance) + "." : "";
+  var E2 = paieIrcmEtat(f), noteIrcm = E2 && !E2.verse ? " IRCM " + fmt(E2.montant, "MGA") + " à déposer et payer avant le " + frDate(E2.echeance) + "." + (function (n) { return n ? (n > 1 ? " Deux rappels" : " Un rappel") + " de l’IRCM dans l’agenda." : ""; })(paieRappels(f).filter(function (e) { return e.status === "planifie"; }).length) : "";
   toast((payee ? "Fiche " + f.numero + " payée : " + fmt(C.net, "MGA") + " au Budget, en « Salaires », pièce " + f.numero + "." : "Brouillon " + f.numero + " enregistré.") + noteMois + noteIrcm);
   paieVoir(f.id);
+  /* marquée payée, une rémunération du gérant part chez la comptable si elle n’a pas déjà cette version (patch 243e) */
+  var Kc = paieComptable(), Sc = paieEnvoiEtat(paieTrouver(f.id));
+  if (payee && !dejaPayee && Sc && (!Sc.envoye || Sc.modifiee) && Kc.auto && paieCourrielOk(Kc.email)) paieEnvoyerComptable(f.id, true);
 }
 function paieAnnulerPaiement(id) {
   var f = paieTrouver(id); if (!f || f.statut !== "payee") return;
@@ -9044,6 +9630,7 @@ function paieAnnulerPaiement(id) {
   confirmModal("Annuler le paiement de la fiche " + f.numero + " ?", (t ? "La dépense « " + esc(t.label) + " » sort du Budget. " : "") + "La fiche redevient un brouillon et garde son numéro.", function () {
     if (t) DB.transactions = DB.transactions.filter(function (x) { return x.id !== t.id; });
     f.txId = ""; f.statut = "brouillon"; f.paiement = Object.assign({}, f.paiement, { date: "" }); f.modifieLe = new Date().toISOString();
+    paieRappelsSynchro(f);
     docRetoucheOublier("paie:" + f.id);
     if (typeof logEvent === "function") logEvent("action", "Fiche de paie " + f.numero + " — paiement annulé", false);
     window.__paie = null; save(); closeModal(); refreshAll(); toast("Paiement annulé : la fiche " + f.numero + " est un brouillon.");
@@ -9093,6 +9680,7 @@ function paieIrcmEnregistrer(id) {
   if (t) { if (change) { Object.assign(t, o); if (!t.fx) t.fx = txFxSnap("MGA"); } }
   else { o.id = uid(); o.fx = txFxSnap("MGA"); DB.transactions = DB.transactions || []; DB.transactions.push(o); t = o; }
   f.ircm = { verseLe: d, quittance: q, mode: m, txId: t.id }; f.modifieLe = new Date().toISOString();
+  paieRappelsSynchro(f);
   docRetoucheOublier("paie:" + f.id);
   if (typeof logEvent === "function") logEvent("action", "IRCM de la fiche " + f.numero + " versé le " + frDate(d) + " — " + fmt(E.montant, "MGA") + ", quittance n° " + q, false);
   if (cree) notify("depense", "Dépense", o.label + " · " + fmt(E.montant, "MGA"), {});
@@ -9106,6 +9694,7 @@ function paieIrcmAnnuler(id) {
   confirmModal("Annuler le versement de l’IRCM de la fiche " + f.numero + " ?", (t ? "La dépense « " + esc(t.label) + " » sort du Budget. " : "") + "L’IRCM redevient à verser avant le " + frDate(E.echeance) + ".", function () {
     if (t) DB.transactions = DB.transactions.filter(function (x) { return x.id !== t.id; });
     f.ircm = { verseLe: "", quittance: "", mode: "", txId: "" }; f.modifieLe = new Date().toISOString();
+    paieRappelsSynchro(f);
     docRetoucheOublier("paie:" + f.id);
     if (typeof logEvent === "function") logEvent("action", "IRCM de la fiche " + f.numero + " — versement annulé", false);
     save(); closeModal(); refreshAll(); toast("Versement annulé : l’IRCM de la fiche " + f.numero + " est à verser avant le " + frDate(E.echeance) + ".");
@@ -9115,7 +9704,7 @@ function paieIrcmAnnuler(id) {
 /* ---- le barème ---- */
 function openPaieBareme() {
   if (!paieOngletVisible()) return;
-  var B = paieBareme(), L = mgLegal(), n = function (id, v, pas) { return '<input type="number" id="' + id + '" value="' + esc(v == null ? "" : v) + '"' + (pas ? ' step="' + pas + '"' : "") + '>'; };
+  var B = paieBareme(), L = mgLegal(), K = paieComptable(), n = function (id, v, pas) { return '<input type="number" id="' + id + '" value="' + esc(v == null ? "" : v) + '"' + (pas ? ' step="' + pas + '"' : "") + '>'; };
   openModal('<span class="close" onclick="closeModal()">✕</span><h2>Barème de paie</h2>'
     + '<div class="msub">' + esc(B.source) + (B.modifieLe ? " Modifié le " + frDate(B.modifieLe) + "." : " Vérifié le " + frDate(B.verifieLe) + ".") + '</div>'
     + '<div class="field"><label>IRSA : tranches mensuelles (jusqu’à, en Ar ; taux en %)</label>' + B.irsa.map(function (t, i) { return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">' + (t[0] == null ? '<input disabled value="au-delà">' : n("f-pt" + i, t[0])) + n("f-pr" + i, t[1], "0.1") + '</div>'; }).join("") + '</div>'
@@ -9128,6 +9717,7 @@ function openPaieBareme() {
     + '<div class="field row2"><label>Formation professionnelle (FMFP) : % employeur & n° employeur CNaPS</label>' + n("f-pfmfp", B.fmfpPat, "0.1") + '<input id="f-pemp" value="' + esc(B.employeurCnaps || "") + '" placeholder="facultatif"></div>'
     + '<div class="field row2"><label>IRCM du gérant : taux en % & jour limite du mois qui suit le paiement</label>' + n("f-pircm", paieIrcmTaux(B), "0.1") + n("f-pircj", paieIrcmJour(B), "1") + '</div>'
     + '<div class="hint">Une fiche payée garde le barème de sa date ; les brouillons et les nouvelles fiches prennent celui-ci. Les taux CNaPS et santé sont aussi ceux des fiches de poste. ' + esc(paieIrcmSource(B)) + '</div>'
+    + '<div class="field" style="margin-top:14px"><label>Comptable du cabinet</label><div class="hint" style="margin:0">' + (paieCourrielOk(K.email) ? esc((K.nom ? K.nom + " · " : "") + K.email) + (K.auto ? " : la rémunération du gérant lui part en PDF dès qu’elle est payée." : " : l’envoi à la paie est décoché.") : "Pas encore d’adresse : rien ne part.") + ' Elle se règle dans la Trésorerie, carte « Pour la comptable ». <button class="cta ghost sm" onclick="closeModal();setScreen(\'budget\')">Y aller</button></div></div>'
     + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="paieBaremeEnregistrer()">Enregistrer</button></div>');
 }
 function paieBaremeEnregistrer() {
@@ -9356,7 +9946,7 @@ function exportDepensesCSV() {
   Object.keys(R.parDevise).forEach(function (c) { rows.push(V(["Total en " + c, "", "", "", "", "", "", Math.round(R.parDevise[c]), c])); });
   rows.push(V(["Total général", "", "", "", "", "", "", "", "", Math.round(R.total)]));
   if (R.sansPiece) rows.push(["Dépenses sans n° de pièce", R.sansPiece]);
-  downloadCSV("BSM_Depenses_" + R.periode + (entityFilter ? "_" + entityFilter : "") + ".csv", rows);
+  comptaXlsxTelecharger("BSM_Depenses_" + R.periode + (entityFilter ? "_" + entityFilter : "") + ".xlsx", [{ name: "Dépenses", rows: rows }]);   // patch 248 : un vrai classeur
 }
 /* La barre de la carte « Dépenses internes » : la période, puis les deux gestes. */
 function depensesBarreHtml() {
@@ -9480,7 +10070,7 @@ function renderBudget(){
       ${sortShown.length? txTable(sortShown.map(txRowHtml).join("")) : `<div class="empty">Aucune dépense pour ce filtre. Cliquez « + Dépense ».</div>`}
       <div style="text-align:right;margin-top:6px">${pilotageLink('Compte de résultat dans le Pilotage')}</div>
     </div>
-    ${closurePanelHtml()}`;
+    ${closurePanelHtml()}${typeof comptaCarteHtml==="function"?comptaCarteHtml():""}`;
 }
 function markRealise(id){
   const t=DB.transactions.find(x=>x.id===id);
@@ -10017,7 +10607,7 @@ function renderResultat(){
         ${entityPickerHtml()}
         <select class="chip" style="padding:7px 10px" onchange="pnlYear=parseInt(this.value)||0;renderResultat()">${years.map(y=>`<option value="${y}" ${String(yr)===y?'selected':''}>Exercice ${y}</option>`).join("")}</select>
         <button class="cta ghost" onclick="openRecurringManager()">🔁 Récurrents${nRec?` (${nRec})`:""}</button>
-        <button class="cta ghost" onclick="exportResultatCSV()">⬇ Excel / CSV</button>
+        <button class="cta ghost" onclick="exportResultatCSV()">⬇ Excel</button>
         <button class="cta ghost" onclick="printResultat()">🖨 PDF</button>
       </div></div>
     <div class="kpis">
@@ -10068,7 +10658,7 @@ function exportResultatCSV(){
     ["Devise", DB.meta.defaultCurrency],
     ["Poste","Réalisé","Prévisionnel"]];
   L.forEach(x=>{ if(x.h) rows.push([x.h]); else rows.push([x.label, Math.round(x.r), Math.round(x.p)]); });
-  downloadCSV("BSM_Compte_de_resultat_"+yr+".csv", rows);
+  comptaXlsxTelecharger("BSM_Compte_de_resultat_"+yr+(entityFilter?"_"+entityFilter:"")+".xlsx", [{ name: "Compte de résultat", rows: rows }]);   // patch 248 : un vrai classeur
 }
 function printResultat(){
   const yr=pnlYear||curYear(); const {reel,prev,L}=pnlLines(yr);
@@ -11611,6 +12201,7 @@ var COURRIER_FLUX = {
   "espace-accord":   { lib: "Accord du dirigeant (espace)", programme: "tous", sens: "entrant", nature: "info", declencheur: "Le dirigeant tranche depuis son espace : fiches réflexes données ou retirées à ses équipes", destinataire: "BSM", copie: "—", pourquoi: "Rien ne passe aux équipes sans l'accord du dirigeant, daté ; la colonne des accès suit", aGerer: "—" },
   "parc-releve-equipe": { lib: "Relevés saisis par l'équipe", programme: "parc", sens: "entrant", nature: "info", declencheur: "Un relevé saisi dans le portail des équipes (compteur, plein, ticket) entre par la porte unique des relevés", destinataire: "BSM", copie: "—", pourquoi: "La fiche papier devient optionnelle ; chaque relevé a son auteur", aGerer: "Machine inconnue : relevé non appliqué" },
   "parc-controle": { lib: "Contrôle du mois par l'équipe", programme: "parc", sens: "entrant", nature: "info", declencheur: "Un contrôle du mois coché dans le portail des équipes (points en ordre, points à voir, remarques)", destinataire: "BSM", copie: "—", pourquoi: "L'œil de l'équipe entre les entretiens : un point à voir se traite avant la panne", aGerer: "Point à voir ou remarque : « Vu » quand c'est pris en compte" },
+  "compta":          { lib: "Dossier de la comptable", programme: "tous", sens: "sortant", nature: "livrable", declencheur: "À la clôture du mois si l’envoi automatique est coché ; sinon « Envoyer maintenant » (Trésorerie)", destinataire: "La comptable de l’entité", copie: "La direction, si la case est cochée", pourquoi: "Tenir la comptabilité du mois", aGerer: "Clôturer le mois ; renvoyer un envoi en échec" },
   "autre":           { lib: "Autre courrier", programme: "tous", sens: "sortant", nature: "info", declencheur: "Envoi manuel", destinataire: "Selon le mail", copie: "Boîte BSM", pourquoi: "—", aGerer: "—" }
 };
 var COURRIER_NATURES = { alerte: "Alerte", rappel: "Rappel", livrable: "Livrable", commercial: "Commercial", "a-traiter": "À traiter", facturation: "Facturation", trace: "Trace", info: "Information" };
@@ -11698,6 +12289,7 @@ function courrierAGerer(){
   try{ if(typeof a1FichesMensuellesDues === "function" && ((DB.meta && DB.meta.a1FichesAuto === false) || (typeof serverEnabled !== "undefined" && !serverEnabled))) a1FichesMensuellesDues().forEach(function(d){ out.push({ categorie: "parc-fiche", nature: "rappel", clientId: d.clientId, libelle: "Fiche de relevé " + a1MonthLabel(d.month) + " à envoyer (envoi automatique inactif ici)", detail: d.to || "adresse manquante", go: "a1suivi" }); }); }catch(e){}
   var _auj = todayISO();
   try{ facturesParcAGerer().forEach(function(x){ out.push(x); }); }catch(e){}   /* patch 179 : la facturation du parc aux dates du contrat (facturesParcSuivi) */
+  try{ if(typeof comptaAGerer === "function") comptaAGerer().forEach(function(x){ out.push(x); }); }catch(e){}   /* patch 248 : le 10, le mois d'avant non clôturé ; un dossier de la comptable en échec */
   (DB.a1execreports || []).forEach(function(r){ var st = typeof a1ExecStatus === "function" ? a1ExecStatus(r) : r.status; if(st === "valide" && !r.sentAt) out.push({ categorie: "parc-rapport", nature: "livrable", clientId: r.clientId, libelle: "Rapport validé, pas encore envoyé — " + (r.ref || ""), detail: "", go: "a1suivi" }); });
   (DB.incidents || []).forEach(function(x){ if(x.status !== "traite") out.push({ categorie: "alerte", nature: "alerte", clientId: x.clientId || "", libelle: "Signalement à traiter — " + (x.clientName || clientName(x.clientId)) + " : " + (x.type || "événement"), detail: String(x.desc || "").slice(0, 100), go: "recos" }); });
   (DB.courrier || []).slice(-50).forEach(function(e){ if(e.sens === "sortant" && e.resultat === "echec") out.push({ categorie: e.categorie, nature: "alerte", clientId: e.clientId, libelle: "Envoi en échec — " + (e.subject || COURRIER_FLUX[e.categorie].lib), detail: e.detail, go: "courrier" }); });
@@ -16577,8 +17169,8 @@ function mailSignatureHtml() {
     + ligne("&#9993;", d.email ? '<a href="mailto:' + esc(d.email) + '" style="color:' + N + ';text-decoration:none">' + esc(d.email) + '</a>' : "")
     + ligne("&#9743;", d.tel ? '<a href="tel:' + esc(String(d.tel).replace(/[^+0-9]/g, "")) + '" style="color:' + N + ';text-decoration:none">' + esc(d.tel) + '</a>' : "")
     + ligne("&#9679;", esc(d.adr)) + '</table>';
-  var rangs = liens.length ? '<table cellpadding="0" cellspacing="0" border="0"><tr><td style="padding-bottom:7px">' + liens[0] + '</td><td style="padding-bottom:7px;padding-left:12px">' + (liens[1] || "") + '</td></tr>'
-    + (liens[2] ? '<tr><td style="padding-bottom:7px">' + liens[2] + '</td><td></td></tr>' : '') + '</table>' : "";
+  var rangs = liens.length ? '<table cellpadding="0" cellspacing="0" border="0">' + liens.map(function (l) { return '<tr><td style="padding-bottom:4px;font-size:10px;' + G + '">' + l + '</td></tr>'; }).join("")
+    + '</table>' : "";   /* patch 248b : les liens l'un sous l'autre, alignés à gauche, au rythme des coordonnées */
   var bande = (d.devise || site) ? '<div style="background:' + N + ';padding:11px 20px;' + G + ';font-size:13px;letter-spacing:0.06em;color:#fff">' + (site ? '<a href="' + esc(site) + '" style="color:#fff;text-decoration:none" target="_blank">' : '') + esc(d.devise)
     + (site ? ' &nbsp;<span style="color:' + O + ';font-weight:bold;letter-spacing:0.08em">' + esc(nomSite) + ' &rarr;</span></a>' : '') + '</div>' : "";
   return '<div data-signature="bsm" style="margin:18px 0 12px;line-height:normal;text-align:left"><div style="display:inline-block;max-width:100%;vertical-align:top">'
@@ -20416,7 +21008,10 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
-  { v: "6.100.68", le: "2026-12-16", quoi: "Devis R5 : deux formules au choix, forfait mensuel moyen ou phases au tarif jour, en ariary avec l’équivalent euro, frais de province. Rapport R5 limité aux volets de la mission.", ou: "Fiche client : « Devis gouvernance des risques » · fenêtre du rapport R5 : « Volets de la mission »", verif: "Fais un devis Accompagnement R5 « Par phases » en ariary : les phases, l’acompte et le taux s’impriment. Coche Sûreté-sécurité dans le rapport R5 : l’encadré du périmètre apparaît.", aller: "clients" },
+  { v: "6.100.71", le: "2026-12-17", quoi: "Devis R5 en deux formules (forfait mensuel ou phases au tarif jour), en ariary avec l’équivalent euro et les frais de province ; rapport R5 par volet.", ou: "Fiche client : « Devis gouvernance des risques » · fenêtre du rapport R5 : « Volets de la mission »", verif: "Un devis R5 « Par phases » en ariary imprime ses phases, son acompte et son taux. Coche Sûreté-sécurité dans le rapport R5 : l’encadré du périmètre apparaît.", aller: "clients" },
+  { v: "6.100.70", le: "2026-12-17", quoi: "Pour la comptable : le dossier du mois et la rémunération du gérant portent ta signature ; dans toute signature, les liens s’alignent l’un sous l’autre.", ou: "Trésorerie · carte « Pour la comptable » ; l’envoi d’une rémunération du gérant payée ; la signature sous tout courriel", verif: "Envoie le dossier d’un mois à ta propre adresse : « Bien cordialement, », ta signature et ses trois liens l’un sous l’autre, puis la ligne grise.", aller: "budget" },
+  { v: "6.100.69", le: "2026-12-17", quoi: "Trésorerie : la carte « Pour la comptable » sort les pièces du mois en PDF et en Excel ; le dossier part seul chez elle à la clôture du mois.", ou: "Trésorerie · carte « Pour la comptable », sous la clôture mensuelle ; la fenêtre de clôture ; ⚙ Barème et cotisations renvoie à la carte", verif: "Choisir un mois et une entité : cinq documents en PDF et en Excel ; la comptable renseignée, clôturer un mois : son dossier part par le pont Google.", aller: "budget" },
+  { v: "6.100.68", le: "2026-12-17", quoi: "Fiches de paie : la rémunération du gérant payée part seule chez la comptable, en PDF ; deux rappels de l’IRCM entrent dans l’agenda et sur le téléphone.", ou: "Équipe du cabinet · Fiches de paie : ⚙ Barème et cotisations (adresse de la comptable), colonne État ; l’Agenda (direction seulement)", verif: "Une fiche du gérant marquée payée part chez la comptable ; l’agenda reçoit deux rappels, cinq jours et la veille du 15 ; « IRCM versé… » les éteint.", aller: "rh" },
   { v: "6.100.67", le: "2026-12-15", quoi: "Courriels : la signature tient sur un téléphone et se règle dans les Paramètres ; un prospect ne reçoit plus le lien de signalement.", ou: "Paramètres : « Signature des courriels » · tout courriel envoyé à un client", verif: "Ouvre les Paramètres : le bloc « Signature des courriels » montre l’aperçu. Envoie-toi un devis et lis-le sur ton téléphone : le message garde sa taille.", aller: "clients" },
   { v: "6.100.66", le: "2026-12-15", quoi: "Chaque courriel envoyé à un client porte ta signature : nom, fonction, coordonnées et liens du cabinet.", ou: "Tout courriel envoyé à un client depuis le Cockpit : devis, contrat, facture, rapport, relance", verif: "Envoie un devis à ta propre adresse : sous « Bien cordialement, », la signature de ta boîte, puis les liens de l’espace du client.", aller: "clients" },
   { v: "6.100.65", le: "2026-12-15", quoi: "Le courriel d’un contrat joint le contrat et chacune de ses annexes communes dans son propre PDF.", ou: "Fiche d’un client : « Le client accepte », puis « Envoyer » ou « Renvoyer » sur la carte Démarrage", verif: "Le courriel du contrat porte cinq PDF : le contrat, puis les annexes 1, 2, 3 et 5. Le contrat archivé reste d’un seul tenant.", aller: "clients" },
