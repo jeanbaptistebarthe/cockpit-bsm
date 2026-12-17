@@ -869,9 +869,9 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.77";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.79";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
-var BSM_MODE_DEV = false;                   // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
+var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
                                             //   Remettre à false avant toute publication : build.js REFUSE de publier tant que c'est true.
 const APP_VERSION_DATE = "17 décembre 2026";
@@ -1035,8 +1035,8 @@ function defaultDB(){
     clients:[], events:[], transactions:[],
     missions:[], risks:[], recommendations:[],
     revues:[],   /* patch 220 : les revues de risques, une collection à part de la méthode R5 */
-    revuesGroupes:[],
-    formFiches:[], formSessions:[], provJours:[],   /* v6.100.69 : volet Formation (fiches versionnées, sessions) */   /* patch 220, lot 220f : les devis groupés des revues de risques, un devis pour plusieurs sites */
+    revuesGroupes:[],   /* patch 220, lot 220f : les devis groupés des revues de risques, un devis pour plusieurs sites */
+    formFiches:[], formSessions:[], provJours:[],   /* v6.100.69 : volet Formation (fiches versionnées, sessions) */
     employees:[], recruitments:[], leaves:[], activities:[], documents:[], playbooks:[], aiMemory:[], aiChat:[],
     users:[], activityLog:[], notifications:[], moneyRequests:[], investments:[], decisions:[],
     a1vehicles:[], a1logs:[], a1gensets:[], a1genlogs:[], a1offers:[], a1gpslogs:[], a1invoices:[], a1specs:[], a1docs:[], a1maint:[], a1peaks:[], a1orphans:[], directives:[],
@@ -3038,7 +3038,7 @@ async function bsmClientMail(payload){ try{ payload=mailRolePoser(payload); }cat
     let foot="";
     const durl=(pc&&purl&&clientParcAccesOuvert(pc)&&typeof lienDirection==="function"&&String(payload.to||"").trim().toLowerCase()===String(pc.contactEmail||"").trim().toLowerCase())?lienDirection(pc.id):"";   // patch 113 : au dirigeant seul, ses deux espaces
     if(durl) foot+='<div style="max-width:820px;margin:16px auto 0;padding:10px 14px;border-top:1px solid #E5E7EB;font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center">🖥 <b>Votre espace dirigeant</b> — rapports, plan d\'entretien, suivi des maintenances, ce que votre équipe a noté : <a href="'+durl+'" style="color:#0D1F45;font-weight:bold">Ouvrir mon espace</a><br>👥 <b>Le portail de vos équipes</b> — compteur et pleins du mois, contrôle du mois, entretiens, dépôts de documents : <a href="'+purl+'" style="color:#0D1F45;font-weight:bold">Ouvrir le portail</a> — ce lien est à transmettre à vos équipes.</div>';
-    else if(purl) foot+='<div style="max-width:820px;margin:16px auto 0;padding:10px 14px;border-top:1px solid #E5E7EB;font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center">📕 Vos fiches réflexes et procédures d\'urgence sont disponibles à tout moment : <a href="'+purl+'" style="color:#0D1F45;font-weight:bold">Accéder à mon espace BSM</a> — toujours à jour, sans fichier à conserver.</div>';
+    else if(purl) foot+=mailPiedEquipeHtml(purl, pc);   /* patch 256, puis 258 : à qui n'est pas le dirigeant, le lien de l'espace de l'équipe ; il ne dit que ce qui est ouvert */
     if(iurl && mailSignalementVoulu(pc) /* patch 252 : ni un prospect, ni un demandeur, tant que rien n'est signé */) foot+='<div style="max-width:820px;margin:'+(purl?'6px':'16px')+' auto 0;padding:10px 14px;'+(purl?'':'border-top:1px solid #E5E7EB;')+'font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center">🚨 Un événement s\'est produit (vol, panne, accident, constat…) ? <a href="'+iurl+'" style="color:#C0392B;font-weight:bold">Signalez-le à BSM en 2 minutes</a> — nous sommes alertés immédiatement et corrigeons pour la suite.</div>';
     if(foot && payload.html) payload=Object.assign({}, payload, { html: payload.html+foot });
   }catch(_e){}
@@ -7561,7 +7561,7 @@ function revuesListeClientsHtml() {   // v6.100.69 : l'écran des revues cliente
       var verse = (DB.risks || []).some(function (x) { return x && x.revueId === r.id; }) || (DB.recommendations || []).some(function (x) { return x && x.revueId === r.id; });
       return '<tr><td><b>' + esc(m.site || "Site à nommer") + '</b><div class="hint">' + esc(r.ref || "") + '</div></td><td>' + (r.clientId ? clientLink(r.clientId) : "") + (r.secteur ? '<div>' + r5SecteurBadge(r) + '</div>' : "") + '</td><td style="white-space:nowrap">' + (m.date ? frDate(m.date) : "") + '</td>'
         + '<td>' + b.rens + " / " + b.total + '<div class="hint">' + esc(M.grillesActives(r).map(function (g) { return g.court; }).join(", ")) + '</div></td><td>' + niveau + '</td>'
-        + '<td>' + (verse ? '<span class="badge b-green">Versée</span>' : '<span class="badge b-grey">À verser</span>') + '</td>'
+        + '<td>' + (verse ? '<span class="badge b-green">Versée</span>' : '<span class="badge b-grey">À verser</span>') + '<div style="margin-top:3px"><a class="clink" style="font-size:12px;white-space:nowrap" href="#" onclick="revuesVerser(\'' + id + '\');return false">' + (verse ? "Verser à nouveau" : "Verser au diagnostic R5") + '</a></div></td>'   /* patch 258 : la liste disait « À verser » sans offrir le geste */
         + '<td style="text-align:right;white-space:nowrap"><button class="cta sm" onclick="revuesOuvrir(\'' + id + '\')">Ouvrir</button> <button class="cta ghost sm" onclick="revuesDocument(\'' + id + '\',false)">Rapport</button> <button class="iconbtn del" onclick="revuesSupprimer(\'' + id + '\')" title="Supprimer la revue">✕</button></td></tr>';
     }).join("") + '</tbody></table></div>';
 }
@@ -10057,7 +10057,7 @@ function depensesBarreHtml() {
   return '<select class="chip" style="padding:6px 8px" title="Période du relevé" onchange="window.__depPeriode=this.value;renderBudget()">'
     + depensesPeriodes().map(function (o) { return '<option value="' + o.k + '"' + (o.k === p ? ' selected' : '') + '>' + esc(o.lib) + '</option>'; }).join("") + '</select>'
     + '<button class="cta ghost sm" onclick="printDepenses()" title="Les dépenses payées de la période, à imprimer ou à enregistrer en PDF">🖨 Relevé des dépenses</button>'
-    + '<button class="cta ghost sm" onclick="exportDepensesCSV()" title="Le même relevé pour Excel">⬇ Excel</button>';
+    + '<button class="cta ghost sm" onclick="exportDepensesCSV()" title="Le même relevé pour Excel">⬇ Excel</button>' + jaBoutonHtml();   /* patch 255 : le justificatif d’achats */
 }
 function depensesPiecesHintHtml() {
   var p = depPeriode(), L = depensesPayees(p), n = L.filter(function (t) { return !String(t.pieceNo || "").trim(); }).length;
@@ -10094,6 +10094,298 @@ function financesRemiseAZeroAppliquer(n) {
   if (typeof logEvent === "function") logEvent("action", "Remise à zéro des finances : " + n.tx + " mouvement(s), " + n.rec + " récurrent(s), " + n.dem + " demande(s), " + n.clos + " clôture(s)", true);
   save(); closeModal(); refreshAll();
   toast("↺ Finances remises à zéro — " + n.tx + " mouvement(s), " + n.rec + " récurrent(s). Annulable (↩), copie en corbeille 30 jours.");
+}
+/* ===== JUSTIFICATIF D’ACHATS ET SOLVABILITÉ, POUR UNE BANQUE OU UN FOURNISSEUR (patch 255, 17/12/2026)
+   JB, 17/12/2026 : « je veux aussi pouvoir sortir des PDF comptabilité mois/mois ou sur plusieurs mois pour justifier auprès de la
+   banque ou d’un fournisseur pour des achats, il faut que ça soit limité à ce que peut voir le fournisseur, pas le résultat des
+   comptes, c’est personnel à l’entreprise », puis « c’est aussi pour la solvabilité, pour un achat sur plusieurs mois ». Planche
+   maquettes/comptabilite/planche_justificatif_achats validée le même jour : « oui code-le comme sur la planche ».
+   1. La carte « Dépenses internes » du Budget a un bouton « Justificatif d’achats » (direction). Sa fenêtre choisit le document,
+      le destinataire (une banque, un fournisseur), l’entité, les mois, un PDF ou un PDF par mois.
+   2. Le relevé des achats : les dépenses payées de l’entité, à leur date de paiement. La nature (la catégorie) remplace le libellé,
+      qui peut nommer un client ou une mission. Pour une banque : tous les fournisseurs, ou ceux qu’on garde cochés, un sous-total
+      par mois. Pour un fournisseur : les siens seulement, sans colonne « Fournisseur ».
+   3. La solvabilité : les paiements aux fournisseurs en totaux par mois sur les derniers mois clos, les achats échus non payés (une
+      dépense prévue dont la date est passée), l’achat envisagé s’il est saisi. Aucun nom de fournisseur.
+   4. Jamais : la paie et les primes, les charges et taxes (l’IRCM y est), le logement de fonction, les dons ; ni ventes, ni clients,
+      ni trésorerie, ni résultat. Au bas de chaque document : « Certifié exact », le lieu, la date, la signature et le cachet.
+   5. Le PDF : la fenêtre d’impression du Cockpit, le fichier déjà nommé (Achats_2026-09_BSM-AC.pdf) ; un PDF par mois : « Suivant ». */
+var JA_EXCLUES = ["Salaires", "Primes & indemnités", "Charges & taxes", "Logement de fonction", "Dons"];
+var JA_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+var JA_NOMBRES = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze"];
+var JA_CV = "Un achat en devise est compté au taux de change noté avec la dépense. ";
+var JA_CSS = ".jad{font-family:Arial,Helvetica,sans-serif;color:#1F2937;font-size:11px;line-height:1.45;max-width:780px;margin:0 auto;padding:26px 32px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.jad .jad-tete{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;border-bottom:2px solid #0E2438;padding-bottom:10px;margin-bottom:18px}.jad .jad-nom{font-family:Georgia,'Times New Roman',serif;font-size:15px;font-weight:700;letter-spacing:.08em;color:#0E2438}.jad .jad-id{text-align:right;font-size:9.5px;color:#6B7280;line-height:1.55}.jad h1{font-family:Georgia,'Times New Roman',serif;font-size:19px;font-weight:600;color:#0E2438;margin:0 0 3px}.jad .jad-sous{font-size:10.5px;color:#6B7280;margin-bottom:12px}.jad table{width:100%;border-collapse:collapse;margin:4px 0 10px}.jad thead{display:table-header-group}.jad th{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6B7280;text-align:left;padding:5px 6px;border-bottom:1px solid #D1D5DB}.jad td{padding:5px 6px;border-bottom:1px solid #ECEEF1;vertical-align:top}.jad tr{break-inside:avoid;page-break-inside:avoid}.jad .n{text-align:right;white-space:nowrap}.jad tr.mois td{background:#F3F1EA;font-weight:700;color:#0E2438}.jad tr.st td{background:#FAFAF7;color:#374151}.jad tr.tot td{background:#0E2438;color:#fff;font-weight:700;border-bottom:none;padding:0}.jad .jad-totl{display:flex;justify-content:space-between}.jad .jad-totl span{box-sizing:border-box;padding:5px 6px}.jad .jad-phrase{font-size:11px;color:#374151;margin:10px 0}.jad .jad-ach{margin:10px 0;border:1px solid #E5E1D6;background:#FAF8F2;border-radius:6px;padding:8px 10px;font-size:10.5px}.jad .jad-ach b{color:#0E2438}.jad .jad-bas{font-size:9.5px;color:#6B7280;margin:10px 0 0}.jad .jad-sig{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:24px;font-size:11px;break-inside:avoid;page-break-inside:avoid}.jad .jad-ligne{width:230px;border-top:1px solid #9CA3AF;text-align:center;font-size:9.5px;color:#6B7280;padding-top:4px;margin-top:34px}@page{size:A4;margin:14mm}@media print{.jad{padding:0}}";
+var JA_ETAT = null;
+
+/* ---- les outils : mois, nombres, noms de fichier ---- */
+function jaCle(s) { return String(s || "").trim().toLowerCase(); }
+function jaMaj(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
+function jaNb(v) { return Math.round(+v || 0).toLocaleString("fr-FR"); }
+function jaSigle(c) { return c === "MGA" ? "Ar" : (c === "USD" ? "$" : (c === "EUR" ? "€" : String(c || ""))); }
+function jaEnDevise(c) { return c === "MGA" ? "montants en ariary" : "montants en " + String(curName(c)).toLowerCase(); }
+function jaAchats(n) { return n + " achat" + (n > 1 ? "s" : ""); }
+function jaNombre(n) { return JA_NOMBRES[n] || String(n); }
+function jaCode(e) { return e === "bsmgroup" ? "BSM-Group" : "BSM-AC"; }
+function jaNomEntite(e) { return e === "bsmgroup" ? "BSM Group" : ((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting"); }
+function jaSlug(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "Fournisseur"; }
+function jaMoisCourant() { return todayISO().slice(0, 7); }
+function jaMoisAvance(mk, k) {
+  var y = +String(mk).slice(0, 4), m = +String(mk).slice(5, 7) - 1 + (k || 0);
+  y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+  return y + "-" + (m < 9 ? "0" : "") + (m + 1);
+}
+function jaMoisListe(du, au) { var out = [], k = du; while (k <= au && out.length < 60) { out.push(k); k = jaMoisAvance(k, 1); } return out; }
+function jaMoisNom(mk) { return JA_MOIS[+String(mk).slice(5, 7) - 1] || ""; }
+function jaMoisLib(mk) { return jaMoisNom(mk) + " " + String(mk).slice(0, 4); }
+function jaDe(mot) { return (/^[aeiouyàâéèêîôû]/i.test(mot) ? "d’" : "de ") + mot; }
+function jaDeA(du, au) {
+  if (du === au) return jaMoisLib(du);
+  return jaDe(jaMoisNom(du) + (du.slice(0, 4) !== au.slice(0, 4) ? " " + du.slice(0, 4) : "")) + " à " + jaMoisLib(au);
+}
+function jaDernierJour(mk) { return new Date(Date.UTC(+String(mk).slice(0, 4), +String(mk).slice(5, 7), 0)).getUTCDate(); }
+function jaDuAu(du, au) {
+  if (du === au) return jaMaj(jaMoisLib(du));
+  return "Du 1er " + jaMoisNom(du) + (du.slice(0, 4) !== au.slice(0, 4) ? " " + du.slice(0, 4) : "") + " au " + jaDernierJour(au) + " " + jaMoisLib(au);
+}
+function jaJJMM(d) { d = String(d || ""); return d.slice(8, 10) + "/" + d.slice(5, 7); }
+function jaMoisChoix() { var out = [], k = jaMoisCourant(); for (var i = 0; i < 24; i++) { out.push([k, jaMaj(jaMoisLib(k))]); k = jaMoisAvance(k, -1); } return out; }
+
+/* ---- les achats : payés, de l’entité, hors paie, taxes, logement de fonction et dons ---- */
+function jaEstAchat(t) { return !!t && t.sens === "sortant" && JA_EXCLUES.indexOf(t.category) < 0; }
+function jaDeEntite(t, e) { return (t.entity || "bsmac") === e; }
+function jaTri(a, b) { return String(a.date || "").localeCompare(String(b.date || "")) || jaCle(a.supplier).localeCompare(jaCle(b.supplier)) || String(a.pieceNo || "").localeCompare(String(b.pieceNo || "")); }
+function jaPayes(e, du, au) {
+  return (DB.transactions || []).filter(function (t) { var m = String(t.date || "").slice(0, 7); return jaEstAchat(t) && t.status === "realise" && jaDeEntite(t, e) && m.length === 7 && m >= du && m <= au; }).sort(jaTri);
+}
+/* Un achat échu non payé : une dépense prévue de l’entité dont l’échéance (ou la date) est passée. */
+function jaEchus(e) {
+  var j = todayISO();
+  return (DB.transactions || []).filter(function (t) { var d = String(t.dueDate || t.date || "").slice(0, 10); return jaEstAchat(t) && t.status === "prevu" && jaDeEntite(t, e) && d.length === 10 && d < j; }).sort(jaTri);
+}
+function jaSomme(L) { return L.reduce(function (s, t) { return s + (+txDefault(t) || 0); }, 0); }
+function jaFournisseurs(P) {
+  var vus = {};
+  P.forEach(function (t) { var k = jaCle(t.supplier); if (!vus[k]) vus[k] = { cle: k, nom: String(t.supplier || "").trim(), n: 0 }; vus[k].n++; });
+  return Object.keys(vus).map(function (k) { return vus[k]; }).sort(function (a, b) { return (a.cle ? 0 : 1) - (b.cle ? 0 : 1) || a.nom.localeCompare(b.nom, "fr"); });
+}
+function jaFournisseurChoisi(S, F) {
+  var nommes = F.filter(function (f) { return f.cle; }), k = jaCle(S.fournisseur);
+  return nommes.filter(function (f) { return f.cle === k; })[0] || nommes[0] || null;
+}
+function jaRetenus(S) {
+  var P = jaPayes(S.e, S.du, S.au), F = jaFournisseurs(P), f = S.pour === "fournisseur" ? jaFournisseurChoisi(S, F) : null;
+  var L = S.pour === "fournisseur" ? (f ? P.filter(function (t) { return jaCle(t.supplier) === f.cle; }) : []) : P.filter(function (t) { return !S.exclus[jaCle(t.supplier)]; });
+  return { P: P, F: F, f: f, L: L };
+}
+function jaPaiement(t, dc) { var m = String(t.method || "").trim() || "—"; return (t.currency || dc) !== dc ? m + " · " + jaNb(t.amount) + " " + jaSigle(t.currency) : m; }
+function jaPeriodeSolva(S) { var au = jaMoisAvance(jaMoisCourant(), -1); return { du: jaMoisAvance(au, -((+S.solva || 6) - 1)), au: au }; }
+function jaSolvabilite(e, du, au) {
+  var mois = jaMoisListe(du, au), P = jaPayes(e, du, au), E = jaEchus(e), total = jaSomme(P);
+  var lignes = mois.map(function (mk) {
+    var p = P.filter(function (t) { return String(t.date).slice(0, 7) === mk; }), x = E.filter(function (t) { return String(t.dueDate || t.date).slice(0, 7) === mk; });
+    return { mk: mk, n: p.length, total: jaSomme(p), echus: x.length, echusTotal: jaSomme(x) };
+  });
+  return { e: e, du: du, au: au, mois: lignes, n: P.length, total: total, moyenne: mois.length ? total / mois.length : 0, echus: E, echusTotal: jaSomme(E), dc: DB.meta.defaultCurrency };
+}
+function jaAchatTexte(A) {
+  A = A || {};
+  var o = String(A.objet || "").trim(), m = Math.round(+A.montant || 0), n = Math.floor(+A.n || 0), d = /^\d{4}-\d{2}$/.test(String(A.debut || "")) ? String(A.debut) : "", sig = jaSigle(DB.meta.defaultCurrency);
+  if (!o && !(m > 0)) return "";
+  var s = (o || "Achat") + (m > 0 ? ", " + jaNb(m) + " " + sig : "");
+  if (n > 1) s += ", en " + n + " mensualités" + (m > 0 ? " de " + jaNb(m / n) + " " + sig : "");
+  if (d) s += n > 1 ? ", " + jaDeA(d, jaMoisAvance(d, n - 1)) : ", à partir " + jaDe(jaMoisLib(d));
+  return s + ".";
+}
+
+/* ---- les documents : une page, son en-tête, son bas « Certifié exact » ---- */
+function jaPage(e, titre, sous, corps, pied) {
+  var s = (typeof docIdentity === "function") ? docIdentity() : {}, id = "";
+  if (e === "bsmac") id = esc([s.rs, s.adr].filter(Boolean).join(" · ")) + ((s.nif || s.stat) ? "<br>NIF " + esc(s.nif || "—") + " · STAT " + esc(s.stat || "—") : "");
+  return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>' + esc(titre) + '</title><style>' + JA_CSS + '</style></head><body><div class="jad">'
+    + '<div class="jad-tete"><div class="jad-nom">' + esc(jaNomEntite(e).toUpperCase()) + '</div>' + (id ? '<div class="jad-id">' + id + '</div>' : "") + '</div>'
+    + '<h1>' + esc(titre) + '</h1><div class="jad-sous">' + esc(sous) + '</div>' + corps + '<p class="jad-bas">' + esc(pied) + '</p>'
+    + '<div class="jad-sig"><div>Fait à Antananarivo, le ' + esc(frDate(todayISO())) + '<br><b>Certifié exact</b></div><div class="jad-ligne">Signature et cachet</div></div></div></body></html>';
+}
+function jaReleveTable(mois, L, nom) {
+  var dc = DB.meta.defaultCurrency, groupes = !nom && mois.length > 1, nc = nom ? 5 : 6, corps = "";
+  var tetes = ["Date"].concat(nom ? [] : ["Fournisseur"]).concat(["Nature", "N° de pièce", "Paiement", "Montant"]);
+  var ligne = function (t) {
+    return '<tr><td>' + esc(groupes ? jaJJMM(t.date) : frDate(t.date)) + '</td>' + (nom ? "" : '<td>' + esc(String(t.supplier || "").trim() || "—") + '</td>')
+      + '<td>' + esc(t.category || "—") + '</td><td>' + esc(String(t.pieceNo || "").trim() || "—") + '</td><td>' + esc(jaPaiement(t, dc)) + '</td><td class="n">' + jaNb(txDefault(t)) + '</td></tr>';
+  };
+  if (groupes) mois.forEach(function (mk) {
+    var M = L.filter(function (t) { return String(t.date).slice(0, 7) === mk; });
+    if (M.length) corps += '<tr class="mois"><td colspan="' + nc + '">' + esc(jaMaj(jaMoisLib(mk))) + '</td></tr>' + M.map(ligne).join("")
+      + '<tr class="st"><td colspan="' + (nc - 1) + '">Sous-total ' + esc(jaMoisNom(mk)) + ' · ' + jaAchats(M.length) + '</td><td class="n">' + jaNb(jaSomme(M)) + '</td></tr>';
+  });
+  else corps = L.map(ligne).join("");
+  var lib = nom ? "Total payé à " + nom : (mois.length > 1 ? "Total de la période" : "Total " + jaDe(jaMoisLib(mois[0])));
+  return '<table><thead><tr>' + tetes.map(function (h, i) { return '<th' + (i === nc - 1 ? ' class="n"' : "") + '>' + esc(h) + '</th>'; }).join("") + '</tr></thead><tbody>' + corps
+    + '<tr class="tot"><td colspan="' + nc + '"><div class="jad-totl"><span>' + esc(lib + " · " + jaAchats(L.length)) + '</span><span class="n">' + jaNb(jaSomme(L)) + ' ' + jaSigle(dc) + '</span></div></td></tr></tbody></table>';   /* une seule cellule : pas de filet blanc entre deux fonds bleus */
+}
+function jaDocReleve(e, mois, L, nom, fichier) {
+  var dc = DB.meta.defaultCurrency, cv = L.some(function (t) { return (t.currency || dc) !== dc; }), qui = jaNomEntite(e);
+  var titre = "Relevé des achats payés" + (nom ? " à " + nom : ""), per = jaDuAu(mois[0], mois[mois.length - 1]);
+  var pied = nom ? "Achats payés à " + nom + " par " + qui + ", à leur date de paiement, avec le n° de sa pièce. " + (cv ? JA_CV : "") + "Ce relevé ne comprend que les achats faits chez " + nom + "."
+    : "Achats payés par " + qui + ", à leur date de paiement, avec le n° de la pièce du fournisseur. " + (cv ? JA_CV : "") + "Ce relevé ne présente que des achats.";
+  return { titre: titre + " — " + per + " · " + entityShort(e), fichier: fichier, n: L.length, total: jaSomme(L), html: jaPage(e, titre, per + " · " + entityShort(e) + " · " + jaEnDevise(dc), jaReleveTable(mois, L, nom), pied) };
+}
+function jaDocSolva(S) {
+  var p = jaPeriodeSolva(S), X = jaSolvabilite(S.e, p.du, p.au), sig = jaSigle(X.dc), nm = X.mois.length, ech = 0, echT = 0;
+  if (!X.n) return [];
+  X.mois.forEach(function (m) { ech += m.echus; echT += m.echusTotal; });
+  var cell = function (k, v, avecSigle) { return k ? k + " · " + jaNb(v) + (avecSigle ? " " + sig : "") : "aucun"; };
+  var lg = [31, 21, 24, 24], bout = function (i, v) { return '<span' + (i ? ' class="n"' : "") + ' style="width:' + lg[i] + '%">' + v + '</span>'; };
+  var table = '<table style="table-layout:fixed"><colgroup>' + lg.map(function (w) { return '<col style="width:' + w + '%">'; }).join("") + '</colgroup><thead><tr><th>Mois</th><th class="n">Achats payés</th><th class="n">Montant payé</th><th class="n">Échus non payés</th></tr></thead><tbody>'
+    + X.mois.map(function (m) { return '<tr><td>' + esc(jaMaj(jaMoisLib(m.mk))) + '</td><td class="n">' + m.n + '</td><td class="n">' + jaNb(m.total) + '</td><td class="n">' + cell(m.echus, m.echusTotal) + '</td></tr>'; }).join("")
+    + '<tr class="tot"><td colspan="4"><div class="jad-totl">' + bout(0, esc(jaMaj(jaNombre(nm)) + " mois")) + bout(1, X.n) + bout(2, jaNb(X.total) + " " + sig) + bout(3, cell(ech, echT, true)) + '</div></td></tr></tbody></table>';   /* une seule cellule, des colonnes fixes : les totaux sous leurs colonnes, sans filet blanc */
+  var phrase = "En " + jaNombre(nm) + " mois, " + jaNomEntite(S.e) + " a payé " + jaAchats(X.n) + " à ses fournisseurs, pour " + jaNb(X.total) + " " + sig + (nm > 1 ? ", soit " + jaNb(X.moyenne) + " " + sig + " en moyenne par mois" : "") + ". Au " + frDate(todayISO()) + ", "
+    + (X.echus.length ? (X.echus.length > 1 ? X.echus.length + " achats arrivés à échéance restent à payer" : "1 achat arrivé à échéance reste à payer") + ", pour " + jaNb(X.echusTotal) + " " + sig + "." : "aucun achat arrivé à échéance n’est resté impayé.");
+  var a = jaAchatTexte(S.achat), titre = "Historique des paiements aux fournisseurs", per = jaMaj(jaDeA(p.du, p.au));
+  var corps = table + '<p class="jad-phrase">' + esc(phrase) + '</p>' + (a ? '<div class="jad-ach"><b>Achat envisagé</b> · ' + esc(a) + '</div>' : "");
+  var pied = "Totaux tirés de la comptabilité de " + entityShort(S.e) + " : achats payés, à leur date de paiement. Ce document ne présente ni le chiffre d’affaires, ni le résultat, ni le détail des fournisseurs.";
+  return [{ titre: titre + " — " + per + " · " + entityShort(S.e), fichier: "Solvabilite_" + p.du + "_a_" + p.au + "_" + jaCode(S.e) + ".pdf", n: X.n, total: X.total, html: jaPage(S.e, titre, per + " · " + entityShort(S.e) + " · " + jaEnDevise(X.dc), corps, pied) }];
+}
+function jaDocuments() {
+  var S = jaEtat(), code = jaCode(S.e);
+  if (S.doc === "solva") return jaDocSolva(S);
+  var R = jaRetenus(S);
+  if (!R.L.length) return [];
+  var nom = R.f ? R.f.nom : "", suf = nom ? "_" + jaSlug(nom) : "";
+  if (S.decoupage === "mois") return jaMoisListe(S.du, S.au).map(function (mk) {
+    var M = R.L.filter(function (t) { return String(t.date).slice(0, 7) === mk; });
+    return M.length ? jaDocReleve(S.e, [mk], M, nom, "Achats_" + mk + "_" + code + suf + ".pdf") : null;
+  }).filter(Boolean);
+  return [jaDocReleve(S.e, jaMoisListe(S.du, S.au), R.L, nom, "Achats_" + (S.du === S.au ? S.du : S.du + "_a_" + S.au) + "_" + code + suf + ".pdf")];
+}
+
+/* ---- la fenêtre : le document, pour qui, l’entité, les mois, le découpage ---- */
+function jaEtat() {
+  if (!JA_ETAT) {
+    var au = jaMoisAvance(jaMoisCourant(), -1);
+    JA_ETAT = { doc: "releve", pour: "banque", e: (typeof entityFilter !== "undefined" && entityFilter) || "bsmac", du: jaMoisAvance(au, -2), au: au, solva: 6, fournisseur: "", exclus: {}, ouvert: false, decoupage: "un", achat: { objet: "", montant: "", n: "", debut: "" }, docs: [], i: 0, imprimer: false };
+  }
+  return JA_ETAT;
+}
+function jaBoutonHtml() {
+  if (typeof isDirection === "function" && !isDirection()) return "";
+  return '<button class="cta ghost sm" onclick="openJustificatif()" title="Les achats payés, pour une banque ou un fournisseur, ou l’historique des paiements pour la solvabilité ; jamais le résultat, les ventes ni la paie">📄 Justificatif d’achats</button>';
+}
+function openJustificatif() {
+  if (typeof isDirection === "function" && !isDirection()) { toast("🔒 Le justificatif d’achats est réservé à la direction."); return; }
+  JA_ETAT = null; jaEtat(); jaRendre();
+}
+function jaRendre() { openModal(jaFenetreHtml(), "compact"); }
+function jaChoisir(cle, v) {
+  var S = jaEtat();
+  S[cle] = cle === "solva" ? (+v || 6) : v;
+  if (cle === "e") { S.fournisseur = ""; S.exclus = {}; }
+  if ((cle === "du" || cle === "au") && S.du > S.au) { var x = S.du; S.du = S.au; S.au = x; }
+  jaRendre();
+}
+function jaCocher(el) { var S = jaEtat(), k = el.getAttribute("data-f") || ""; if (el.checked) delete S.exclus[k]; else S.exclus[k] = true; S.ouvert = true; jaRendre(); }
+function jaOuvert(o) { jaEtat().ouvert = !!o; }
+function jaAchat(cle, v) {
+  var S = jaEtat(), el = document.getElementById("ja-achat");
+  S.achat[cle] = v;
+  if (el) el.textContent = jaAchatTexte(S.achat) || "L’achat paraît en bas du document, tel que tu l’écris.";
+}
+function jaFournisseursHtml(S, R) {
+  var F = R.F;
+  if (S.pour === "fournisseur") {
+    var nommes = F.filter(function (f) { return f.cle; });
+    if (!nommes.length) return '<select disabled><option>Aucun fournisseur noté sur la période</option></select>';
+    return '<select onchange="jaChoisir(\'fournisseur\',this.value)">' + nommes.map(function (f) { return '<option value="' + esc(f.nom) + '"' + (R.f && f.cle === R.f.cle ? " selected" : "") + '>' + esc(f.nom + " (" + f.n + ")") + '</option>'; }).join("") + '</select>';
+  }
+  var gardes = F.filter(function (f) { return !S.exclus[f.cle]; }).length;
+  var resume = !F.length ? "Aucun sur la période" : (gardes === F.length ? "Tous ceux de la période (" + F.length + ")" : gardes + " sur " + F.length);
+  return '<details' + (S.ouvert ? " open" : "") + ' ontoggle="jaOuvert(this.open)"><summary style="display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:9px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px">' + esc(resume) + '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style="flex:none"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:0 12px;padding:6px 4px 0;max-height:180px;overflow:auto">' + F.map(function (f) {
+      return '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0;cursor:pointer"><input type="checkbox" style="width:auto;margin:0" data-f="' + esc(f.cle) + '"' + (S.exclus[f.cle] ? "" : " checked") + ' onchange="jaCocher(this)"> '
+        + esc(f.cle ? f.nom : "Sans fournisseur noté") + ' <span style="color:var(--muted)">(' + f.n + ')</span></label>';
+    }).join("") + '</div></details>';
+}
+function jaReleveResume(S, R) {
+  var L = R.L, n = L.length, sig = jaSigle(DB.meta.defaultCurrency);
+  if (!n) return S.pour === "fournisseur" && !R.f ? "Aucun fournisseur noté sur les achats payés de cette période." : (R.P.length ? "Aucun achat retenu : coche au moins un fournisseur." : "Aucun achat payé sur cette période pour " + entityShort(S.e) + ".");
+  var sp = L.filter(function (t) { return !String(t.pieceNo || "").trim(); }).length;
+  var nm = jaMoisListe(S.du, S.au).filter(function (mk) { return L.some(function (t) { return String(t.date).slice(0, 7) === mk; }); }).length;
+  return jaAchats(n) + " payé" + (n > 1 ? "s" : "") + " · " + jaNb(jaSomme(L)) + " " + sig + "."
+    + (sp ? " " + (sp > 1 ? sp + " sans n° de pièce y paraissent" : "1 sans n° de pièce y paraît") + " avec « — » : à compléter dans le Budget avant de remettre le document." : "")
+    + (S.decoupage === "mois" ? " " + nm + " PDF, un par mois avec des achats." : "");
+}
+function jaEchusHtml(X) {
+  var E = X.echus, sig = jaSigle(X.dc);
+  if (!E.length) return "";
+  return '<div class="hint" style="margin:8px 0 0;padding:8px 10px;border:1px solid #F5C2A8;background:#FFF4EE;border-radius:8px;color:#9A3412">⚠ '
+    + esc((E.length > 1 ? E.length + " achats échus ne sont pas marqués payés" : "1 achat échu n’est pas marqué payé") + " (" + jaNb(X.echusTotal) + " " + sig + ") : le document le dira. " + (E.length > 1 ? "S’ils sont payés, marque-les" : "S’il est payé, marque-le") + " « payé » dans le Budget avant de télécharger.")
+    + '<div style="margin-top:4px">' + E.slice(0, 6).map(function (t) { return esc(frDate(String(t.dueDate || t.date).slice(0, 10)) + " · " + (t.label || t.category || "") + (t.supplier ? " · " + t.supplier : "") + " · " + jaNb(txDefault(t)) + " " + sig); }).join("<br>")
+    + (E.length > 6 ? "<br>… et " + (E.length - 6) + " autre" + (E.length > 7 ? "s" : "") : "") + '</div></div>';
+}
+function jaFenetreHtml() {
+  var S = jaEtat(), solva = S.doc === "solva", sig = jaSigle(DB.meta.defaultCurrency);
+  var seg = function (cle, v, lib) { return '<button type="button" class="' + (S[cle] === v ? "active" : "") + '" style="flex:1;white-space:nowrap;padding:8px" onclick="jaChoisir(\'' + cle + '\',\'' + v + '\')">' + esc(lib) + '</button>'; };
+  var bascule = function (cle, a, b) { return '<div class="segmented" style="display:flex;width:100%">' + seg(cle, a[0], a[1]) + seg(cle, b[0], b[1]) + '</div>'; };
+  var sel = function (cle, opts, v) { return '<select onchange="jaChoisir(\'' + cle + '\',this.value)">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(v) ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select>'; };
+  var champ = function (lib, ctl) { return '<div class="field" style="margin:0"><label>' + lib + '</label>' + ctl + '</div>'; };
+  var petit = function (lib, ctl) { return '<div class="field" style="margin:0"><label style="font-weight:400">' + lib + '</label>' + ctl + '</div>'; };
+  var ligne = function (a, b) { return '<div class="grid2" style="gap:10px;margin-bottom:10px">' + a + b + '</div>'; };   /* deux colonnes, une seule sur un petit écran (.grid2) */
+  var seul = function (a) { return '<div style="margin-bottom:10px">' + a + '</div>'; };
+  var radio = function (v, lib) { return '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0;cursor:pointer"><input type="radio" name="ja-dec" style="width:auto;margin:0"' + (S.decoupage === v ? " checked" : "") + ' onchange="jaChoisir(\'decoupage\',\'' + v + '\')"> ' + esc(lib) + '</label>'; };
+  var ent = sel("e", ENTITIES.map(function (x) { return [x[0], entityShort(x[0])]; }), S.e);
+  var h = '<span class="close" onclick="closeModal()">✕</span><h2>Justificatif d’achats</h2><div class="msub">'
+    + (solva ? "Les paiements aux fournisseurs, mois par mois, en totaux, pour appuyer un achat payé en plusieurs fois. Le même document pour une banque ou un fournisseur." : "Des achats payés, à leur date de paiement, avec le n° de la pièce du fournisseur. Un document à remettre à une banque ou à un fournisseur.") + '</div>'
+    + seul(champ("Document", bascule("doc", ["releve", "Relevé des achats"], ["solva", "Solvabilité"])));
+  if (solva) {
+    var p = jaPeriodeSolva(S), X = jaSolvabilite(S.e, p.du, p.au), A = S.achat;
+    h += ligne(champ("Entité", ent), champ("Période", sel("solva", [[3, "Les 3 derniers mois clos"], [6, "Les 6 derniers mois clos"], [12, "Les 12 derniers mois clos"]], S.solva)))
+      + '<div class="field" style="margin:0 0 6px"><label>Achat envisagé <span style="font-weight:400;color:var(--muted)">(facultatif)</span></label>'
+      + ligne(petit("Objet", '<input placeholder="Matériel informatique…" value="' + esc(A.objet) + '" oninput="jaAchat(\'objet\',this.value)">'), petit("Montant (" + esc(sig) + ")", '<input type="number" min="0" placeholder="4800000" value="' + esc(A.montant) + '" oninput="jaAchat(\'montant\',this.value)">'))
+      + ligne(petit("Mensualités", '<input type="number" min="1" placeholder="6" value="' + esc(A.n) + '" oninput="jaAchat(\'n\',this.value)">'), petit("Premier mois payé", '<input type="month" value="' + esc(A.debut) + '" oninput="jaAchat(\'debut\',this.value)">'))
+      + '<div class="hint" id="ja-achat" style="margin:0">' + esc(jaAchatTexte(A) || "L’achat paraît en bas du document, tel que tu l’écris.") + '</div></div>'
+      + '<div class="hint" style="margin:8px 0 0">' + esc(X.n ? jaAchats(X.n) + " payé" + (X.n > 1 ? "s" : "") + " " + jaDeA(p.du, p.au) + " · " + jaNb(X.total) + " " + sig + (X.echus.length ? "." : " · aucun achat échu non payé à ce jour.") : "Aucun achat payé sur ces mois : le document n’aurait rien à montrer.") + '</div>'
+      + jaEchusHtml(X);
+  } else {
+    var R = jaRetenus(S), M = jaMoisChoix();
+    h += ligne(champ("Pour", bascule("pour", ["banque", "Une banque"], ["fournisseur", "Un fournisseur"])), champ("Entité", ent))
+      + seul(champ(S.pour === "fournisseur" ? "Fournisseur" : "Fournisseurs", jaFournisseursHtml(S, R)))
+      + ligne(champ("Du", sel("du", M, S.du)), champ("Au", sel("au", M, S.au)))
+      + '<div class="field" style="margin:0 0 6px"><label>Découpage</label>' + radio("un", "Un seul PDF" + (S.pour === "banque" ? ", avec un sous-total par mois" : "")) + radio("mois", "Un PDF par mois") + '</div>'
+      + '<div class="hint" style="margin:6px 0 0">' + esc(jaReleveResume(S, R)) + '</div>';
+  }
+  return h + '<div class="hint" style="margin:8px 0 0">N’y figurent jamais : paie, primes, charges et taxes (IRCM compris), logement de fonction, dons, ventes, clients, trésorerie, résultat. Rien ne part tout seul : tu télécharges, tu remets.</div>'
+    + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta ghost" onclick="jaAgir(false)">Aperçu</button><button class="cta" style="flex:1.6;white-space:nowrap" onclick="jaAgir(true)">Télécharger le PDF</button></div>';
+}
+
+/* ---- Aperçu, Télécharger : la fenêtre d’impression du Cockpit, le fichier nommé ; un PDF par mois, l’un après l’autre ---- */
+function jaAgir(imprimer) {
+  var S = jaEtat(), D = jaDocuments();
+  if (!D.length) { toast(S.doc === "solva" ? "Aucun achat payé sur ces mois : le document n’aurait rien à montrer." : "Aucun achat retenu sur cette période."); return; }
+  S.docs = D; S.i = 0; S.imprimer = !!imprimer;
+  var p = S.doc === "solva" ? jaPeriodeSolva(S) : S, R = S.doc === "solva" ? null : jaRetenus(S);   /* le journal coupe à 90 signes : la période, l’entité, le fournisseur, le nombre de PDF */
+  if (typeof logEvent === "function") logEvent("action", (S.doc === "solva" ? "Solvabilité" : "Justificatif d’achats") + " — " + (p.du === p.au ? p.du : p.du + " à " + p.au) + " · " + jaCode(S.e) + (R && S.pour === "fournisseur" && R.f ? " · " + R.f.nom : "") + (D.length > 1 ? " · " + D.length + " PDF" : ""), false);
+  jaOuvrir(0);
+}
+function jaOuvrir(i) {
+  var S = jaEtat(), D = S.docs || [], d = D[i];
+  if (!d) return;
+  S.i = i;
+  openPrintable(d.html, { titre: d.titre });
+  var info = document.getElementById("pov-info"), bp = document.getElementById("print-overlay-print");
+  if (info) info.innerHTML = '<b>' + esc(d.fichier) + '</b>' + (D.length > 1 ? " · PDF " + (i + 1) + " sur " + D.length : "") + " — « Imprimer / PDF », puis « Enregistrer au format PDF » : le fichier porte déjà son nom.";
+  if (bp) {
+    bp.onclick = function () { jaImprimer(d.fichier); };
+    if (D.length > 1 && bp.insertAdjacentHTML) bp.insertAdjacentHTML("beforebegin", '<button class="pov-b"' + (i ? "" : " disabled") + ' onclick="jaOuvrir(' + (i - 1) + ')">‹ Précédent</button><button class="pov-b"' + (i < D.length - 1 ? "" : " disabled") + ' onclick="jaOuvrir(' + (i + 1) + ')">Suivant ›</button>');
+  }
+  if (S.imprimer) setTimeout(function () { jaImprimer(d.fichier); }, 80);
+}
+/* Le nom du fichier : le titre de la page le temps de l’impression ; il revient après. */
+function jaImprimer(fichier) {
+  var avant = document.title, fait = false;
+  var remettre = function () { if (fait) return; fait = true; document.title = avant; if (window.removeEventListener) window.removeEventListener("afterprint", remettre); };
+  if (window.addEventListener) window.addEventListener("afterprint", remettre);
+  document.title = String(fichier || "").replace(/\.pdf$/i, "");
+  try { window.print(); } finally { if (!window.addEventListener) remettre(); }
 }
 /* ----------------------------- Budget ----------------------------- */
 let budgetSens="tous", budgetStatus="tous";
@@ -11589,7 +11881,7 @@ function openSettingsLite(){
     <div class="msub">Notifications et verrouillage de CET appareil. Les réglages du cabinet (devise, taux, envois) sont gérés par la direction.</div>
     <div class="field"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="sl-desktopalerts" ${DB.meta.desktopAlerts!==false?'checked':''}> 🔔 Bip sonore + notification système</label>
       <div class="hint">Pour les événements importants (directive reçue, décision client, sécurité) : une notification qui sort du Cockpit, visible même navigateur en arrière-plan.</div></div>
-    <div class="field"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="sl-menuess" ${typeof menuEssentielActif==="function"&&menuEssentielActif()?'checked':''}> ☀️ Menu essentiel</label><div class="hint">Six entrées — Aujourd’hui, Clients, Parc, Prestataire GPS, Revues de risques, Paramètres — et « Plus… » pour le reste. Les écrans de la Méthode R5 n’apparaissent que si un client a ce programme.</div></div>
+    <div class="field"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="sl-menuess" ${typeof menuEssentielActif==="function"&&menuEssentielActif()?'checked':''}> ☀️ Menu essentiel</label><div class="hint">Six entrées — Aujourd’hui, Clients, Parc, Prestataire GPS, Revues assureurs, Paramètres — et « Plus… » pour le reste. Les écrans de la Méthode R5 n’apparaissent que si un client a ce programme.</div></div>
     <div class="field"><label>📱 Alertes sur ce téléphone / cette tablette</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button type="button" class="cta ghost sm" onclick="enableMobileAlerts()">🔔 Activer les notifications</button>
@@ -17292,10 +17584,37 @@ function mailSignatureHtml(pour) {
     + (d.mention ? '<div style="padding:6px 20px;background:rgb(245,243,238);' + G + '"><span style="font-size:8.5px;color:rgb(170,170,170);font-style:italic;letter-spacing:0.02em">' + esc(d.mention) + '</span></div>' : '')
     + '</div></div>';
 }
+/* ===== COURRIELS : LE BOUTON AU-DESSUS DE LA FORMULE, LE LIEN DE L'ESPACE DE L'ÉQUIPE (patch 256) =====
+   Demande de JB du 17/12/2026, devant le premier courriel réel envoyé à une équipe : « corrige le bouton sous la signature […] et ajoute
+   le lien à l'espace équipe pour faciliter les choses ». Un bouton qui suivait « Bien cordialement, » se retrouvait sous la signature :
+   il passe au-dessus de la formule. Le message se lit alors dans l'ordre : le texte, le bouton, la formule, la signature. */
+function mailBoutonAvantFormule(html) {
+  var s = String(html || ""), mot = "Bien cordialement,", i = s.lastIndexOf(mot); if (i < 0) return s;
+  var fin = /^\s*<\/p>/i.exec(s.slice(i + mot.length)); if (!fin) return s;   /* la formule ferme son paragraphe */
+  var j = i + mot.length + fin[0].length;
+  var bouton = /^\s*<(p|div)\b[^>]*>\s*<a\b[^>]*display:inline-block[^>]*>[^<]*<\/a>\s*<\/\1>/i.exec(s.slice(j)); if (!bouton) return s;   /* et un bouton seul la suit */
+  var avant = s.slice(0, i), suite = s.slice(j + bouton[0].length), ouvre = null, re = /<p\b[^>]*>/gi, m; while ((m = re.exec(avant))) ouvre = m;
+  if (!ouvre || avant.indexOf("</p>", ouvre.index) >= 0) return s;   /* ce paragraphe est bien celui de la formule */
+  var dedans = avant.slice(ouvre.index + ouvre[0].length);
+  if (!dedans.trim()) return avant.slice(0, ouvre.index) + bouton[0] + ouvre[0] + mot + "</p>" + suite;   /* la formule seule dans son paragraphe : le bouton passe devant lui */
+  var saut = /(?:\s*<br\s*\/?>)+\s*$/i.exec(dedans); if (!saut || !dedans.slice(0, saut.index).replace(/<[^>]+>/g, "").trim()) return s;   /* le texte et la formule partagent le paragraphe */
+  return avant.slice(0, ouvre.index + ouvre[0].length) + dedans.slice(0, saut.index) + "</p>" + bouton[0] + ouvre[0] + mot + "</p>" + suite;
+}
+/* Le pied d'un courriel à qui n'est pas le dirigeant (adresse de facturation, responsable d'action, représentant de branche, adresse
+   que la fiche ne connaît pas) : le lien de l'espace de l'équipe, à garder en favori (décision de JB du 03/12/2026 : ni QR ni carte, un
+   lien à garder ou à redemander). Il ne dit que ce que l'espace montre : le suivi du parc si l'accès est ouvert, les fiches réflexes
+   seulement si elles sont ouvertes ET que le dirigeant a donné son accord pour les équipes (patch 258). Jamais un rapport. */
+function mailPiedEquipeHtml(purl, c) {
+  var parc = !!(c && typeof clientParcAccesOuvert === "function" && clientParcAccesOuvert(c));
+  var fiches = !!(c && (c.fichesAccess === "ALL" || (Array.isArray(c.fichesAccess) && c.fichesAccess.length)) && typeof clientFichesEquipes === "function" && clientFichesEquipes(c));
+  var quoi = [parc ? "compteur et pleins du mois, contrôle du mois, entretiens, dépôts de documents" : "", fiches ? "fiches réflexes et procédures d’urgence" : ""].filter(Boolean).join(" ; ");
+  return '<div style="max-width:820px;margin:16px auto 0;padding:10px 14px;border-top:1px solid #E5E7EB;font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center"><b>L’espace de votre équipe</b>'
+    + (quoi ? ' (' + quoi + ')' : '') + ' : <a href="' + esc(purl) + '" style="color:#0D1F45;font-weight:bold">Ouvrir l’espace de l’équipe</a>. Gardez ce lien en favori ; s’il se perd, redemandez-le à votre direction ou à BSM.</div>';
+}
 /* La signature se pose sous la formule : juste après le bloc de « Bien cordialement, » et de ce qui l'enveloppe, avant ce qui suit
-   (l'essentiel d'un rapport, un bouton, un lien). Sans formule, ou formule dans une cellule de tableau : à la fin du message. */
+   (l'essentiel d'un rapport, un lien). Un bouton qui suivait la formule passe au-dessus d'elle (patch 256). Sans formule, ou formule dans une cellule de tableau : à la fin du message. */
 function mailSignaturePoser(html, pour) {
-  var s = mailFinSansNom(String(html || "")), sig = mailSignatureHtml(pour), i = s.lastIndexOf("Bien cordialement,");
+  var s = mailBoutonAvantFormule(mailFinSansNom(String(html || ""))) /* patch 256 : le texte, le bouton, la formule, la signature */, sig = mailSignatureHtml(pour), i = s.lastIndexOf("Bien cordialement,");
   if (i < 0) return s + sig;
   var m = /<\/(p|div|td)>/i.exec(s.slice(i)); if (!m || m[1].toLowerCase() === "td") return s + sig;
   var j = i + m.index + m[0].length, suite = /^(\s*<\/div>)+/i.exec(s.slice(j)); if (suite) j += suite[0].length;
@@ -19801,10 +20120,12 @@ var NAV_AIDE = {
   a1genset: "Les groupes électrogènes et les engins de chantier, jugés à l’heure de marche ; même logique que la flotte.",
   a1aero: "Espace réservé à la flotte aérienne : rien n’y entre tant que les conditions affichées ne sont pas réunies.",
   missions: "Les missions de gouvernance des risques : phase, livrables, prochaine étape.",
+  revuescli: "Les visites et les revues de site faites pour un client accompagné : grilles remplies sur place, preuves, rapport.",
   revues: "Les revues de risques faites pour un assureur : grilles remplies sur site, preuves, rapport, facture.",
   risks: "Les risques relevés chez chaque client, notés en probabilité et impact ; la matrice les trie.",
   carto: "La cartographie des risques d’un client, telle qu’elle se présente au dirigeant.",
   recos: "Les recommandations proposées et leur suite : acceptée, en cours, faite.",
+  formations: "Les formations données aux équipes d’un client : fiches, sessions, émargement, attestations, recyclages.",
   audit: "Le diagnostic : le questionnaire terrain (360°) et ses scores.",
   analyses: "Les analyses et conseils produits avec l’assistant, par client.",
   budget: "Le budget : ce qui est prévu, ce qui est encaissé, mois par mois.",
@@ -21167,10 +21488,14 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
-  { v: "6.100.77", le: "2026-12-17", quoi: "Le menu de gauche reste en place quand la page défile : plus besoin de remonter pour changer d’écran.", ou: "PC, tous les écrans", verif: "Descends en bas d’une longue page : le menu de gauche reste visible." },
+  { v: "6.100.79", le: "2026-12-17", quoi: "Courriels : hors dirigeant, le pied donne l’espace de l’équipe et ne dit que ce qui est ouvert, sans promettre de fiche réflexe.", ou: "Tout courriel à un client qui ne part pas à son dirigeant : équipe, représentant de branche, adresse hors fiche", verif: "Un courriel à la comptabilité d’un client sans fiche ouverte aux équipes : « L’espace de votre équipe », sans promesse de fiche.", aller: "courrier" },
+  { v: "6.100.79", le: "2026-12-17", quoi: "Revues clientes : « Verser au diagnostic R5 » revient dans la liste. Grilles vierges des assureurs : sans les grilles clientes. Menu : « Revues assureurs ».", ou: "Méthode R5 · Visites et revues clientes · Assureurs · Revues assureurs · le menu essentiel et l’aide du menu", verif: "Visites et revues clientes : sous « À verser », le lien « Verser au diagnostic R5 ». Revues assureurs, « Grilles vierges » : cinq grilles.", aller: "revuescli" },
+  { v: "6.100.78", le: "2026-12-17", quoi: "Le menu de gauche reste en place quand la page défile : plus besoin de remonter pour changer d’écran.", ou: "PC, tous les écrans", verif: "Descends en bas d’une longue page : le menu de gauche reste visible.", aller: "" },
+  { v: "6.100.77", le: "2026-12-17", quoi: "Budget : un justificatif d’achats pour une banque ou un fournisseur, et l’historique des paiements pour la solvabilité, sans résultat ni ventes ni paie.", ou: "Budget · carte « Dépenses internes », bouton « Justificatif d’achats » (direction)", verif: "Pour une banque, septembre à novembre : un sous-total par mois ; pour un fournisseur : ses achats seuls ; la solvabilité : des totaux par mois.", aller: "budget" },
+  { v: "6.100.76", le: "2026-12-17", quoi: "Courriels : un bouton passe au-dessus de « Bien cordialement, » et de la signature ; un courriel à une équipe porte le lien de l’espace de l’équipe.", ou: "Tout courriel à un client qui porte un bouton · tout courriel à une équipe d’un client dont l’espace est ouvert", verif: "Relancer le responsable d’une action : le bouton est au-dessus de « Bien cordialement, », le lien de l’espace de l’équipe sous la signature.", aller: "recos" },
   { v: "6.100.75", le: "2026-12-17", quoi: "Le PC en mode développement se relie au cloud dès qu’une connexion cloud existe sur ce poste : le téléphone voit les mêmes clients, sans écart ni doublon.", ou: "⚙ Paramètres · Cloud : se connecter une fois sur le PC ; sauvegarde totale : ligne Cloud Supabase", verif: "Crée un client sur le PC : il apparaît sur le téléphone en moins d’une minute. La sauvegarde totale coche Cloud Supabase." },
-  { v: "6.100.74", le: "2026-12-17", quoi: "Sur téléphone : un onglet « R5 » en bas mène aux revues clientes, risques, recommandations, formations, rapport mensuel et province ; les écrans Formations, fiches, rapport mensuel et recos chiffrées passent en une colonne.", ou: "Barre du bas sur téléphone : onglet R5", verif: "Sur téléphone, touche R5 : six raccourcis. Ouvre Formations : une seule colonne, rien ne déborde sur le côté." },
-  { v: "6.100.73", le: "2026-12-17", quoi: "Sûreté-sécurité : cinq volets de mission et filtres par secteur d’activité ; visites et revues clientes séparées des revues assureurs, avec le complément client (41 points), la grille transport et les points propres aux secteurs ; l’IA propose risques et recommandations ; recommandations chiffrées (pertes, options, rentabilité, gain mesuré) ; onglet Formations (fiches proposées par l’IA et enrichies, sessions orales, émargement, attestations, recyclages) ; jours de province sur la facture du mois ; rapport mensuel unique.", ou: "Menu Méthode R5 : Visites et revues clientes, Risques (✨ Proposer avec l’IA), Recommandations (💰 Chiffrage), Formations · Revues assureurs dans son groupe · 🚗 Province du mois et 📅 Rapport mensuel sur les revues clientes et les formations", verif: "Choisis un client, ouvre Formations : crée une fiche, une session, note les participants et clos-la ; puis 📅 Rapport mensuel du mois : la section Formations y apparaît." },
+  { v: "6.100.74", le: "2026-12-17", quoi: "Sur téléphone : un onglet « R5 » en bas mène aux revues clientes, risques, recommandations et formations ; ces écrans passent en une colonne.", ou: "Barre du bas sur téléphone : onglet R5", verif: "Sur téléphone, touche R5 : six raccourcis. Ouvre Formations : une seule colonne, rien ne déborde sur le côté." },
+  { v: "6.100.73", le: "2026-12-17", quoi: "Sûreté-sécurité : volets de mission, revues clientes à part des revues assureurs, recommandations chiffrées, onglet Formations, rapport mensuel unique.", ou: "Menu Méthode R5 : Visites et revues clientes, Risques, Recommandations, Formations ; Revues assureurs dans son groupe", verif: "Choisis un client, ouvre Formations : crée une fiche et une session, clos-la ; le rapport mensuel du mois montre la section Formations." },
   { v: "6.100.72", le: "2026-12-17", quoi: "Courriels : ta signature pour les directions ; pour les équipes (facturation, responsables d’actions), celle du cabinet, envoyée de contacts@.", ou: "Paramètres : « Signature des courriels » · fiche d’un client · tout courriel à une équipe", verif: "Paramètres : deux aperçus sous « Signature des courriels ». Fiche d’un client : une ligne sous l’adresse de facturation dit qui reçoit quoi.", aller: "clients" },
   { v: "6.100.71", le: "2026-12-17", quoi: "Devis R5 en deux formules (forfait mensuel ou phases au tarif jour), en ariary avec l’équivalent euro et les frais de province ; rapport R5 par volet.", ou: "Fiche client : « Devis gouvernance des risques » · fenêtre du rapport R5 : « Volets de la mission »", verif: "Un devis R5 « Par phases » en ariary imprime ses phases, son acompte et son taux. Coche Sûreté-sécurité dans le rapport R5 : l’encadré du périmètre apparaît.", aller: "clients" },
   { v: "6.100.70", le: "2026-12-17", quoi: "Pour la comptable : le dossier du mois et la rémunération du gérant portent ta signature ; dans toute signature, les liens s’alignent l’un sous l’autre.", ou: "Trésorerie · carte « Pour la comptable » ; l’envoi d’une rémunération du gérant payée ; la signature sous tout courriel", verif: "Envoie le dossier d’un mois à ta propre adresse : « Bien cordialement, », ta signature et ses trois liens l’un sous l’autre, puis la ligne grise.", aller: "budget" },
@@ -27924,7 +28249,7 @@ function a1RapportVisibleClient(c, r) { var o = c ? a1OffreAbonnement(c.id) : nu
    sont des doublons des vraies entrées (même data-scr : l'écran actif se surligne, les droits s'appliquent), rien n'est déplacé.
    2. La page « Aujourd'hui » : ce qui attend un geste, chaque ligne avec le bouton qui fait la chose ; les rendez-vous du
    jour ; les rappels repliés ; trois raccourcis. */
-var NAV_ESSENTIEL = [{ scr: "dashboard", lbl: "Aujourd’hui", ic: "☀️" }, { scr: "clients", lbl: "Clients", ic: "👥" }, { scr: "a1parc", lbl: "Parc", ic: "🚗" }, { scr: "gpspresta", lbl: "Prestataire GPS", ic: "📡" }, { scr: "revues", lbl: "Revues de risques", ic: "🏢" }];
+var NAV_ESSENTIEL = [{ scr: "dashboard", lbl: "Aujourd’hui", ic: "☀️" }, { scr: "clients", lbl: "Clients", ic: "👥" }, { scr: "a1parc", lbl: "Parc", ic: "🚗" }, { scr: "gpspresta", lbl: "Prestataire GPS", ic: "📡" }, { scr: "revues", lbl: "Revues assureurs", ic: "🏢" }];
 var NAV_R5_ECRANS = ["missions", "risks", "carto", "recos", "audit", "analyses"];
 function menuEssentielActif() { return !(DB && DB.meta && DB.meta.menuEssentiel === false); }
 function navR5Present() { return (DB.clients || []).some(function (c) { return c && c.status !== "archive" && typeof clientProgrammes === "function" && clientProgrammes(c).indexOf("r5") >= 0; }); }
@@ -33093,14 +33418,14 @@ function clientContratsPills(c) {
    déclenchés par un geste, par un observateur du DOM qui ne fait que les reposer quand ils manquent. */
 var NAV_ECRANS = { dashboard: { ic: "▦", lbl: "Tableau de bord" }, clients: { ic: "👥", lbl: "Clients" }, agenda: { ic: "📅", lbl: "Agenda" }, courrier: { ic: "✉️", lbl: "Courrier" }, reports: { ic: "📋", lbl: "Rapports" }, monitoring: { ic: "🩺", lbl: "Santé du système" },
   a1parc: { ic: "🚗", lbl: "Parc" }, a1suivi: { ic: "📬", lbl: "Suivi du mois" }, a1doc: { ic: "📚", lbl: "Documentation technique" }, a1fleet: { ic: "🚗", lbl: "Véhicules" }, a1genset: { ic: "🔌", lbl: "Groupes et engins" }, gpspresta: { ic: "📡", lbl: "Prestataire GPS" }, a1aero: { ic: "✈️", lbl: "Flotte aérienne" },
-  missions: { ic: "🎯", lbl: "Missions" }, revues: { ic: "🏢", lbl: "Revues de risques" }, risks: { ic: "⚠️", lbl: "Risques" }, carto: { ic: "🗺️", lbl: "Carte des risques" }, recos: { ic: "✅", lbl: "Recommandations" }, audit: { ic: "📝", lbl: "Diagnostic" }, analyses: { ic: "🧠", lbl: "Analyses" },
+  missions: { ic: "🎯", lbl: "Missions" }, revuescli: { ic: "🏭", lbl: "Visites et revues clientes" }, revues: { ic: "🏢", lbl: "Revues assureurs" }, risks: { ic: "⚠️", lbl: "Risques" }, carto: { ic: "🗺️", lbl: "Carte des risques" }, recos: { ic: "✅", lbl: "Recommandations" }, formations: { ic: "🎓", lbl: "Formations" }, audit: { ic: "📝", lbl: "Diagnostic" }, analyses: { ic: "🧠", lbl: "Analyses" },
   budget: { ic: "💶", lbl: "Trésorerie" },
   documentation: { ic: "🗂️", lbl: "Documentation" }, rh: { ic: "🧑‍💼", lbl: "Équipe du cabinet" }, fiches: { ic: "🆘", lbl: "Fiches réflexes" }, glossaire: { ic: "📖", lbl: "Glossaire R5" }, aireport: { ic: "📊", lbl: "Coûts de l'assistant" },
   "admin-users": { ic: "🔐", lbl: "Utilisateurs & accès" }, "admin-log": { ic: "📋", lbl: "Journal d'activité" }, "admin-sante": { ic: "🧰", lbl: "Sauvegardes" }, "admin-secaudit": { ic: "🛡️", lbl: "Sécurité" } };
 /* Les voisins de chaque écran, dans « Aller à » : ce vers quoi on va le plus souvent depuis là. Trois à cinq, pas plus. */
 var NAV_RENVOIS = { dashboard: ["clients", "agenda", "courrier", "a1suivi", "monitoring"], clients: ["a1suivi", "courrier", "agenda", "missions"], agenda: ["clients", "courrier", "a1suivi"], courrier: ["clients", "agenda", "reports", "a1suivi"], reports: ["clients", "courrier", "a1suivi"], monitoring: ["clients", "missions", "recos", "a1suivi"],
   a1parc: ["a1suivi", "a1doc", "clients", "courrier", "reports"], a1doc: ["a1parc", "a1suivi", "clients"], a1suivi: ["a1parc", "a1fleet", "a1genset", "courrier", "reports"], a1fleet: ["a1parc", "a1suivi", "a1genset", "clients", "gpspresta"], gpspresta: ["a1parc", "a1fleet", "clients", "budget"], a1genset: ["a1parc", "a1suivi", "a1fleet", "clients"], a1aero: ["a1suivi", "a1fleet", "clients"],
-  missions: ["clients", "risks", "recos", "agenda"], revues: ["clients", "budget", "agenda"], risks: ["missions", "carto", "recos"], carto: ["risks", "recos", "missions"], recos: ["risks", "missions", "audit"], audit: ["recos", "risks", "missions"], analyses: ["clients", "recos", "missions"],
+  missions: ["clients", "risks", "recos", "agenda"], revuescli: ["clients", "risks", "recos", "formations"], revues: ["clients", "budget", "agenda"], risks: ["missions", "carto", "recos"], carto: ["risks", "recos", "missions"], recos: ["risks", "missions", "audit"], formations: ["revuescli", "recos", "fiches"], audit: ["recos", "risks", "missions"], analyses: ["clients", "recos", "missions"],
   budget: ["clients", "rh"],
   documentation: ["fiches", "glossaire", "clients"], rh: ["budget", "missions"], fiches: ["clients", "recos", "risks"], glossaire: ["fiches", "documentation"], aireport: ["analyses", "admin-sante"],
   "admin-users": ["admin-log", "admin-sante"], "admin-log": ["admin-users", "admin-sante", "admin-secaudit"], "admin-sante": ["admin-log", "admin-secaudit", "aireport"], "admin-secaudit": ["admin-sante", "admin-log"],
@@ -49938,7 +50263,7 @@ const PERMSCREENS=[
   {key:"risks",    label:"Risques (R5)",grp:"MÉTHODE R5"},
   {key:"carto",    label:"Carte des risques (R5)",grp:"MÉTHODE R5"},
   {key:"recos",    label:"Recommandations (R5)",grp:"MÉTHODE R5"},
-  {key:"revues",   label:"Revues de risques",grp:"REVUES DE RISQUES"},
+  {key:"revues",   label:"Revues assureurs",grp:"ASSUREURS"},
   {key:"commercial",label:"Simulateur de prix / Devis",grp:"COMMERCIAL",fin:true},
   {key:"rh",       label:"Équipe du cabinet",grp:"CABINET",fin:true},
   {key:"audit",    label:"Diagnostic",grp:"CABINET"},
@@ -52237,7 +52562,7 @@ else {
 
   function rapportCorps(a, opts) {
     typographier();
-    var vierge = !!(opts && opts.vierge), m = a.mission || {}, st = a.site || {}, actives = vierge ? ((opts && opts.grilles) || GRILLES) : grillesActives(a);
+    var vierge = !!(opts && opts.vierge), m = a.mission || {}, st = a.site || {}, actives = vierge ? ((opts && opts.grilles) || GRILLES.filter(function (g) { return !g.client || a.cadre === "r5"; })) : grillesActives(a);   /* patch 258 : jamais une grille cliente pour un assureur */
     var bilan = bilanSite(a), recos = vierge ? [] : recommandations(a), risques = vierge ? [] : risquesCotes(a), n = 0, h = "";
     var titre = function (t, saut) { n++; return "<h2" + (saut ? ' class="r-saut"' : "") + ">" + n + ". " + esc(fr(t)) + "</h2>"; };
 
