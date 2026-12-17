@@ -28895,12 +28895,15 @@ function formStats(cid, debut, fin) {
   var dans = function (s) { return (!debut || (s.date || "") >= debut) && (!fin || (s.date || "") <= fin); };
   var faites = S.filter(function (s) { return s.etat === "faite"; }), faitesP = faites.filter(dans);
   var noms = {}, acq = 0, rev = 0, abs = 0;
-  faitesP.forEach(function (s) { (s.participants || []).forEach(function (p) { if (p.res === "acquis") { acq++; noms[(p.nom || "").toLowerCase().trim()] = 1; } else if (p.res === "a_revoir") rev++; else if (p.res === "absent") abs++; }); });
+  var grp = 0;
+  faitesP.forEach(function (s) { (s.participants || []).forEach(function (p) { if (p.res === "acquis") { acq++; noms[(p.nom || "").toLowerCase().trim()] = 1; } else if (p.res === "a_revoir") rev++; else if (p.res === "absent") abs++; });
+    (s.groupes || []).forEach(function (g) { acq += +g.acquis || 0; grp += +g.acquis || 0; rev += +g.aRevoir || 0; var eq = formEquipe(s.clientId, g.eqId); if (eq && +eq.effectif) abs += Math.max(0, +eq.effectif - (+g.presents || 0)); }); });
   var sites = {};
-  S.forEach(function (s) { var k = s.site || "Sans site"; sites[k] = sites[k] || { site: k, prevues: 0, faites: 0, formes: 0 }; sites[k].prevues++; if (s.etat === "faite") { sites[k].faites++; sites[k].formes += (s.participants || []).filter(function (p) { return p.res === "acquis"; }).length; } });
+  S.forEach(function (s) { var k = s.site || "Sans site"; sites[k] = sites[k] || { site: k, prevues: 0, faites: 0, formes: 0 }; sites[k].prevues++; if (s.etat === "faite") { sites[k].faites++; sites[k].formes += (s.participants || []).filter(function (p) { return p.res === "acquis"; }).length + (s.groupes || []).reduce(function (t, g) { return t + (+g.acquis || 0); }, 0); } });
   var rec = [], lim = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
-  faites.forEach(function (s) { var f = formFiche(s.ficheId), d = formRecycDate(s, f); if (d && d <= lim) (s.participants || []).forEach(function (p) { if (p.res === "acquis") rec.push({ nom: p.nom, fonction: p.fonction, site: s.site, titre: f ? f.titre : "", due: d, sid: s.id }); }); });
-  return { prevues: S.length, faites: faites.length, faitesPeriode: faitesP.length, personnes: Object.keys(noms).length, acquis: acq, aRevoir: rev, absents: abs,
+  faites.forEach(function (s) { var f = formFiche(s.ficheId), d = formRecycDate(s, f); if (d && d <= lim) { (s.participants || []).forEach(function (p) { if (p.res === "acquis") rec.push({ nom: p.nom, fonction: p.fonction, site: s.site, titre: f ? f.titre : "", due: d, sid: s.id }); });
+    (s.groupes || []).forEach(function (g) { var eq = formEquipe(s.clientId, g.eqId); if (eq && +g.acquis) rec.push({ nom: eq.nom, fonction: "équipe, " + g.acquis + " personne" + (g.acquis > 1 ? "s" : ""), site: s.site, titre: f ? f.titre : "", due: d, sid: s.id }); }); } });
+  return { prevues: S.length, faites: faites.length, faitesPeriode: faitesP.length, personnes: Object.keys(noms).length + grp, acquis: acq, couv: cid ? formCouverture(cid) : null, aRevoir: rev, absents: abs,
     taux: (acq + rev) ? Math.round(acq / (acq + rev) * 100) : null, sites: Object.keys(sites).map(function (k) { return sites[k]; }), recyclages: rec, sessions: S };
 }
 /* Une recommandation qui parle de former crée un besoin à planifier. */
@@ -28916,12 +28919,13 @@ function renderFormations() {
   var h = '<div class="pagetitle"><div><h1>Formations</h1><div class="sub">Fiches, plan par client, sessions, attestations, recyclages · volet « Formation » de la mission</div></div>'
     + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta ghost" onclick="provOuvrir(focusClient)" title="Jours sur place hors Tana du mois, à ajouter à la facture">🚗 Province du mois</button><button class="cta ghost" onclick="rmOuvrir(focusClient)">📅 Rapport mensuel</button><button class="cta ghost" onclick="formFichesOuvrir(focusClient)">📚 Fiches de formation (' + nf + ')</button><button class="cta" onclick="formSessionOuvrir(null,{clientId:focusClient})">+ Nouvelle session</button></div></div>'
     + focusBanner()
-    + '<div class="filters" style="align-items:center">' + clientPickerHtml() + chip("plan", "Plan") + chip("sessions", "Sessions") + chip("attest", "Attestations") + chip("recyc", "🕑 Recyclages (" + st.recyclages.length + ")")
+    + '<div class="filters" style="align-items:center">' + clientPickerHtml() + chip("plan", "Plan") + chip("equipes", "👥 Équipes") + chip("sessions", "Sessions") + chip("attest", "Attestations") + chip("recyc", "🕑 Recyclages (" + st.recyclages.length + ")")
     + (c ? '<select class="chip" style="padding:7px 10px" title="Réglage propre à ce client" onchange="formModeChoisir(\'' + c.id + '\',this.value)"><option value=""' + (!c.formMode ? " selected" : "") + '>Formations : à préciser</option><option value="comprises"' + (c.formMode === "comprises" ? " selected" : "") + '>Comprises dans la mensualité</option><option value="session"' + (c.formMode === "session" ? " selected" : "") + '>Facturées par session</option></select>' : '<span class="hint" style="margin:0">Choisis un client pour son plan et son réglage (comprises ou facturées).</span>')
     + '</div>'
     + '<div class="kpis">' + [["Sessions prévues", st.prevues], ["Faites", st.faites], ["Personnes formées", st.personnes], ["Acquis à l’évaluation", st.taux == null ? "—" : st.taux + " %"]].map(function (k) { return '<div class="kpi"><div style="font-size:12px;color:var(--muted)">' + k[0] + '</div><div style="font-size:28px;font-weight:700;color:var(--navy)">' + k[1] + '</div></div>'; }).join("") + '</div>';
   var ligne = function (s) {
     var f = formFiche(s.ficheId), e = formEtat(s.etat), pr = (s.participants || []).filter(function (p) { return p.res !== "absent"; }).length, tot = (s.participants || []).length;
+    (s.groupes || []).forEach(function (g) { var eq = formEquipe(s.clientId, g.eqId); pr += +g.presents || 0; tot += eq ? (+eq.effectif || 0) : (+g.presents || 0); });
     return '<tr><td><b>' + esc((f && f.titre) || s.titre || "Formation") + '</b>' + (s.formateurType === "partenaire" ? '<div style="font-size:10.5px;color:' + (s.noteCollab ? "var(--muted)" : "var(--red)") + '">formateur partenaire · ' + esc(s.formateurNom || "?") + (s.noteCollab ? "" : " · note de collaboration manquante") + '</div>' : '') + '</td>'
       + '<td>' + esc((f && f.type) || "—") + '</td><td>' + (cid ? "" : esc(clientName(s.clientId)) + '<br>') + esc(s.site || "—") + (s.province ? ' <span class="badge b-grey" title="hors Tana et environs">province</span>' : '') + '</td>'
       + '<td>' + (s.date ? frDate(s.date) : "—") + '</td><td>' + (tot ? pr + " / " + (s.prevus || tot) : (s.prevus ? "— / " + s.prevus : "—")) + '</td><td><span class="badge ' + e[2] + '">' + e[1] + '</span></td>'
@@ -28929,7 +28933,9 @@ function renderFormations() {
   };
   var table = function (L, vide) { return L.length ? '<table><thead><tr><th>Formation</th><th>Type</th><th>Site</th><th>Date</th><th>Présents</th><th>État</th><th></th></tr></thead><tbody>' + L.map(ligne).join("") + '</tbody></table>' : '<div class="hint">' + vide + '</div>'; };
   var tri = function (a, b) { return (a.date || "9999").localeCompare(b.date || "9999"); };
-  if (formVue === "plan") {
+  if (formVue === "equipes") {
+    h = h.replace(/<div class="kpis">[\s\S]*$/, "") + formEquipesVueHtml(cid);
+  } else if (formVue === "plan") {
     var proch = st.sessions.filter(function (s) { return s.etat !== "faite"; }).sort(tri);
     h += '<div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:16px;align-items:start">'
       + '<div class="card"><h3 style="margin-top:0">Prochaines sessions</h3>' + table(proch, "Aucune session à venir. « + Nouvelle session » ou planifie un besoin ci-contre.") + '</div>'
@@ -29042,22 +29048,26 @@ function formSessionDessiner() {
   var secs = typeof clientBranches === "function" ? clientBranches(s.clientId) : [];
   var modeBtn = function (k, t) { return '<button type="button" class="chip' + (s.mode === k ? " active" : "") + '" onclick="formSessLire();window.__fs.s.mode=\'' + k + '\';formSessionDessiner()">' + t + '</button>'; };
   var P = s.participants || [];
-  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Session de formation</h2><div class="msub">' + esc([f ? f.titre : "", s.site, s.date ? frDate(s.date) : "date à fixer"].filter(Boolean).join(" · ")) + ' · marche aussi au téléphone, sans réseau (enregistrée sur l’appareil)</div>'
-    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="field"><label>Client</label><select id="fs-client" onchange="formSessLire();window.__fs.s.clientId=this.value;formSessionDessiner()"><option value="">— Client —</option>' + DB.clients.map(function (c) { return '<option value="' + c.id + '"' + (s.clientId === c.id ? " selected" : "") + '>' + esc(c.company) + '</option>'; }).join("") + '</select></div>'
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Session de formation</h2><style>@media(max-width:640px){#modal-content .fs-g{grid-template-columns:1fr 1fr!important}#modal-content input,#modal-content select{min-width:0}#modal-content .modal-actions{flex-wrap:wrap}#modal-content .modal-actions .cta{flex:1 1 45%}}</style><div class="msub">' + esc([f ? f.titre : "", s.site, s.date ? frDate(s.date) : "date à fixer"].filter(Boolean).join(" · ")) + ' · marche aussi au téléphone, sans réseau (enregistrée sur l’appareil)</div>'
+    + '<div class="fs-g" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="field"><label>Client</label><select id="fs-client" onchange="formSessLire();window.__fs.s.clientId=this.value;formSessionDessiner()"><option value="">— Client —</option>' + DB.clients.map(function (c) { return '<option value="' + c.id + '"' + (s.clientId === c.id ? " selected" : "") + '>' + esc(c.company) + '</option>'; }).join("") + '</select></div>'
     + '<div class="field"><label>Fiche de formation</label><select id="fs-fiche"><option value="">— Choisir —</option>' + fiches.map(function (x) { return '<option value="' + x.id + '"' + (s.ficheId === x.id ? " selected" : "") + '>' + esc(x.titre) + ' (v' + (x.version || 1) + ')</option>'; }).join("") + '</select></div></div>'
-    + '<div style="display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:8px"><div class="field"><label>Site</label><input id="fs-site" value="' + esc(s.site || "") + '" placeholder="ex. Dépôt 1 · Toamasina"></div><div class="field"><label>Secteur</label><select id="fs-secteur"><option value="">Commun</option>' + secs.map(function (x) { return '<option' + (s.secteur === x ? " selected" : "") + '>' + esc(x) + '</option>'; }).join("") + '</select></div>'
+    + '<div class="fs-g" style="display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:8px"><div class="field"><label>Site</label><input id="fs-site" value="' + esc(s.site || "") + '" placeholder="ex. Dépôt 1 · Toamasina"></div><div class="field"><label>Secteur</label><select id="fs-secteur"><option value="">Commun</option>' + secs.map(function (x) { return '<option' + (s.secteur === x ? " selected" : "") + '>' + esc(x) + '</option>'; }).join("") + '</select></div>'
     + '<div class="field"><label>Date</label><input type="date" id="fs-date" value="' + esc(s.date || "") + '"></div><div class="field"><label>Personnes prévues</label><input type="number" min="0" id="fs-prevus" value="' + esc(s.prevus || "") + '"></div></div>'
-    + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end"><div class="field"><label>État</label><select id="fs-etat">' + FORM_ETATS.map(function (e) { return '<option value="' + e[0] + '"' + (s.etat === e[0] ? " selected" : "") + '>' + e[1] + '</option>'; }).join("") + '</select></div>'
+    + '<div class="fs-g" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end"><div class="field"><label>État</label><select id="fs-etat">' + FORM_ETATS.map(function (e) { return '<option value="' + e[0] + '"' + (s.etat === e[0] ? " selected" : "") + '>' + e[1] + '</option>'; }).join("") + '</select></div>'
     + '<div class="field"><label>Formateur</label><select id="fs-ftype" onchange="formSessLire();formSessionDessiner()"><option value="bsm"' + (s.formateurType !== "partenaire" ? " selected" : "") + '>BSM</option><option value="partenaire"' + (s.formateurType === "partenaire" ? " selected" : "") + '>Partenaire identifié</option></select></div><div class="field"><label>Nom du formateur</label><input id="fs-fnom" value="' + esc(s.formateurNom || "") + '"></div></div>'
     + (s.formateurType === "partenaire" ? '<div class="field"><label>Note de collaboration signée <span style="font-weight:400;color:var(--muted);font-size:11.5px">· obligatoire avec un formateur partenaire (référence ou date)</span></label><input id="fs-note" value="' + esc(s.noteCollab || "") + '" placeholder="ex. NC-2027-01 signée le 10/01"' + (s.noteCollab ? "" : ' style="border-color:var(--red)"') + '></div>' : '')
     + '<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin:-2px 0 10px"><input type="checkbox" id="fs-prov"' + (s.province ? " checked" : "") + ' style="width:auto;margin:0"> En province (hors Tana et environs) · compté pour les frais de mission</label>'
     + '<div style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:var(--muted)">Évaluation :</span>' + modeBtn("orale", "Orale") + modeBtn("papier", "✎ Papier") + modeBtn("quiz", "Quiz") + '</div>'
-    + '<div style="font-weight:700;margin:6px 0 4px">Participants (' + P.length + ')</div>'
+    + formSessGroupesHtml(s)
+    + '<div style="font-weight:700;margin:14px 0 2px">👤 Encadrement, par nom (' + P.length + ')</div><div class="hint" style="margin:0 0 4px">Superviseurs, chefs de poste, responsables : évaluation et attestation individuelles.</div>'
+    + formSessEncChoixHtml(s)
     + P.map(function (p, i) { return '<div style="display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:5px 0"><div style="flex:1;min-width:0"><b>' + esc(p.nom) + '</b><div style="font-size:11px;color:var(--muted)">' + esc(p.fonction || "") + '</div></div>'
       + FORM_RES.map(function (r) { var on = p.res === r[0]; return '<button type="button" onclick="formSessLire();window.__fs.s.participants[' + i + '].res=' + (on ? "''" : "'" + r[0] + "'") + ';formSessionDessiner()" style="border:1px solid ' + (on ? r[2] : "var(--line)") + ';background:' + (on ? r[3] : "#fff") + ';color:' + (on ? r[2] : "var(--muted)") + ';border-radius:14px;padding:4px 9px;font-size:11.5px;font-weight:' + (on ? 700 : 400) + ';cursor:pointer">' + r[1] + '</button>'; }).join("")
       + '<button type="button" class="iconbtn del" onclick="formSessLire();window.__fs.s.participants.splice(' + i + ',1);formSessionDessiner()">✕</button></div>'; }).join("")
     + '<div style="display:flex;gap:6px;margin-top:8px"><input id="fs-pnom" placeholder="Nom" style="flex:1"><input id="fs-pfct" placeholder="Fonction" style="flex:1" onkeydown="if(event.key===\'Enter\')formPartAjout()"><button type="button" class="cta sm" onclick="formPartAjout()">+ Ajouter</button></div>'
     + '<div class="hint">Saisie à la main, sans téléphone pour les participants. Le formateur note « acquis » ou « à revoir » après l’échange oral.</div>'
+    + formSessTotalHtml(s)
+    + '<div style="display:flex;gap:8px;align-items:center;margin:12px 0 4px;flex-wrap:wrap"><button type="button" class="cta sm" onclick="formSignOuvrir()">✍ Signatures sur l’écran (' + formSignCompte(s).faites + ' / ' + formSignCompte(s).total + ')</button><span class="hint" style="margin:0">Au doigt, sur le téléphone ou la tablette, sans imprimer. Pour les attestations de participation.</span></div>'
     + '<div style="font-weight:700;margin:12px 0 4px">Feuille d’émargement signée</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
     + (s.photos || []).map(function (ph, i) { return '<button type="button" class="cta sm ghost" onclick="a1FileOpen(\'' + ph + '\')">📄 Feuille ' + (i + 1) + '</button>'; }).join("")
     + '<label class="cta sm ghost" style="cursor:pointer">📷 Ajouter une photo<input type="file" accept="image/*,application/pdf" capture="environment" style="display:none" onchange="formPhoto(this)"></label></div>'
@@ -29068,6 +29078,7 @@ function formSessLire() {
   var W = window.__fs; if (!W) return; var s = W.s, g = function (id) { var e = document.getElementById(id); return e ? e.value : undefined; };
   ["client:clientId", "fiche:ficheId", "site:site", "secteur:secteur", "date:date", "etat:etat", "ftype:formateurType", "fnom:formateurNom", "note:noteCollab", "notes:notes"].forEach(function (x) { var k = x.split(":"), v = g("fs-" + k[0]); if (v !== undefined) s[k[1]] = v; });
   var pv = g("fs-prevus"); if (pv !== undefined) s.prevus = pv ? +pv : "";
+  (s.groupes || []).forEach(function (x, i) { ["presents", "acquis", "aRevoir"].forEach(function (k) { var v = g("fs-g" + k + i); if (v !== undefined) x[k] = v === "" ? "" : Math.max(0, +v || 0); }); var sp = g("fs-gsig" + i); if (sp !== undefined) x.signePar = sp; });
   var pr = document.getElementById("fs-prov"); if (pr) s.province = pr.checked;
 }
 function formPartAjout() {
@@ -29087,27 +29098,30 @@ function formSessionEnregistrer(silencieux, clore) {
   if (clore) { if (!s.date) s.date = todayISO(); s.etat = "faite"; }
   if (s.etat === "planifiee" && !s.date) s.etat = "a_fixer";
   if (s.formateurType === "partenaire" && !String(s.noteCollab || "").trim()) toast("⚠ Formateur partenaire sans note de collaboration : à régulariser avant la session.");
+  formEncDepuisSession(s);
   if (W.id) Object.assign(formSession(W.id), s, { updatedAt: todayISO() });
   else { s.id = uid(); s.createdAt = todayISO(); s.by = (currentUser && currentUser.login) || ""; formSessions().push(s); W.id = s.id; }
   save();
-  if (!silencieux) { closeModal(); toast(clore ? "Session close : " + (s.participants || []).filter(function (p) { return p.res === "acquis"; }).length + " acquis." : "Session enregistrée."); if (currentScreen === "formations") renderFormations(); }
+  if (!silencieux) { closeModal(); toast(clore ? "Session close : " + ((s.participants || []).filter(function (p) { return p.res === "acquis"; }).length + (s.groupes || []).reduce(function (t, g) { return t + (+g.acquis || 0); }, 0)) + " acquis." : "Session enregistrée."); if (currentScreen === "formations") renderFormations(); }
 }
 function formSessionSupprimer() { var W = window.__fs; DB.formSessions = formSessions().filter(function (x) { return x.id !== W.id; }); save(); closeModal(); toast("Session supprimée."); if (currentScreen === "formations") renderFormations(); }
 
 /* ---------- Documents : fiche de suivi papier et attestations ---------- */
 function formSuiviPapier(sid) {
-  var s = formSession(sid); if (!s) return; var f = formFiche(s.ficheId) || {}, P = s.participants || [], n = Math.max(8, P.length + 3), td = 'style="border-bottom:1px solid #D1D5DB;padding:7px 6px;font-size:11.5px"';
+  var s = formSession(sid); if (!s) return; var f = formFiche(s.ficheId) || {}, P = s.participants || [], G = s.groupes || [], n = G.length ? Math.max(2, P.length + 1) : Math.max(8, P.length + 3), td = 'style="border-bottom:1px solid #D1D5DB;padding:' + (G.length ? 5 : 7) + 'px 6px;font-size:11.5px"';
   var h = '<h1 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;margin:6px 0 2px">Fiche de suivi de formation</h1><div style="font-size:11px;color:#6B7280">' + esc(clientName(s.clientId)) + ' · remplie à la main pendant la session, prise en photo au retour</div>'
-    + '<table style="width:100%;margin:12px 0;font-size:12px"><tr><td><b>Formation</b> ' + esc(f.titre || "") + '</td><td><b>Site</b> ' + esc(s.site || "…………………") + '</td><td><b>Date</b> ' + (s.date ? frDate(s.date) : "……/……/……") + (f.duree ? " · " + esc(f.duree) : "") + '</td></tr></table>'
+    + '<table style="width:100%;margin:' + (G.length ? 6 : 12) + 'px 0;font-size:12px"><tr><td><b>Formation</b> ' + esc(f.titre || "") + '</td><td><b>Site</b> ' + esc(s.site || "…………………") + '</td><td><b>Date</b> ' + (s.date ? frDate(s.date) : "……/……/……") + (f.duree ? " · " + esc(f.duree) : "") + '</td></tr></table>'
     + '<h2 class="docsec">Points vus avec le groupe</h2><table style="width:100%;border-collapse:collapse">' + formProgLignes(f).map(function (l) { return '<tr><td ' + td + '><span style="display:inline-block;width:11px;height:11px;border:1.2px solid #374151;vertical-align:-1px"></span> ' + esc(l) + '</td><td ' + td + ' style="width:45%;color:#9CA3AF">remarques :</td></tr>'; }).join("") + '</table>'
-    + '<h2 class="docsec">Émargement et évaluation orale</h2><table style="width:100%;border-collapse:collapse"><thead><tr>' + ["Nom", "Fonction", "Signature", "Acquis", "À revoir"].map(function (x) { return '<th style="text-align:left;font-size:9.5px;text-transform:uppercase;color:#6B7280;border-bottom:1px solid #9CA3AF;padding:5px 6px">' + x + '</th>'; }).join("") + '</tr></thead><tbody>'
-    + Array.apply(null, Array(n)).map(function (_, i) { var p = P[i] || {}; return '<tr><td ' + td + '>' + esc(p.nom || "") + '</td><td ' + td + '>' + esc(p.fonction || "") + '</td><td ' + td + ' style="width:28%"></td><td ' + td + '>' + (p.res === "acquis" ? '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #102A43;background:#102A43;vertical-align:-1px"></span>' : '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #374151;vertical-align:-1px"></span>') + '</td><td ' + td + '>' + (p.res === "a_revoir" ? '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #102A43;background:#102A43;vertical-align:-1px"></span>' : '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #374151;vertical-align:-1px"></span>') + '</td></tr>'; }).join("") + '</tbody></table>'
-    + '<div style="display:flex;justify-content:space-between;margin-top:26px;font-size:12px"><span>Formateur : ' + esc(s.formateurNom || "____________________") + '</span><span>Responsable du site : ____________________</span></div>';
+    + (G.length ? '<h2 class="docsec">Équipes formées en groupe <span style="font-size:11px;font-weight:400;color:#6B7280;font-family:inherit">· la feuille d’émargement de chaque équipe sert de liste des présents</span></h2><table style="width:100%;border-collapse:collapse"><thead><tr>' + ["Équipe", "Effectif", "Présents", "Acquis", "À revoir", "Chef d’équipe (nom, signature)"].map(function (x) { return '<th style="text-align:left;font-size:9.5px;text-transform:uppercase;color:#6B7280;border-bottom:1px solid #9CA3AF;padding:5px 6px">' + x + '</th>'; }).join("") + '</tr></thead><tbody>'
+      + G.map(function (g) { var eq = formEquipe(s.clientId, g.eqId) || {}; return '<tr><td ' + td + '><b>' + esc(eq.nom || "") + '</b></td><td ' + td + '>' + esc(eq.effectif || "") + '</td><td ' + td + '>' + esc(g.presents === "" || g.presents == null ? "" : g.presents) + '</td><td ' + td + '>' + esc(g.acquis === "" || g.acquis == null ? "" : g.acquis) + '</td><td ' + td + '>' + esc(g.aRevoir === "" || g.aRevoir == null ? "" : g.aRevoir) + '</td><td ' + td + ' style="width:30%">' + esc(g.signePar || "") + formSigImg(g.sig, 26) + '</td></tr>'; }).join("") + '</tbody></table>' : '')
+    + '<h2 class="docsec">' + (G.length ? "Encadrement : émargement et évaluation orale" : "Émargement et évaluation orale") + '</h2><table style="width:100%;border-collapse:collapse"><thead><tr>' + ["Nom", "Fonction", "Signature", "Acquis", "À revoir"].map(function (x) { return '<th style="text-align:left;font-size:9.5px;text-transform:uppercase;color:#6B7280;border-bottom:1px solid #9CA3AF;padding:5px 6px">' + x + '</th>'; }).join("") + '</tr></thead><tbody>'
+    + Array.apply(null, Array(n)).map(function (_, i) { var p = P[i] || {}; return '<tr><td ' + td + '>' + esc(p.nom || "") + '</td><td ' + td + '>' + esc(p.fonction || "") + '</td><td ' + td + ' style="width:28%">' + formSigImg(p.sig, 24) + '</td><td ' + td + '>' + (p.res === "acquis" ? '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #102A43;background:#102A43;vertical-align:-1px"></span>' : '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #374151;vertical-align:-1px"></span>') + '</td><td ' + td + '>' + (p.res === "a_revoir" ? '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #102A43;background:#102A43;vertical-align:-1px"></span>' : '<span style="display:inline-block;width:11px;height:11px;border:1.2px solid #374151;vertical-align:-1px"></span>') + '</td></tr>'; }).join("") + '</tbody></table>'
+    + '<div style="display:flex;justify-content:space-between;margin-top:' + (G.length ? 12 : 22) + 'px;font-size:12px"><span>Formateur : ' + esc(s.formateurNom || "____________________") + formSigImg(s.sigFormateur, 22) + '</span><span>Responsable du site : ____________________</span></div>';
   openPrintable(docChrome(h, { title: "Fiche de suivi · " + (f.titre || "formation"), clientName: clientName(s.clientId), objet: "Fiche de suivi de formation", typeLabel: "Formation", famille: "r5" }));
 }
 function formAttestations(sid) {
-  var s = formSession(sid); if (!s) return; var f = formFiche(s.ficheId) || {}, A = (s.participants || []).filter(function (p) { return p.res === "acquis"; });
-  if (!A.length) { toast("Aucun participant noté « acquis » dans cette session."); return; }
+  var s = formSession(sid); if (!s) return; var f = formFiche(s.ficheId) || {}, A = (s.participants || []).filter(function (p) { return p.res === "acquis"; }), G = (s.groupes || []).filter(function (g) { return +g.presents > 0 && formEquipe(s.clientId, g.eqId); });
+  if (!A.length && !G.length) { toast("Aucun participant « acquis » ni équipe présente dans cette session."); return; }
   var cab = DB.meta.cabinetName || "BSM Advisory & Consulting";
   var h = A.map(function (p, i) {
     return '<div style="' + (i ? "page-break-before:always;break-before:page;" : "") + 'padding:40px 10px;text-align:center"><div style="font-family:\'Cormorant Garamond\',serif;font-size:32px;margin-bottom:6px">Attestation de formation</div><div style="width:80px;height:2px;background:#B5923A;margin:0 auto 26px"></div>'
@@ -29115,9 +29129,196 @@ function formAttestations(sid) {
       + '<p style="font-size:14px;margin-top:20px">a suivi la formation</p><p style="font-size:18px;font-weight:600">« ' + esc(f.titre || "") + ' »</p><p style="font-size:13px">' + esc([f.type, f.duree].filter(Boolean).join(" · ")) + '</p>'
       + '<p style="font-size:13px;margin-top:14px">le ' + frDate(s.date) + (s.site ? ' sur le site ' + esc(s.site) : '') + ', avec une évaluation ' + (s.mode === "quiz" ? "par quiz" : "orale") + ' jugée satisfaisante.</p>'
       + (+f.recyclageMois ? '<p style="font-size:12px;color:#6B7280">Recyclage conseillé avant le ' + frDate(formRecycDate(s, f)) + '.</p>' : '')
-      + '<div style="display:flex;justify-content:space-around;margin-top:60px;font-size:12px"><div>Le formateur<br><br>' + esc(s.formateurNom || "") + '</div><div>Pour ' + esc(cab) + '<br><br>____________________</div></div></div>';
-  }).join("");
-  openPrintable(docChrome(h, { title: "Attestations · " + (f.titre || "formation"), clientName: clientName(s.clientId), objet: "Attestations de formation · " + (f.titre || ""), typeLabel: "Attestation", famille: "r5" }));
+      + '<div style="display:flex;justify-content:space-around;margin-top:50px;font-size:12px">' + (p.sig ? '<div>Le participant<br>' + formSigImg(p.sig, 40) + '</div>' : '') + '<div>Le formateur<br>' + (s.sigFormateur ? formSigImg(s.sigFormateur, 40) : '<br>') + esc(s.formateurNom || "") + '</div><div>Pour ' + esc(cab) + '<br><br>____________________</div></div></div>';
+  }).join("") + G.map(function (g, i) { return formAttestCollHtml(s, f, g, cab, A.length || i); }).join("");
+  openPrintable(docChrome(h, { title: "Attestations · " + (f.titre || "formation"), clientName: clientName(s.clientId), objet: (G.length ? "Attestations de formation (individuelles et collectives) · " : "Attestations de formation · ") + (f.titre || ""), typeLabel: "Attestation", famille: "r5" }));
+}
+
+/* ================== v6.100.69 - Formation par ÉQUIPE et signature au doigt ==================
+   Gros groupes : le personnel du client (jamais le prestataire de gardiennage) se forme par équipe, compté et non nommé ;
+   l'encadrement (superviseurs, chefs de poste, responsables) reste nominatif. Les équipes vivent sur la fiche client
+   (c.formEquipes), l'encadrement aussi (c.formEncadrement). Une session porte s.groupes [{eqId, presents, acquis, aRevoir, signePar, sig}].
+   Signature électronique simple, au doigt, seulement pour les attestations de participation (JB, 17/12). */
+function formClient(cid) { return DB.clients.find(function (x) { return x.id === cid; }) || null; }
+function formEquipes(cid) { var c = formClient(cid); if (!c) return []; if (!Array.isArray(c.formEquipes)) c.formEquipes = []; return c.formEquipes; }
+function formEncadrement(cid) { var c = formClient(cid); if (!c) return []; if (!Array.isArray(c.formEncadrement)) c.formEncadrement = []; return c.formEncadrement; }
+function formEquipe(cid, id) { return formEquipes(cid).find(function (e) { return e.id === id; }) || null; }
+function formCouverture(cid) {
+  var E = formEquipes(cid), N = formEncadrement(cid); if (!E.length && !N.length) return null;
+  var S = formSessions().filter(function (s) { return s.clientId === cid && s.etat === "faite"; }).sort(function (a, b) { return (a.date || "").localeCompare(b.date || ""); });
+  var A = formSessions().filter(function (s) { return s.clientId === cid && (s.etat === "planifiee" || s.etat === "a_fixer"); });
+  var eqs = E.map(function (eq) {
+    var par = {}, der = null;
+    S.forEach(function (s) { (s.groupes || []).forEach(function (g) { if (g.eqId !== eq.id) return; var k = s.ficheId || "_"; var o = par[k] = par[k] || { acq: 0, rev: 0, debut: s.date, fiche: formFiche(s.ficheId) }; o.acq += +g.acquis || 0; o.rev += +g.aRevoir || 0; der = k; }); });
+    var o = der ? par[der] : null, eff = +eq.effectif || 0, formes = o ? (eff ? Math.min(eff, o.acq) : o.acq) : 0, rev = o ? Math.min(Math.max(0, eff - formes), o.rev) : 0;
+    var prevue = A.find(function (s) { return (s.groupes || []).some(function (g) { return g.eqId === eq.id; }); });
+    return { eq: eq, eff: eff, formes: formes, aRevoir: rev, rattraper: o ? Math.max(0, eff - formes - rev) : 0, jamais: !o, pct: eff ? Math.round(formes / eff * 100) : null,
+      recyc: o && o.fiche && +o.fiche.recyclageMois ? formRecycDate({ date: o.debut }, o.fiche) : "", fiche: o && o.fiche ? o.fiche.titre : "", prevue: prevue ? prevue.date : "" };
+  });
+  var cle = function (x) { return String(x || "").toLowerCase().replace(/\s+/g, " ").trim(); };
+  var enc = N.map(function (n) {
+    var der = null; S.forEach(function (s) { (s.participants || []).forEach(function (p) { if ((p.encId && p.encId === n.id) || cle(p.nom) === cle(n.nom)) der = { res: p.res, date: s.date }; }); });
+    var prevue = A.find(function (s) { return (s.participants || []).some(function (p) { return (p.encId && p.encId === n.id) || cle(p.nom) === cle(n.nom); }); });
+    return { p: n, res: der ? der.res : "", date: der ? der.date : "", prevue: prevue ? (prevue.date || "à fixer") : "" };
+  });
+  var sites = {}; eqs.forEach(function (x) { var k = x.eq.site || "Sans site"; sites[k] = sites[k] || { site: k, formes: 0, total: 0 }; sites[k].formes += x.formes; sites[k].total += x.eff; });
+  enc.forEach(function (x) { var k = x.p.site || "Sans site"; sites[k] = sites[k] || { site: k, formes: 0, total: 0 }; sites[k].total++; if (x.res === "acquis") sites[k].formes++; });
+  var tot = eqs.reduce(function (t, x) { return t + x.eff; }, 0) + enc.length, formes = eqs.reduce(function (t, x) { return t + x.formes; }, 0) + enc.filter(function (x) { return x.res === "acquis"; }).length;
+  return { equipes: eqs, enc: enc, total: tot, formes: formes, pct: tot ? Math.round(formes / tot * 100) : null,
+    rattraper: eqs.reduce(function (t, x) { return t + x.rattraper; }, 0) + enc.filter(function (x) { return x.res === "absent"; }).length,
+    aRevoir: eqs.reduce(function (t, x) { return t + x.aRevoir; }, 0) + enc.filter(function (x) { return x.res === "a_revoir"; }).length,
+    encForme: enc.filter(function (x) { return x.res === "acquis"; }).length, encTotal: enc.length,
+    sites: Object.keys(sites).map(function (k) { var o = sites[k]; o.pct = o.total ? Math.round(o.formes / o.total * 100) : 0; return o; }) };
+}
+function formPctCouleur(p) { return p == null ? "#9CA3AF" : p >= 75 ? "#2F855A" : p >= 50 ? "#D97706" : "#C0392B"; }
+function formBarreHtml(p) { return '<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:8px;background:#EEE8DA;border-radius:5px;overflow:hidden;min-width:80px"><div style="height:100%;width:' + (p || 0) + '%;background:' + formPctCouleur(p) + '"></div></div><b style="white-space:nowrap;font-size:12px">' + (p == null ? "—" : p + " %") + '</b></div>'; }
+function formEquipesVueHtml(cid) {
+  if (!cid) return '<div class="card"><div class="hint">Choisis un client : ses équipes et son encadrement s’affichent ici.</div></div>';
+  var C = formCouverture(cid) || { equipes: [], enc: [], total: 0, formes: 0, pct: null, rattraper: 0, encForme: 0, encTotal: 0 };
+  var kp = [["Personnel à former", C.total], ["Formés (à jour)", C.formes + (C.pct == null ? "" : " · " + C.pct + " %")], ["À rattraper", C.rattraper], ["Encadrement formé", C.encForme + " / " + C.encTotal]];
+  var h = '<div class="kpis">' + kp.map(function (k) { return '<div class="kpi"><div style="font-size:12px;color:var(--muted)">' + k[0] + '</div><div style="font-size:28px;font-weight:700;color:var(--navy)">' + k[1] + '</div></div>'; }).join("") + '</div>';
+  var RES = { acquis: ["Acquis", "b-green"], a_revoir: ["À revoir", "b-orange"], absent: ["Absent, à rattraper", "b-orange"] };
+  h += '<div style="display:grid;grid-template-columns:minmax(0,2.1fr) minmax(260px,1fr);gap:16px;align-items:start">'
+    + '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Équipes formées en groupe</h3><button class="cta sm" onclick="formEquipeOuvrir(\'' + cid + '\')">+ Équipe</button></div><div class="hint" style="margin:4px 0 10px">Personnel du client seulement. Une équipe se crée une fois et revient à chaque session : on compte, on ne nomme pas.</div>'
+    + (C.equipes.length ? '<table><thead><tr><th>Équipe</th><th>Site · secteur</th><th>Effectif</th><th>Formés</th><th>À rattraper</th><th>Recyclage</th><th></th></tr></thead><tbody>' + C.equipes.map(function (x) {
+        return '<tr><td style="min-width:170px"' + (x.fiche ? ' title="Dernière formation : ' + esc(x.fiche) + '"' : '') + '><b>' + esc(x.eq.nom) + '</b></td><td>' + esc(x.eq.site || "—") + (x.eq.secteur ? '<div style="font-size:11px;color:var(--muted)">' + esc(x.eq.secteur) + '</div>' : '') + '</td><td>' + (x.eff || "—") + '</td>'
+          + '<td style="min-width:140px">' + (x.jamais ? '<span class="badge b-grey">pas encore formée</span>' + (x.prevue ? '<div style="font-size:10.5px;color:var(--muted)">session le ' + frDate(x.prevue) + '</div>' : '') : x.formes + ' <span style="color:var(--muted)">/ ' + x.eff + '</span>' + formBarreHtml(x.pct)) + '</td>'
+          + '<td>' + (x.jamais ? '—' : x.rattraper ? '<span class="badge b-orange">' + x.rattraper + ' absent' + (x.rattraper > 1 ? "s" : "") + '</span>' : '<span class="badge b-green">aucun</span>') + (x.aRevoir ? '<div style="font-size:10.5px;color:#B45309">' + x.aRevoir + ' à revoir</div>' : '') + '</td>'
+          + '<td>' + (x.recyc ? frDate(x.recyc) : "—") + '</td><td><div class="rowact"><button class="iconbtn" title="Modifier l’équipe" onclick="formEquipeOuvrir(\'' + cid + '\',\'' + x.eq.id + '\')">✎</button><button class="iconbtn" title="Planifier une session pour cette équipe" onclick="formSessionOuvrir(null,{clientId:\'' + cid + '\',site:\'' + esc(x.eq.site || "").replace(/'/g, "\\'") + '\',secteur:\'' + esc(x.eq.secteur || "").replace(/'/g, "\\'") + '\',etat:\'a_fixer\',groupes:[{eqId:\'' + x.eq.id + '\',presents:\'\',acquis:\'\',aRevoir:\'\',signePar:\'\'}]})">📅</button></div></td></tr>';
+      }).join("") + '</tbody></table>' : '<div class="hint">Aucune équipe. « + Équipe » : par exemple « Agents de quai, équipe de nuit », Dépôt 1, 26 personnes.</div>') + '</div>'
+    + '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Encadrement, par nom</h3><button class="cta sm ghost" onclick="formEncOuvrir(\'' + cid + '\')">+ Personne</button></div><div class="hint" style="margin:4px 0 10px">Superviseurs, chefs de poste, responsables : évaluation et attestation individuelles. Les noms saisis en session s’ajoutent ici.</div>'
+    + (C.enc.length ? C.enc.map(function (x) { var r = RES[x.res]; return '<div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:7px 0;cursor:pointer" onclick="formEncOuvrir(\'' + cid + '\',\'' + x.p.id + '\')"><div><b>' + esc(x.p.nom) + '</b><div style="font-size:11px;color:var(--muted)">' + esc([x.p.fonction, x.p.site].filter(Boolean).join(" · ")) + '</div></div><div style="text-align:right">' + (r ? '<span class="badge ' + r[1] + '">' + r[0] + '</span>' : '<span class="badge b-grey">Pas encore formé</span>') + '<div style="font-size:10.5px;color:var(--muted);margin-top:2px">' + (x.date ? frDate(x.date) : x.prevue ? "session " + (x.prevue === "à fixer" ? "à fixer" : "le " + frDate(x.prevue)) : "") + '</div></div></div>'; }).join("") : '<div class="hint">Personne encore.</div>') + '</div></div>';
+  return h;
+}
+function formEquipeOuvrir(cid, id) {
+  var eq = id ? formEquipe(cid, id) : null, secs = clientBranches(cid);
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Équipe à former</h2><div class="msub">' + esc(clientName(cid)) + ' · personnel du client, formé en groupe</div>'
+    + '<div class="field"><label>Nom de l’équipe</label><input id="fe-nom" value="' + esc(eq ? eq.nom : "") + '" placeholder="ex. Agents de quai, équipe de nuit"></div>'
+    + '<div style="display:grid;grid-template-columns:1.4fr 1fr 0.7fr;gap:8px"><div class="field"><label>Site</label><input id="fe-site" value="' + esc(eq ? eq.site || "" : "") + '" placeholder="ex. Dépôt 1 · Toamasina"></div>'
+    + '<div class="field"><label>Secteur</label><select id="fe-sec"><option value="">—</option>' + secs.map(function (x) { return '<option' + (eq && eq.secteur === x ? " selected" : "") + '>' + esc(x) + '</option>'; }).join("") + '</select></div>'
+    + '<div class="field"><label>Effectif</label><input type="number" min="0" id="fe-eff" value="' + esc(eq ? eq.effectif || "" : "") + '"></div></div>'
+    + '<div class="modal-actions">' + (eq ? '<button class="cta ghost del" onclick="formEquipeSupprimer(\'' + cid + '\',\'' + id + '\')">Supprimer</button>' : '') + '<button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="formEquipeEnregistrer(\'' + cid + '\',\'' + (id || "") + '\')">Enregistrer</button></div>', "compact");
+}
+function formEquipeEnregistrer(cid, id) {
+  var v = function (k) { return String((document.getElementById(k) || {}).value || "").trim(); }, nom = v("fe-nom"); if (!nom) { toast("Donne un nom à l’équipe."); return; }
+  var o = { nom: nom, site: v("fe-site"), secteur: v("fe-sec"), effectif: +v("fe-eff") || 0 };
+  if (id) Object.assign(formEquipe(cid, id), o); else formEquipes(cid).push(Object.assign({ id: uid(), createdAt: todayISO() }, o));
+  save(); closeModal(); toast("Équipe enregistrée."); if (currentScreen === "formations") renderFormations();
+}
+function formEquipeSupprimer(cid, id) {
+  var c = formClient(cid); if (!c || !confirm("Retirer cette équipe ? Les sessions passées gardent leurs chiffres.")) return;
+  c.formEquipes = formEquipes(cid).filter(function (e) { return e.id !== id; }); save(); closeModal(); if (currentScreen === "formations") renderFormations();
+}
+function formEncOuvrir(cid, id) {
+  var p = id ? formEncadrement(cid).find(function (x) { return x.id === id; }) : null;
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Encadrement à former</h2><div class="msub">' + esc(clientName(cid)) + ' · formé et attesté par nom</div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="field"><label>Nom</label><input id="fn-nom" value="' + esc(p ? p.nom : "") + '"></div><div class="field"><label>Fonction</label><input id="fn-fct" value="' + esc(p ? p.fonction || "" : "") + '" placeholder="ex. Superviseur sûreté"></div></div>'
+    + '<div class="field"><label>Site</label><input id="fn-site" value="' + esc(p ? p.site || "" : "") + '"></div>'
+    + '<div class="modal-actions">' + (p ? '<button class="cta ghost del" onclick="formEncSupprimer(\'' + cid + '\',\'' + id + '\')">Supprimer</button>' : '') + '<button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="formEncEnregistrer(\'' + cid + '\',\'' + (id || "") + '\')">Enregistrer</button></div>', "compact");
+}
+function formEncEnregistrer(cid, id) {
+  var v = function (k) { return String((document.getElementById(k) || {}).value || "").trim(); }, nom = v("fn-nom"); if (!nom) { toast("Tape le nom."); return; }
+  var o = { nom: nom, fonction: v("fn-fct"), site: v("fn-site") }, L = formEncadrement(cid);
+  if (id) Object.assign(L.find(function (x) { return x.id === id; }), o); else L.push(Object.assign({ id: uid() }, o));
+  save(); closeModal(); if (currentScreen === "formations") renderFormations();
+}
+function formEncSupprimer(cid, id) { var c = formClient(cid); if (!c || !confirm("Retirer cette personne de la liste ?")) return; c.formEncadrement = formEncadrement(cid).filter(function (x) { return x.id !== id; }); save(); closeModal(); if (currentScreen === "formations") renderFormations(); }
+/* Les noms saisis dans une session rejoignent l'encadrement du client (une seule fois). */
+function formEncDepuisSession(s) {
+  if (!s.clientId) return; var L = formEncadrement(s.clientId), cle = function (x) { return String(x || "").toLowerCase().replace(/\s+/g, " ").trim(); };
+  (s.participants || []).forEach(function (p) { if (!p.nom) return; var e = p.encId ? L.find(function (x) { return x.id === p.encId; }) : L.find(function (x) { return cle(x.nom) === cle(p.nom); });
+    if (!e) { e = { id: uid(), nom: p.nom, fonction: p.fonction || "", site: s.site || "" }; L.push(e); } p.encId = e.id; });
+}
+/* --- dans la session --- */
+function formSessGroupesHtml(s) {
+  var G = s.groupes || [], E = formEquipes(s.clientId), pris = {}; G.forEach(function (g) { pris[g.eqId] = 1; });
+  var dispo = E.filter(function (e) { return !pris[e.id]; }).sort(function (a, b) { return ((b.site || "") === (s.site || "")) - ((a.site || "") === (s.site || "")); });
+  var num = function (k, i, v, lib) { return '<label style="display:flex;flex-direction:column;font-size:10.5px;color:var(--muted);gap:2px">' + lib + '<input type="number" min="0" id="fs-g' + k + i + '" value="' + esc(v === undefined || v === null ? "" : v) + '" style="width:74px;text-align:center" oninput="formSessTotalMaj()"></label>'; };
+  return '<div style="font-weight:700;margin:6px 0 2px">👥 Équipes formées en groupe (' + G.length + ')</div><div class="hint" style="margin:0 0 6px">Personnel du client. On compte, on ne nomme pas : la feuille d’émargement de l’équipe sert de liste. Les absents restent « à rattraper ».</div>'
+    + G.map(function (g, i) { var eq = formEquipe(s.clientId, g.eqId) || { nom: "Équipe retirée", effectif: 0 }, eff = +eq.effectif || 0, abs = eff && g.presents !== "" && g.presents != null ? Math.max(0, eff - (+g.presents || 0)) : null;
+      return '<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b>' + esc(eq.nom) + '</b><div style="font-size:11px;color:var(--muted)">' + esc([eq.site, eff ? eff + " personnes" : ""].filter(Boolean).join(" · ")) + '</div></div><div style="display:flex;gap:6px;align-items:center">' + (abs ? '<span class="badge b-orange">' + abs + ' à rattraper</span>' : '') + (g.sig ? '<span class="badge b-green">✓ signé</span>' : '') + '<button type="button" class="iconbtn del" title="Retirer de la session" onclick="formSessLire();window.__fs.s.groupes.splice(' + i + ',1);formSessionDessiner()">✕</button></div></div>'
+        + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:6px">' + num("presents", i, g.presents, "Présents") + num("acquis", i, g.acquis, "Acquis") + num("aRevoir", i, g.aRevoir, "À revoir")
+        + '<label style="display:flex;flex-direction:column;font-size:10.5px;color:var(--muted);gap:2px;flex:1;min-width:150px">Signé par (chef d’équipe)<input id="fs-gsig' + i + '" value="' + esc(g.signePar || "") + '" placeholder="Nom du chef d’équipe"></label></div></div>'; }).join("")
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px">' + (dispo.length ? '<select style="flex:1;min-width:200px" onchange="if(this.value){formSessLire();window.__fs.s.groupes=(window.__fs.s.groupes||[]).concat([{eqId:this.value,presents:\'\',acquis:\'\',aRevoir:\'\',signePar:\'\'}]);formSessionDessiner()}"><option value="">+ Ajouter une équipe du client…</option>' + dispo.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nom + (e.site ? " · " + e.site : "") + (e.effectif ? " · " + e.effectif + " pers." : "")) + '</option>'; }).join("") + '</select>' : '')
+    + '<input id="fs-enom" placeholder="Nouvelle équipe (nom)" style="flex:1;min-width:160px"><input id="fs-eeff" type="number" min="0" placeholder="Effectif" style="width:90px"><button type="button" class="cta sm ghost" onclick="formSessEquipeNouvelle()">+ Nouvelle équipe</button></div>';
+}
+function formSessEquipeNouvelle() {
+  formSessLire(); var s = window.__fs.s, nom = String((document.getElementById("fs-enom") || {}).value || "").trim(); if (!nom) { toast("Donne un nom à l’équipe."); return; }
+  if (!s.clientId) { toast("Choisis d’abord le client."); return; }
+  var eq = { id: uid(), nom: nom, site: s.site || "", secteur: s.secteur || "", effectif: +((document.getElementById("fs-eeff") || {}).value) || 0, createdAt: todayISO() };
+  formEquipes(s.clientId).push(eq); save(); s.groupes = (s.groupes || []).concat([{ eqId: eq.id, presents: "", acquis: "", aRevoir: "", signePar: "" }]); formSessionDessiner();
+}
+function formSessEncChoixHtml(s) {
+  var L = formEncadrement(s.clientId), pris = {}; (s.participants || []).forEach(function (p) { if (p.encId) pris[p.encId] = 1; pris[String(p.nom || "").toLowerCase().trim()] = 1; });
+  var dispo = L.filter(function (x) { return !pris[x.id] && !pris[String(x.nom || "").toLowerCase().trim()]; }); if (!dispo.length) return "";
+  return '<select style="width:100%;margin:2px 0 6px" onchange="if(this.value){formSessLire();var e=formEncadrement(window.__fs.s.clientId).find(function(x){return x.id===this.value}.bind(this));if(e)window.__fs.s.participants=(window.__fs.s.participants||[]).concat([{nom:e.nom,fonction:e.fonction||\'\',encId:e.id,res:\'\'}]);formSessionDessiner()}"><option value="">+ Ajouter une personne de l’encadrement du client…</option>' + dispo.map(function (x) { return '<option value="' + x.id + '">' + esc(x.nom + (x.fonction ? " · " + x.fonction : "") + (x.site ? " · " + x.site : "")) + '</option>'; }).join("") + '</select>';
+}
+function formSessTotaux(s) {
+  var t = { formes: 0, attendus: 0, acquis: 0, rev: 0, ratt: 0 };
+  (s.groupes || []).forEach(function (g) { var eq = formEquipe(s.clientId, g.eqId), eff = eq ? +eq.effectif || 0 : 0; t.attendus += eff || (+g.presents || 0); t.formes += +g.presents || 0; t.acquis += +g.acquis || 0; t.rev += +g.aRevoir || 0; if (eff) t.ratt += Math.max(0, eff - (+g.presents || 0)); });
+  (s.participants || []).forEach(function (p) { t.attendus++; if (p.res && p.res !== "absent") t.formes++; if (p.res === "acquis") t.acquis++; if (p.res === "a_revoir") t.rev++; if (p.res === "absent") t.ratt++; });
+  return t;
+}
+function formSessTotalHtml(s) { var t = formSessTotaux(s); return '<div id="fs-total" style="margin:12px 0 4px;background:#F3F6FA;border-radius:8px;padding:9px 12px;font-size:12.5px"><b>Total de la session :</b> ' + t.formes + ' personne' + (t.formes > 1 ? "s" : "") + ' formée' + (t.formes > 1 ? "s" : "") + ' sur ' + t.attendus + ' attendue' + (t.attendus > 1 ? "s" : "") + ' · ' + t.acquis + ' acquis · ' + t.rev + ' à revoir · ' + t.ratt + ' à rattraper</div>'; }
+function formSessTotalMaj() { var W = window.__fs; if (!W) return; formSessLire(); var e = document.getElementById("fs-total"); if (e) e.outerHTML = formSessTotalHtml(W.s); }
+/* --- signature au doigt --- */
+function formSigImg(sig, h) { return sig && sig.img ? '<img src="' + sig.img + '" alt="signature" style="display:block;height:' + (h || 30) + 'px;max-width:100%;margin-top:2px"><span style="display:block;font-size:8px;color:#9CA3AF">signé le ' + esc(sig.leTexte || "") + '</span>' : ''; }
+function formSignListe(s) {
+  var L = [];
+  (s.groupes || []).forEach(function (g, i) { var eq = formEquipe(s.clientId, g.eqId); if (!eq || !(+g.presents > 0)) return; L.push({ k: "g" + i, nom: g.signePar || "", lib: "Chef d’équipe · " + eq.nom, conf: "Je confirme : " + g.presents + " présent" + (g.presents > 1 ? "s" : "") + (eq.effectif ? " sur " + eq.effectif : "") + ", " + (+g.acquis || 0) + " acquis, " + (+g.aRevoir || 0) + " à revoir.", sig: g.sig, demanderNom: true }); });
+  (s.participants || []).forEach(function (p, i) { if (p.res === "absent") return; L.push({ k: "p" + i, nom: p.nom, lib: p.nom + (p.fonction ? " · " + p.fonction : ""), conf: "J’ai suivi cette formation.", sig: p.sig }); });
+  L.push({ k: "f", nom: s.formateurNom || "", lib: "Le formateur" + (s.formateurNom ? " · " + s.formateurNom : ""), conf: "J’atteste la tenue de la session et les résultats notés.", sig: s.sigFormateur, demanderNom: !s.formateurNom });
+  return L;
+}
+function formSignCompte(s) { var L = formSignListe(s); return { total: L.length, faites: L.filter(function (x) { return x.sig; }).length }; }
+function formSignOuvrir() { formSessionEnregistrer(true); var W = window.__fs; if (!W || !W.id) return; window.__sg = { sid: W.id, cur: null }; formSignDessiner(); }
+function formSignDessiner() {
+  var G = window.__sg, s = formSession(G.sid); if (!s) return; var f = formFiche(s.ficheId) || {}, L = formSignListe(s), cur = L.find(function (x) { return x.k === G.cur; });
+  var pad = cur ? '<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:#fff"><div style="font-size:12px;color:var(--muted)">Signe ici avec le doigt</div><div style="font-weight:700;margin:2px 0 4px">' + esc(cur.lib) + '</div><div style="font-size:12.5px;margin-bottom:6px">' + esc(cur.conf) + '</div>'
+    + (cur.demanderNom ? '<input id="sg-nom" value="' + esc(cur.nom) + '" placeholder="Nom du signataire" style="width:100%;margin-bottom:6px">' : '')
+    + '<canvas id="sg-pad" style="display:block;width:100%;height:150px;border:1.5px dashed #B5923A;border-radius:10px;background:#FBF9F4;touch-action:none;cursor:crosshair"></canvas>'
+    + '<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="cta sm ghost" style="flex:1" onclick="formSignEffacer()">Effacer</button><button type="button" class="cta sm" style="flex:2" onclick="formSignValider()">Valider la signature</button></div>'
+    + '<div style="font-size:10.5px;color:var(--muted);margin-top:6px">Enregistrée avec la date, l’heure et le nom du signataire. Marche sans réseau. Signature électronique simple : vaut pour l’attestation de participation.</div></div>' : '';
+  __modalStack = [];
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Signatures</h2><div class="msub">' + esc([f.titre, s.site, s.date ? frDate(s.date) : ""].filter(Boolean).join(" · ")) + '</div>' + pad
+    + '<div style="font-weight:700;margin:12px 0 2px">À signer</div>' + L.map(function (x) { return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0"><div><b>' + esc(x.k.charAt(0) === "g" ? (x.nom || "Chef d’équipe") : x.k === "f" ? "Le formateur" : x.nom) + '</b><div style="font-size:11px;color:var(--muted)">' + esc(x.k.charAt(0) === "g" ? x.lib.replace(/^Chef d’équipe · /, "Équipe ") : x.k === "f" ? (s.formateurNom || "") : x.lib.replace(x.nom + " · ", "")) + '</div></div>'
+      + (x.sig ? '<span style="display:flex;gap:6px;align-items:center"><span class="badge b-green">✓ signé ' + esc((x.sig.leTexte || "").slice(-5)) + '</span><button type="button" class="iconbtn" title="Refaire la signature" onclick="window.__sg.cur=\'' + x.k + '\';formSignDessiner()">↺</button></span>' : '<button type="button" class="cta sm ghost" onclick="window.__sg.cur=\'' + x.k + '\';formSignDessiner()">✍ Signer</button>') + '</div>'; }).join("")
+    + '<div class="modal-actions"><button class="cta ghost" onclick="__modalStack=[];formSessionOuvrir(window.__sg.sid)">← Revenir à la session</button><button class="cta ghost" onclick="formSuiviPapier(window.__sg.sid)">🖨 Fiche de suivi signée</button><button class="cta" onclick="formAttestations(window.__sg.sid)">🎓 Attestations signées (PDF)</button></div>', "sheet");
+  if (cur) formSignPad();
+}
+function formSignPad() {
+  var c = document.getElementById("sg-pad"); if (!c) return; var r = c.getBoundingClientRect(), k = Math.min(2, window.devicePixelRatio || 1);
+  c.width = Math.max(200, Math.round(r.width * k)); c.height = Math.round(150 * k);
+  var x = c.getContext("2d"); x.scale(k, k); x.lineWidth = 2.4; x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = "#102A43";
+  var bas = false, n = 0, pos = function (e) { var b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  c.onpointerdown = function (e) { bas = true; c.setPointerCapture(e.pointerId); var p = pos(e); x.beginPath(); x.moveTo(p[0], p[1]); e.preventDefault(); };
+  c.onpointermove = function (e) { if (!bas) return; var p = pos(e); x.lineTo(p[0], p[1]); x.stroke(); n++; e.preventDefault(); };
+  c.onpointerup = c.onpointercancel = function () { bas = false; };
+  window.__sg.traits = function () { return n; }; window.__sg.raz = function () { x.clearRect(0, 0, c.width, c.height); n = 0; };
+}
+function formSignEffacer() { if (window.__sg.raz) window.__sg.raz(); }
+function formSignValider() {
+  var G = window.__sg, s = formSession(G.sid), c = document.getElementById("sg-pad"); if (!s || !c) return;
+  if (!G.traits || G.traits() < 3) { toast("Signe dans le cadre avec le doigt."); return; }
+  var L = formSignListe(s), cur = L.find(function (x) { return x.k === G.cur; }); if (!cur) return;
+  var nomE = document.getElementById("sg-nom"), nom = nomE ? String(nomE.value || "").trim() : cur.nom; if (!nom) { toast("Tape le nom du signataire."); return; }
+  /* image réduite (largeur 360 px) pour rester légère dans la base */
+  var o = document.createElement("canvas"), w = 360, h = Math.round(c.height * w / c.width); o.width = w; o.height = h; o.getContext("2d").drawImage(c, 0, 0, w, h);
+  var d = new Date(), sig = { img: o.toDataURL("image/png"), le: d.toISOString(), leTexte: d.toLocaleDateString("fr-FR") + " à " + d.toTimeString().slice(0, 5), nom: nom };
+  if (cur.k === "f") { s.sigFormateur = sig; if (!s.formateurNom) s.formateurNom = nom; }
+  else if (cur.k.charAt(0) === "g") { var g = s.groupes[+cur.k.slice(1)]; g.sig = sig; g.signePar = nom; }
+  else s.participants[+cur.k.slice(1)].sig = sig;
+  s.updatedAt = todayISO(); save(); G.cur = null; toast("Signature enregistrée."); formSignDessiner();
+}
+function formAttestCollHtml(s, f, g, cab, saut) {
+  var eq = formEquipe(s.clientId, g.eqId) || {}, eff = +eq.effectif || 0, ratt = eff ? Math.max(0, eff - (+g.presents || 0)) : 0;
+  var k = [["Effectif de l’équipe", eff || "—"], ["Présents formés", +g.presents || 0], ["Acquis", +g.acquis || 0], ["À revoir", +g.aRevoir || 0]].concat(eff ? [["À rattraper", ratt]] : []);
+  return '<div style="' + (saut ? "page-break-before:always;break-before:page;" : "") + 'padding:30px 10px;text-align:center"><div style="font-family:\'Cormorant Garamond\',serif;font-size:30px;margin-bottom:6px">Attestation collective de formation</div><div style="width:80px;height:2px;background:#B5923A;margin:0 auto 22px"></div>'
+    + '<p style="font-size:14px">Nous attestons que l’équipe</p><p style="font-size:21px;font-weight:600;margin:8px 0">' + esc(eq.nom || "") + '</p><p style="font-size:13px;color:#6B7280">' + esc([eq.site, clientName(s.clientId)].filter(Boolean).join(" · ")) + '</p>'
+    + '<p style="font-size:14px;margin-top:16px">a suivi la formation</p><p style="font-size:18px;font-weight:600">« ' + esc(f.titre || "") + ' »</p><p style="font-size:13px">' + esc([f.type, f.duree].filter(Boolean).join(" · ")) + ' · le ' + frDate(s.date) + ', avec une évaluation ' + (s.mode === "quiz" ? "par quiz" : "orale") + '</p>'
+    + '<table style="margin:20px auto;border-collapse:separate;border-spacing:8px 0"><tr>' + k.map(function (x) { return '<td style="border:1px solid #E5E7EB;border-radius:8px;padding:8px 14px;text-align:center"><div style="font-size:10px;color:#6B7280">' + x[0] + '</div><div style="font-size:18px;font-weight:700;color:#102A43">' + x[1] + '</div></td>'; }).join("") + '</tr></table>'
+    + '<p style="font-size:11.5px;color:#6B7280">La liste nominative des présents est la feuille d’émargement de l’équipe, conservée par BSM et par le client.' + (+f.recyclageMois ? ' Recyclage conseillé avant le ' + frDate(formRecycDate(s, f)) + '.' : '') + '</p>'
+    + '<table style="width:92%;margin:34px auto 0;font-size:12px"><tr><td style="text-align:center;width:33%;vertical-align:top">Le formateur' + (s.sigFormateur ? formSigImg(s.sigFormateur, 40) : '<br><br>') + esc(s.formateurNom || "") + '</td><td style="text-align:center;width:33%;vertical-align:top">Le chef d’équipe' + (g.sig ? formSigImg(g.sig, 40) : '<br><br>') + esc(g.signePar || "……………………") + '</td><td style="text-align:center;vertical-align:top">Pour ' + esc(cab) + '<br><br>……………………</td></tr></table></div>';
 }
 
 /* ================== v6.100.69 - Étape 6 : JOURS DE PROVINCE SUR LA FACTURE DU MOIS ==================
@@ -29308,6 +29509,20 @@ function rmMatriceSvg(pts) {
     + '<text x="' + (W - 8) + '" y="' + (H - m + 14) + '" font-size="9" text-anchor="end" fill="#6B7280">investissement →</text><text x="' + (m - 4) + '" y="12" font-size="9" text-anchor="end" fill="#6B7280" transform="rotate(-90 ' + (m - 14) + ' 60)">gain par an →</text>'
     + pts.map(function (p) { var col = p.mois == null ? "#C0392B" : p.mois <= 6 ? "#2F855A" : p.mois <= 18 ? "#D97706" : "#C0392B"; return '<circle cx="' + X(p.inv) + '" cy="' + Y(p.gain) + '" r="5" fill="' + col + '"/><text x="' + X(p.inv) + '" y="' + (Y(p.gain) + 14) + '" font-size="9" font-weight="700" text-anchor="middle" fill="#111827">' + esc(p.lib) + '</text>'; }).join("") + '</svg>';
 }
+/* Formations : couverture du personnel (équipes comptées + encadrement nommé) quand le client a ses équipes. */
+function rmFormAPrevoir(CV) {
+  var L = CV.equipes.filter(function (x) { return x.rattraper; }).map(function (x) { return x.rattraper + " de l’équipe « " + x.eq.nom + " »"; }), J = CV.equipes.filter(function (x) { return x.jamais; }).map(function (x) { return "« " + x.eq.nom + " »"; });
+  var E = CV.enc.filter(function (x) { return x.res === "a_revoir" || x.res === "absent" || !x.res; });
+  var t = [L.length ? "à rattraper : " + L.join(", ") : "", J.length ? "équipes pas encore formées : " + J.join(", ") : "", E.length ? r5RapPlural(E.length, "personne de l’encadrement", "personnes de l’encadrement") + " à former ou à revoir" : ""].filter(Boolean);
+  return t.length ? '<div style="background:#FFF7E8;border-left:3px solid #D97706;padding:8px 11px;font-size:11.5px;margin-top:10px;text-align:left;break-inside:avoid"><b>À prévoir :</b> ' + esc(t.join(" ; ")) + '.</div>' : '';
+}
+function rmFormCouvHtml(F) {
+  var CV = F.couv, bar = function (l, p, sous) { return '<div style="margin:6px 0;break-inside:avoid"><div style="display:flex;justify-content:space-between;gap:10px;font-size:11.5px"><span><b>' + esc(l) + '</b> <span style="color:#6B7280">· ' + sous + '</span></span><b style="white-space:nowrap">' + (p == null ? "—" : p + " %") + '</b></div><div style="height:7px;background:#EEE8DA;border-radius:4px;overflow:hidden;margin-top:2px"><div style="height:100%;width:' + (p || 0) + '%;background:' + formPctCouleur(p) + '"></div></div></div>'; };
+  return '<div style="break-inside:avoid;page-break-inside:avoid">' + rmKpis([["Personnel formé, à jour", CV.formes + " / " + CV.total], ["Couverture", CV.pct == null ? "—" : CV.pct + " %"], ["Formés ce mois-ci", F.personnes], ["À rattraper", CV.rattraper], ["Encadrement formé", CV.encForme + " / " + CV.encTotal]])
+    + '<table class="rm-row" style="width:100%"><tr><td style="width:50%;vertical-align:top;padding-right:12px"><div style="font-size:10px;color:#6B7280;margin-bottom:2px">Couverture par site</div>' + CV.sites.map(function (x) { return bar(x.site, x.pct, x.formes + " / " + x.total); }).join("") + '</td>'
+    + '<td style="vertical-align:top;padding-left:12px"><div style="font-size:10px;color:#6B7280;margin-bottom:2px">Couverture par équipe</div>' + (CV.equipes.length ? CV.equipes.map(function (x) { return bar(x.eq.nom, x.jamais ? null : x.pct, x.jamais ? "pas encore formée" : x.formes + " / " + x.eff); }).join("") : '<div style="font-size:11px;color:#6B7280">Encadrement seulement.</div>') + '</td></tr></table>'
+    + rmFormAPrevoir(CV) + '</div>';
+}
 function rmMatriceLegende(pts) {
   return pts.map(function (p) { var col = p.mois == null ? "#C0392B" : p.mois <= 6 ? "#2F855A" : p.mois <= 18 ? "#D97706" : "#C0392B"; return '<div style="display:flex;gap:6px;align-items:flex-start;font-size:10.5px;margin-bottom:6px;text-align:left;break-inside:avoid"><span style="flex:0 0 9px;height:9px;border-radius:50%;background:' + col + ';margin-top:3px"></span><span><b>' + esc(p.lib) + '</b> ' + esc(p.texte) + (p.rentab ? '<br><span style="color:#6B7280">rentabilisé ' + (p.rentab === "tout de suite" ? "tout de suite" : "en " + esc(p.rentab)) + '</span>' : '') + '</span></div>'; }).join("");
 }
@@ -29332,7 +29547,8 @@ function rmImprimer(cid, mois, silencieux) {
       + L.map(function (l) { var M = revuesMoteur(); return '<tr><td ' + td + '><b>' + esc(l.site) + '</b><div style="color:#6B7280">visite du ' + frDate((l.r.mission || {}).date) + (l.valide ? '' : ' · brouillon') + '</div></td><td ' + td + '>' + esc(l.secteur || "Commun") + '</td><td ' + td + '>' + rmBarre(l.taux, 80) + '</td><td ' + td + '>' + (l.niveau ? l.niveau + " · " + esc(M.NIVEAUX[l.niveau] || "") : "—") + '</td><td ' + td + '>' + l.b.critiques.length + '</td><td ' + td + '>' + (l.b.n + l.b.p) + ' point' + (l.b.n + l.b.p > 1 ? "s" : "") + ' · page du lieu en annexe</td></tr>'; }).join("") + '</tbody></table>';
   }
   var F = D.form;
-  if (on("formations") && F && F.prevues) {
+  if (on("formations") && F && F.couv && F.couv.total) h += rmH2(++n, "Formations du mois") + rmFormCouvHtml(F);
+  else if (on("formations") && F && F.prevues) {
     var maxP = Math.max.apply(null, F.sites.map(function (s) { return s.formes; }).concat([1]));
     h += rmH2(++n, "Formations du mois") + '<div style="break-inside:avoid;page-break-inside:avoid">' + rmKpis([["Sessions faites (total)", F.faites + " / " + F.prevues], ["Faites ce mois-ci", F.faitesPeriode], ["Personnes formées ce mois-ci", F.personnes], ["Acquis à l’évaluation", F.taux == null ? "—" : F.taux + " %"], ["Recyclages à venir", F.recyclages.length]])
       + '<table class="rm-row" style="width:100%"><tr><td style="width:50%;vertical-align:bottom"><div style="font-size:10px;color:#6B7280;margin-bottom:4px">Personnes formées par site</div><div style="display:flex;align-items:flex-end;gap:10px;height:120px;border-bottom:1px solid #9CA3AF">'
@@ -29388,7 +29604,13 @@ function rmPremium(cid, mois) {
       body: '<div style="max-width:760px;margin:0 auto">' + (on("secteurs") && secs.length > 1 ? '<div style="font-size:12px;font-weight:700;color:#B7891A;text-transform:uppercase;letter-spacing:.08em;text-align:left;margin-top:6px">Par secteur</div>' + secs.map(function (k) { var t = D.secteurs[k].filter(function (l) { return l.taux != null; }); return barre(esc(k), t.length ? Math.round(t.reduce(function (s, l) { return s + l.taux; }, 0) / t.length) : null, r5RapPlural(D.secteurs[k].length, "lieu", "lieux")); }).join("") : '')
         + (on("lieux") ? '<div style="font-size:12px;font-weight:700;color:#B7891A;text-transform:uppercase;letter-spacing:.08em;text-align:left;margin-top:14px">Par lieu</div>' + L.map(function (l) { return barre('<b>' + esc(l.site) + '</b>' + (l.secteur ? ' <span style="color:#6B7280">· ' + esc(l.secteur) + '</span>' : ''), l.taux, (l.b.n + l.b.p) + " point" + (l.b.n + l.b.p > 1 ? "s" : "") + " à corriger" + (l.b.critiques.length ? " dont " + l.b.critiques.length + " critique" + (l.b.critiques.length > 1 ? "s" : "") : "")); }).join("") : '') + '</div>' });
   }
-  if (on("formations") && F && F.prevues) {
+  if (on("formations") && F && F.couv && F.couv.total) { var CV = F.couv;
+    screens.push({ eyebrow: "Formations", title: CV.formes + " personnes formées sur " + CV.total, lead: "Où en est votre personnel, site par site et équipe par équipe, sans avoir à vous déplacer.",
+      body: grille([tuile("Couverture", CV.pct == null ? "—" : CV.pct + " %", "du personnel à former"), tuile("Formés ce mois-ci", F.personnes, F.faitesPeriode ? r5RapPlural(F.faitesPeriode, "session", "sessions") : ""), tuile("À rattraper", CV.rattraper, "absents aux sessions"), tuile("Encadrement formé", CV.encForme + " / " + CV.encTotal, "par nom")])
+        + '<div style="max-width:760px;margin:18px auto 0;text-align:left">' + (CV.sites.length > 1 ? '<div style="font-weight:700;margin:6px 0">Par site</div>' + CV.sites.map(function (x) { return barre('<b>' + esc(x.site) + '</b> <span style="color:#6B7280">· ' + x.formes + ' / ' + x.total + '</span>', x.pct); }).join("") : '')
+        + (CV.equipes.length ? '<div style="font-weight:700;margin:14px 0 6px">Par équipe</div>' + CV.equipes.map(function (x) { return barre('<b>' + esc(x.eq.nom) + '</b> <span style="color:#6B7280">· ' + (x.jamais ? "pas encore formée" : x.formes + ' / ' + x.eff) + '</span>', x.jamais ? 0 : x.pct); }).join("") : '')
+        + rmFormAPrevoir(CV) + '</div>' });
+  } else if (on("formations") && F && F.prevues) {
     var maxP = Math.max.apply(null, F.sites.map(function (s) { return s.formes; }).concat([1]));
     screens.push({ eyebrow: "Formations", title: F.faitesPeriode ? r5RapPlural(F.faitesPeriode, "session faite", "sessions faites") + " ce mois-ci" : "Le plan de formation", lead: "Où en sont vos équipes, site par site, sans avoir à vous déplacer.",
       body: grille([tuile("Sessions faites", F.faites + " / " + F.prevues, "depuis le début"), tuile("Personnes formées", F.personnes, "ce mois-ci"), tuile("Acquis à l’évaluation", F.taux == null ? "—" : F.taux + " %"), tuile("Recyclages à venir", F.recyclages.length, "dans les 30 jours")])
