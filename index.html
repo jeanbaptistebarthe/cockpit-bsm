@@ -28721,6 +28721,7 @@ var RECO_PERTES = [
   { id: "depense", nom: "Dépense mal placée", ch: ["Dépense annuelle", "Part inutile ou mal placée (%)"], f: function (a, b) { return a * b / 100; }, txt: function (a, b) { return recoChifF(a) + " par an × " + b + " % mal placés"; } },
   { id: "libre", nom: "Montant libre", ch: ["Perte estimée par an"], f: function (a) { return a; }, txt: function () { return "montant estimé directement"; } }
 ];
+var RECO_ETALEMENTS = [[1, "une fois"], [3, "3 mois"], [6, "6 mois"], [12, "12 mois"], [18, "18 mois"], [24, "24 mois"], [36, "36 mois"]];   /* JB, 17/12 : tout ne se règle pas en un coup */
 var RECO_SOURCES = ["Chiffres du client", "Estimation BSM", "Hypothèse à confirmer"];
 function recoChifN(v) {
   if (v == null) return null; var s = String(v).replace(/[\s\u00a0\u202f]/g, "").replace(",", ".").toLowerCase(); if (!s) return null;
@@ -28759,7 +28760,7 @@ function recoChifResume(rc) {
   var d = rc && rc.chiffrage; if (!d) return null;
   var C = recoChifCalcul(recoChifDefaut(rc)), o = d.options && d.options[d.choix != null ? d.choix : 1], k = C.opts[d.choix != null ? d.choix : 1];
   if (C.perte == null && !(o && (o.invest || o.gain))) return null;
-  return { perte: C.perte, invest: o ? recoChifN(o.invest) : null, gain: k ? k.gain : null, rentab: o && o.rentab ? o.rentab : (k ? k.rentabCalc : null), option: o ? o.nom : "", mesure: d.mesure && recoChifN(d.mesure.apres) != null && (recoChifN(d.mesure.avant) != null || C.perte != null) ? (recoChifN(d.mesure.avant) != null ? recoChifN(d.mesure.avant) : C.perte) - recoChifN(d.mesure.apres) : null, depuis: (d.mesure && d.mesure.depuis) || "" };
+  return { perte: C.perte, invest: o ? recoChifN(o.invest) : null, gain: k ? k.gain : null, rentab: o && o.rentab ? o.rentab : (k ? k.rentabCalc : null), option: o ? o.nom : "", etal: o ? (+o.etal || 1) : 1, mesure: d.mesure && recoChifN(d.mesure.apres) != null && (recoChifN(d.mesure.avant) != null || C.perte != null) ? (recoChifN(d.mesure.avant) != null ? recoChifN(d.mesure.avant) : C.perte) - recoChifN(d.mesure.apres) : null, depuis: (d.mesure && d.mesure.depuis) || "" };
 }
 function recoChifHtml() {
   var S = window.__rchif, d = S.d, C = recoChifCalcul(d), T = RECO_PERTES.find(function (t) { return t.id === d.type; });
@@ -28787,6 +28788,7 @@ function recoChifHtml() {
         + '<input id="rc-onom-' + i + '" value="' + esc(o.nom || "") + '" style="padding:6px 7px;font-weight:700" oninput="recoChifMaj()"><input id="rc-oquoi-' + i + '" value="' + esc(o.quoi || "") + '" placeholder="Ce qu’on fait" style="padding:6px 7px" oninput="recoChifMaj()">'
         + '<span style="display:flex;gap:6px;align-items:center">' + (C.best === i ? '<b style="font-size:10.5px;color:#22663F;white-space:nowrap">★ meilleur gain sur 3 ans</b>' : '') + '<button type="button" class="cta sm ghost" title="Retirer l’option" onclick="recoChifLire();window.__rchif.d.options.splice(' + i + ',1);if(window.__rchif.d.choix>=' + i + ')window.__rchif.d.choix=Math.max(0,window.__rchif.d.choix-1);recoChifMaj(2)">✕</button></span></div>'
         + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-top:6px">' + inp("invest", "Investissement", "0") + inp("coutAn", "Coût par an", "0") + inp("red", "Réduit la perte de (%)", "") + inp("mise", "Mise en place", "ex. 2 mois")
+        + '<div>' + lab("Payé en") + '<select id="rc-oetal-' + i + '" style="box-sizing:border-box;width:100%;min-width:0;padding:6px 7px" onchange="recoChifMaj(1)">' + RECO_ETALEMENTS.map(function (e) { return '<option value="' + e[0] + '"' + ((+o.etal || 1) === e[0] ? " selected" : "") + '>' + e[1] + '</option>'; }).join("") + '</select>' + ((+o.etal || 1) > 1 && recoChifN(o.invest) ? '<div style="font-size:10.5px;color:#6B5A2A;margin-top:2px">soit ' + esc(recoChifF(recoChifN(o.invest) / (+o.etal))) + ' par mois</div>' : '') + '</div>'
         + inp("gain", "Gain net par an", k.gainCalc != null ? recoChifF(k.gainCalc) : "", gris + ";font-weight:600") + inp("rentab", "Rentabilisé en", k.rentabCalc || "", gris)
         + d.colonnes.map(function (c) { return '<div>' + lab(esc(c)) + '<input data-col="' + esc(c) + '" data-o="' + i + '" class="rc-x" value="' + esc((o.extra || {})[c] || "") + '" style="box-sizing:border-box;width:100%;min-width:0;padding:6px 7px" oninput="recoChifMaj()"></div>'; }).join("")
         + '</div></div>';
@@ -28809,7 +28811,7 @@ function recoChifLire() {
   var T = RECO_PERTES.find(function (t) { return t.id === d.type; });
   if (T) { d.ent = d.ent || {}; T.ch.forEach(function (_, i) { var v = g("rc-e" + i); if (v !== undefined) d.ent["e" + i] = v; }); }
   if (g("rc-perte") !== undefined) d.perte = g("rc-perte");
-  d.options.forEach(function (o, i) { ["nom", "quoi", "invest", "coutAn", "red", "mise", "gain", "rentab"].forEach(function (f) { var v = g("rc-o" + f + "-" + i); if (v !== undefined) o[f] = v; }); });
+  d.options.forEach(function (o, i) { ["nom", "quoi", "invest", "coutAn", "red", "mise", "etal", "gain", "rentab"].forEach(function (f) { var v = g("rc-o" + f + "-" + i); if (v !== undefined) o[f] = v; }); });
   Array.prototype.forEach.call(document.querySelectorAll(".rc-x"), function (e) { var o = d.options[+e.getAttribute("data-o")]; if (o) { o.extra = o.extra || {}; o.extra[e.getAttribute("data-col")] = e.value; } });
   var ch = document.querySelector('input[name="rc-choix"]:checked'); if (ch) d.choix = +ch.value;
   if (g("rc-autres") !== undefined) d.autres = g("rc-autres");
@@ -28828,7 +28830,7 @@ function recoChifMaj(redessiner) {   /* 1 : relit puis redessine ; 2 : redessine
   }
   /* les deux cases « Investissement » et « Gain attendu » de la fiche suivent l'option retenue, tant que JB ne les a pas tapées lui-même */
   var o = d.options[d.choix], k = C.opts[d.choix], fi = document.getElementById("f-xinvest"), fg = document.getElementById("f-xgain");
-  if (o && fi && (!fi.value || fi.dataset.auto === "1")) { var iv = recoChifN(o.invest); fi.value = iv != null ? recoChifF(iv) + (o.mise ? ", mise en place " + o.mise : "") : ""; fi.dataset.auto = "1"; }
+  if (o && fi && (!fi.value || fi.dataset.auto === "1")) { var iv = recoChifN(o.invest); fi.value = iv != null ? recoChifF(iv) + ((+o.etal || 1) > 1 ? " payés en " + o.etal + " mois (" + recoChifF(iv / o.etal) + " par mois)" : "") + (o.mise ? ", mise en place " + o.mise : "") : ""; fi.dataset.auto = "1"; }
   if (k && fg && (!fg.value || fg.dataset.auto === "1")) { fg.value = k.gain != null ? "≈ " + recoChifF(k.gain) + " par an" + ((o.rentab || k.rentabCalc) ? ", rentabilisé " + (/^\d/.test(o.rentab || k.rentabCalc) ? "en " : "") + (o.rentab || k.rentabCalc) : "") : ""; fg.dataset.auto = "1"; }
   if (typeof recoPretMaj === "function") recoPretMaj();
 }
@@ -28854,14 +28856,14 @@ async function recoChifIa() {
     + "\nConstat : " + (val("f-xconstat") || "") + "\nSi rien n'est fait : " + (val("f-xsirien") || "") + "\nRecommandation : " + (val("f-xtexte") || "")
     + "\nChiffres déjà connus du client : " + JSON.stringify((c && c.chiffresBase) || {}) + "\nTypes de perte possibles : " + RECO_PERTES.map(function (t) { return t.id + " (" + t.ch.join(" ; ") + ")"; }).join(" | ");
   var sys = "Tu es consultant senior en sûreté-sécurité et en optimisation des coûts. Chiffre la recommandation : type de perte, 2 ou 3 chiffres d'entrée dans l'ordre du type, puis 3 options (sans investissement, recommandée, renforcée) avec ce qu'on fait, investissement, coût par an, réduction de la perte en %, durée de mise en place. "
-    + "Utilise les chiffres connus du client en priorité. Si tu estimes, reste prudent et réaliste pour Madagascar. Réponds UNIQUEMENT en JSON strict : {\"type\":\"ecart|vols|arret|sinistre|depense|libre\",\"entrees\":[nombres],\"source\":\"" + RECO_SOURCES.join("|") + "\",\"options\":[{\"nom\":\"\",\"quoi\":\"\",\"invest\":nombre,\"coutAn\":nombre,\"red\":nombre,\"mise\":\"\"}],\"autres\":\"autres gains en une phrase\"}";
+    + "Utilise les chiffres connus du client en priorité. Si tu estimes, reste prudent et réaliste pour Madagascar. Réponds UNIQUEMENT en JSON strict : {\"type\":\"ecart|vols|arret|sinistre|depense|libre\",\"entrees\":[nombres],\"source\":\"" + RECO_SOURCES.join("|") + "\",\"options\":[{\"nom\":\"\",\"quoi\":\"\",\"invest\":nombre,\"coutAn\":nombre,\"red\":nombre,\"mise\":\"\",\"etal\":1|3|6|12|18|24|36}],\"autres\":\"autres gains en une phrase\"}";
   toast("✨ L’IA chiffre la recommandation…");
   var j = null; try { j = lecJson(await aiChat(sys, u, 1400, "r5")); } catch (e) { j = null; }
   if (!j || !j.type) { toast("L’IA n’a pas pu chiffrer. Ajoute un constat ou une précision."); return; }
   d.type = RECO_PERTES.some(function (t) { return t.id === j.type; }) ? j.type : "libre";
   d.ent = {}; (j.entrees || []).forEach(function (v, i) { d.ent["e" + i] = String(v); });
   d.perte = ""; d.source = RECO_SOURCES.indexOf(j.source) >= 0 ? j.source : "Hypothèse à confirmer";
-  if (Array.isArray(j.options) && j.options.length) d.options = j.options.slice(0, 5).map(function (o) { return { nom: o.nom || "", quoi: o.quoi || "", invest: o.invest != null ? String(o.invest) : "", coutAn: o.coutAn != null ? String(o.coutAn) : "", red: o.red != null ? String(o.red) : "", mise: o.mise || "" }; });
+  if (Array.isArray(j.options) && j.options.length) d.options = j.options.slice(0, 5).map(function (o) { return { nom: o.nom || "", quoi: o.quoi || "", invest: o.invest != null ? String(o.invest) : "", coutAn: o.coutAn != null ? String(o.coutAn) : "", red: o.red != null ? String(o.red) : "", mise: o.mise || "", etal: [1, 3, 6, 12, 18, 24, 36].indexOf(+o.etal) >= 0 ? +o.etal : 1 }; });
   if (j.autres) d.autres = j.autres;
   d.choix = Math.min(d.choix != null ? d.choix : 1, d.options.length - 1);
   recoChifMaj(2); toast("Chiffrage proposé. Vérifie et corrige : tes chiffres l’emportent.");
@@ -29218,9 +29220,9 @@ function provLignesFactureHtml(t, tc) {
 /* ================== v6.100.69 - Étape 7 : RAPPORT MENSUEL UNIQUE ==================
    Un seul rapport par client et par mois (JB, 17/12) : synthèse du groupe, par secteur, par lieu (les rapports de lieu du mois
    entrent tout seuls, détaillés en annexe), formations du mois en chiffres et en images (« on est ses yeux »), recommandations à
-   valider, jours de province, et « Ce que la mission vous rapporte » (pertes repérées, investissements, pertes évitées, ratio
+   valider, et « Ce que la mission vous rapporte » (pertes repérées, investissements, pertes évitées, ratio
    honoraires, où investir d'abord, plan par trimestre, dépenses à optimiser). Une section sans contenu ne s'imprime pas. */
-var RM_SECTIONS = [["synthese", "Synthèse du groupe"], ["secteurs", "Par secteur"], ["lieux", "Par lieu (sous-rapports)"], ["formations", "Formations du mois"], ["recos", "Recommandations à valider"], ["gains", "Ce que la mission vous rapporte"], ["province", "Jours de province"]];
+var RM_SECTIONS = [["synthese", "Synthèse du groupe"], ["secteurs", "Par secteur"], ["lieux", "Par lieu (sous-rapports)"], ["formations", "Formations du mois"], ["recos", "Recommandations à valider"], ["gains", "Ce que la mission vous rapporte"]];   /* JB, 17/12 : les jours de province regardent la comptabilité, pas la direction : hors rapport */
 function rmReglages(cid, mois) { var c = DB.clients.find(function (x) { return x.id === cid; }) || {}; c.rapportsMensuels = c.rapportsMensuels || {}; return c.rapportsMensuels[mois] = c.rapportsMensuels[mois] || { synthese: "", depenses: "", sections: RM_SECTIONS.map(function (s) { return s[0]; }), exclus: [] }; }
 function rmMoisDe(mois) { var d = new Date(mois + "-15"), f = new Date(d.getFullYear(), d.getMonth() + 1, 0); return { debut: mois + "-01", fin: mois + "-" + String(f.getDate()).padStart(2, "0") }; }
 function rmTaux(b) { var t = b.c + b.p + b.n; return t ? Math.round((b.c + b.p * 0.5) / t * 100) : null; }
@@ -29335,21 +29337,20 @@ function rmImprimer(cid, mois) {
   }
   if (on("recos") && D.attendues.length) {
     h += rmH2(++n, "Recommandations à valider par la direction (" + D.attendues.length + ")") + '<table style="width:100%;border-collapse:collapse"><thead><tr>' + ["Réf.", "Recommandation", "Investissement", "Gain attendu", "Votre décision"].map(function (x) { return '<th style="text-align:left;font-size:9px;text-transform:uppercase;color:#6B7280;padding:5px 7px;border-bottom:1px solid #9CA3AF">' + x + '</th>'; }).join("") + '</tr></thead><tbody>'
-      + D.attendues.map(function (r) { var s = typeof recoChifResume === "function" ? recoChifResume(r) : null; return '<tr><td ' + td + '><b>' + esc(r.ref || "") + '</b></td><td ' + td + '>' + esc(r.texte || "") + (r.secteur ? '<div style="color:#6B7280">' + esc(r.secteur) + '</div>' : '') + '</td><td ' + td + ' style="white-space:nowrap">' + (s && s.invest != null ? rmCourt(s.invest) : esc(r.invest || "—")) + '</td><td ' + td + '>' + (s && s.gain != null ? rmCourt(s.gain) + " / an" + (s.rentab ? "<br><span style=\"color:#6B7280\">rentabilisé " + (/^\d/.test(s.rentab) ? "en " : "") + esc(s.rentab) + "</span>" : "") : esc(r.gain || "—")) + '</td><td ' + td + ' style="white-space:nowrap">☐ Valider ☐ Différer ☐ Refuser</td></tr>'; }).join("") + '</tbody></table>';
+      + D.attendues.map(function (r) { var s = typeof recoChifResume === "function" ? recoChifResume(r) : null; return '<tr><td ' + td + '><b>' + esc(r.ref || "") + '</b></td><td ' + td + '>' + esc(r.texte || "") + (r.secteur ? '<div style="color:#6B7280">' + esc(r.secteur) + '</div>' : '') + '</td><td ' + td + ' style="white-space:nowrap">' + (s && s.invest != null ? rmCourt(s.invest) + (s.etal > 1 && s.invest ? '<br><span style="color:#6B7280">en ' + s.etal + ' mois, ' + rmCourt(s.invest / s.etal) + '/mois</span>' : '') : esc(r.invest || "—")) + '</td><td ' + td + '>' + (s && s.gain != null ? rmCourt(s.gain) + " / an" + (s.rentab ? "<br><span style=\"color:#6B7280\">rentabilisé " + (/^\d/.test(s.rentab) ? "en " : "") + esc(s.rentab) + "</span>" : "") : esc(r.gain || "—")) + '</td><td ' + td + ' style="white-space:nowrap">☐ Valider ☐ Différer ☐ Refuser</td></tr>'; }).join("") + '</tbody></table>';
   }
   if (on("gains") && (D.chif.length || String(R.depenses || "").trim())) {
     var pertes = 0, inv = 0, evite = 0; D.chif.forEach(function (x) { pertes += +x.s.perte || 0; if (x.rc.clientDecision !== "refusee") inv += +x.s.invest || 0; evite += +x.s.mesure || 0; });
     h += rmH2(++n, "Ce que la mission vous rapporte") + rmKpis([["Pertes estimées repérées", rmCourt(pertes) + " / an"], ["Investissements proposés", rmCourt(inv)], ["Pertes évitées mesurées", evite ? rmCourt(evite) + " / an" : "à mesurer"], ["Pour 1 Ar d’honoraires", D.honoraires && evite ? (Math.round(evite / D.honoraires * 10) / 10).toLocaleString("fr-FR") + " Ar évités" : "—"]]);
     var pts = D.chif.filter(function (x) { return x.s.gain != null; }).map(function (x) { var mm = /^(\d+)/.exec(String(x.s.rentab || "")); return { lib: (x.rc.ref || "") + " " + String(x.rc.texte || "").split(/\s+/).slice(0, 2).join(" "), inv: +x.s.invest || 0, gain: +x.s.gain || 0, mois: x.s.rentab === "tout de suite" ? 0 : mm ? +mm[1] : null }; });
-    var T = [1, 2, 3, 4].map(function (q) { var l = D.chif.filter(function (x) { return x.rc.clientDecision !== "refusee" && rmTrimestre(x.rc, mois) === q; }); return { q: q, l: l, inv: l.reduce(function (s, x) { return s + (+x.s.invest || 0); }, 0), gain: l.reduce(function (s, x) { return s + (+x.s.gain || 0); }, 0) }; }).filter(function (t) { return t.l.length; });
+    var T = [1, 2, 3, 4, 5].map(function (q) { return { q: q, l: [], inv: 0, gain: 0 }; });   /* l'investissement échelonné se répartit sur les trimestres où il se paie */
+    D.chif.forEach(function (x) { if (x.rc.clientDecision === "refusee") return; var q0 = rmTrimestre(x.rc, mois), e = x.s.etal || 1, inv = +x.s.invest || 0; T[q0 - 1].l.push(x); T[q0 - 1].gain += +x.s.gain || 0;
+      for (var m = 0; m < e; m++) { var q = Math.min(5, q0 + Math.floor(m / 3)); T[q - 1].inv += inv / e; if (q !== q0 && T[q - 1].l.indexOf(x) < 0) { T[q - 1].l.push(x); } } });
+    T = T.filter(function (t) { return t.l.length; });
     h += '<table style="width:100%"><tr>' + (pts.length ? '<td style="width:48%;vertical-align:top"><b style="font-size:12px">Où investir d’abord</b><div style="font-size:9.5px;color:#6B7280">Coût →, gain ↑. En haut à gauche : peu cher, rapporte beaucoup. Vert : rentabilisé en moins de 6 mois.</div>' + rmMatriceSvg(pts) + '</td>' : '')
       + '<td style="vertical-align:top;padding-left:12px">' + (T.length ? '<b style="font-size:12px">Plan d’investissement proposé</b><table style="width:100%;border-collapse:collapse;margin-top:4px"><tr>' + ["Trimestre", "Mesures", "Investissement", "Gain attendu / an"].map(function (x) { return '<th style="text-align:left;font-size:9px;color:#6B7280;padding:4px 6px;border-bottom:1px solid #9CA3AF">' + x + '</th>'; }).join("") + '</tr>'
-      + T.map(function (t) { return '<tr><td ' + td + '>T' + t.q + '</td><td ' + td + '>' + t.l.map(function (x) { return esc(x.rc.ref || "") + " " + esc(String(x.rc.texte || "").slice(0, 40)); }).join("<br>") + '</td><td ' + td + '>' + rmCourt(t.inv) + '</td><td ' + td + '>' + rmCourt(t.gain) + '</td></tr>'; }).join("") + '</table>' : '')
+      + T.map(function (t) { return '<tr><td ' + td + '>' + (t.q > 4 ? "Ensuite" : "T" + t.q) + '</td><td ' + td + '>' + t.l.map(function (x) { return esc(x.rc.ref || "") + " " + esc(String(x.rc.texte || "").slice(0, 40)) + (x.s.etal > 1 ? ' <span style="color:#6B7280">(échelonné ' + x.s.etal + ' mois)</span>' : ''); }).join("<br>") + '</td><td ' + td + '>' + rmCourt(t.inv) + '</td><td ' + td + '>' + (t.gain ? rmCourt(t.gain) : "—") + '</td></tr>'; }).join("") + '</table>' : '')
       + (String(R.depenses || "").trim() ? '<b style="font-size:12px;display:block;margin-top:10px">Dépenses actuelles à optimiser</b><ul style="font-size:11px">' + String(R.depenses).split(/\n+/).filter(function (x) { return x.trim(); }).map(function (x) { return '<li>' + esc(x.replace(/^[-•]\s*/, "")) + '</li>'; }).join("") + '</ul>' : '') + '</td></tr></table>';
-  }
-  if (on("province") && D.prov.length) {
-    var tp = D.prov.reduce(function (s, x) { return s + (+x.montant || 0); }, 0);
-    h += rmH2(++n, "Jours de province") + '<table style="width:100%;border-collapse:collapse">' + D.prov.map(function (x) { return '<tr><td ' + td + '>' + frDate(x.date) + '</td><td ' + td + '>' + esc(x.lieu) + '</td><td ' + td + '>' + String(x.jours).replace(".", ",") + ' j · transports ' + (x.transports === "sans" ? "fournis" : "compris") + '</td><td ' + td + ' style="text-align:right">' + esc(fmt(x.montant, "MGA")) + '</td></tr>'; }).join("") + '<tr><td colspan="3" style="text-align:right;padding:6px;font-weight:700">Total, porté sur la facture du mois</td><td style="text-align:right;padding:6px;font-weight:700">' + esc(fmt(tp, "MGA")) + '</td></tr></table>';
   }
   /* annexes : une page par lieu */
   if (on("lieux") && L.length) {
