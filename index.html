@@ -713,14 +713,15 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
     <div class="navitem" data-scr="a1aero" onclick="setScreen('a1aero')"><span class="ic">✈️</span><span class="lbl">Flotte aérienne</span><span class="badge-nav" style="background:var(--muted)">à venir</span></div>
     <div class="navgroup">MÉTHODE R5</div>
     <div class="navitem" data-scr="missions" onclick="setScreen('missions')"><span class="ic">🎯</span><span class="lbl">Missions</span></div>
+    <div class="navitem" data-scr="revuescli" onclick="setScreen('revuescli')"><span class="ic">🏭</span><span class="lbl">Visites et revues clientes</span></div>
     <div class="navitem" data-scr="risks" onclick="setScreen('risks')"><span class="ic">⚠️</span><span class="lbl">Risques</span></div>
     <div class="navitem" data-scr="carto" onclick="setScreen('carto')"><span class="ic">🗺️</span><span class="lbl">Carte des risques</span></div>
     <div class="navitem" data-scr="recos" onclick="setScreen('recos')"><span class="ic">✅</span><span class="lbl">Recommandations</span></div>
     <div class="navitem" data-scr="fiches" onclick="setScreen('fiches')"><span class="ic">🆘</span><span class="lbl">Fiches réflexes</span></div>
     <div class="navitem" data-scr="audit" onclick="setScreen('audit')"><span class="ic">📝</span><span class="lbl">Diagnostic</span></div>
     <div class="navitem" data-scr="analyses" onclick="setScreen('analyses')"><span class="ic">🧠</span><span class="lbl">Analyses</span><span id="nav-advice-badge" class="badge-nav" style="display:none">0</span></div>
-    <div class="navgroup">REVUES DE RISQUES</div>
-    <div class="navitem" data-scr="revues" onclick="setScreen('revues')"><span class="ic">🏢</span><span class="lbl">Revues de risques</span></div>
+    <div class="navgroup">ASSUREURS</div>
+    <div class="navitem" data-scr="revues" onclick="setScreen('revues')"><span class="ic">🏢</span><span class="lbl">Revues assureurs</span></div>
     <div class="navgroup">FINANCES</div>
     <div class="navitem" data-scr="budget" onclick="setScreen('budget')"><span class="ic">💶</span><span class="lbl">Trésorerie</span></div>
     <div class="navitem" data-scr="pilotage" onclick="window.open(PILOTAGE_URL,'_blank','noopener')" title="Chiffre d'affaires, compte de résultat, point mort, investissements et indicateurs : dans le dashboard BSM A&C Pilotage"><span class="ic">🧭</span><span class="lbl">Pilotage de la société ↗</span></div>
@@ -799,6 +800,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
     <div class="screen" id="scr-admin-sante"></div>
     <div class="screen" id="scr-admin-secaudit"></div>
     <div class="screen" id="scr-revues"></div>
+    <div class="screen" id="scr-revuescli"></div>
   </div>
 </div>
 
@@ -3227,7 +3229,7 @@ function setScreen(name){
   if(clientMode && CLIENT_MODE_SCREENS.indexOf(name)<0) return; // mode présentation : on reste dans le programme A1
   if(name.indexOf("admin-")===0 && !isAdmin()){ toast("Accès réservé aux administrateurs."); return; } // garde côté client
   if(currentUser){
-    const permKey = (name==="clientfiche") ? "clients" : name;
+    const permKey = (name==="clientfiche") ? "clients" : (name==="revuescli") ? "risks" : name;   // v6.100.69 : les revues clientes suivent les droits de la méthode R5
     if(PERMSCREENS.some(p=>p.key===permKey) && !can(permKey)){
       toast("Accès non autorisé pour votre profil.");
       const fb=firstAllowedScreen(); if(fb!==name) setScreen(fb); return;
@@ -3247,7 +3249,7 @@ function setScreen(name){
 }
 function renderScreen(name){
   ({dashboard:renderDashboard, clients:renderClients, agenda:renderAgenda,
-    budget:renderBudget, ca:renderCA, resultat:renderResultat, pointmort:renderPointMort, roi:renderROI, aireport:renderAireport, aiassist:renderAiassist, reports:renderReports, monitoring:renderMonitoring, missions:renderMissions, revues:renderRevues, risks:renderRisks,
+    budget:renderBudget, ca:renderCA, resultat:renderResultat, pointmort:renderPointMort, roi:renderROI, aireport:renderAireport, aiassist:renderAiassist, reports:renderReports, monitoring:renderMonitoring, missions:renderMissions, revues:renderRevues, revuescli:renderRevues, risks:renderRisks,
     courrier:renderCourrier, carto:renderCarto, recos:renderRecos, rh:renderRH, audit:renderAudit, "a1parc":renderA1Parc, "a1fleet":renderA1Fleet, "a1genset":renderA1Genset, "a1suivi":renderA1Suivi, "a1doc":renderA1Doc, "gpspresta":renderGpsPrestataire,
     documentation:renderDocumentation, fiches:renderFiches, glossaire:renderGlossaire, clientfiche:renderClientFiche, analyses:renderAnalyses,
     "admin-users":renderAdminUsers, "admin-log":renderAdminLog, "admin-sante":renderAdminSante, "admin-secaudit":renderSecAudit}[name]||(()=>{}))();
@@ -6724,11 +6726,16 @@ function revuesGroupeDe(r) {   // le devis groupé qui couvre cette revue, s'il 
 function revuesDevisPorteur(id) { return revuesTrouver(id) || revuesGroupeTrouver(id); }
 /* Un geste parti d'ailleurs (la fiche du demandeur) amène d'abord l'écran des revues ; après une écriture, la liste se refait, et la
    fiche du demandeur aussi quand c'est elle qui est à l'écran. */
-function revuesEcran() {
-  var el = document.getElementById("scr-revues");
-  if (el && el.classList && !el.classList.contains("active") && typeof setScreen === "function") setScreen("revues");
+/* v6.100.69 (JB, 17/12/2026 : « les revues clientes ne doivent pas être au même endroit que les revues assureurs, les assureurs ont
+   leur propre onglet ») : deux écrans, un seul moteur. « revues » ne montre que les revues d'assureur (cadre « revue »), « revuescli »
+   que celles des clients accompagnés (cadre « r5 »). */
+function revuesModeEcran() { return (typeof currentScreen !== "undefined" && currentScreen === "revuescli") ? "r5" : "revue"; }
+function revuesEl() { return document.getElementById(revuesModeEcran() === "r5" ? "scr-revuescli" : "scr-revues"); }
+function revuesEcran(cadre) {
+  var cible = cadre === "r5" ? "revuescli" : cadre === "revue" ? "revues" : (revuesModeEcran() === "r5" ? "revuescli" : "revues"), el = document.getElementById("scr-" + cible);
+  if (el && el.classList && !el.classList.contains("active") && typeof setScreen === "function") setScreen(cible);
 }
-function revuesAller(id, vue) { revuesEcran(); revuesOuvrir(id, vue); }
+function revuesAller(id, vue) { revuesEcran(revuesCadre(revuesTrouver(id))); revuesOuvrir(id, vue); }
 function revuesRafraichir() {
   renderRevues();
   var f = document.getElementById("scr-clientfiche"), c = (typeof currentClientId !== "undefined" && currentClientId) ? revuesFiche({ clientId: currentClientId }) : null;
@@ -7471,17 +7478,35 @@ function revuesLigneHtml(r) {
     + '<button class="cta ghost sm" onclick="revuesDocument(\'' + id + '\',false)" title="Le rapport complet, après la visite">Rapport</button> <button class="iconbtn del" onclick="revuesSupprimer(\'' + id + '\')" title="Supprimer la revue">✕</button></td></tr>';
 }
 function revuesListeHtml() {
-  var M = revuesMoteur(), liste = revuesVisibles();
-  var h = '<div class="pagetitle"><div><h1>Revues de risques</h1><div class="sub">Grilles remplies sur site, preuves, rapport. Pour un assureur ou un service des risques, en mission ponctuelle facturée à part ; ou pour le diagnostic d’un client accompagné. Même cotation que la méthode R5.</div></div>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta" onclick="revuesNouvelle()">+ Nouvelle revue</button><button class="cta ghost" onclick="revuesGrillesVierges()" title="Les cinq grilles, vierges, à montrer ou à imprimer">Grilles vierges</button><button class="cta ghost" onclick="revuesCgOuvrir()" title="Les conditions générales des revues de risques, à lire, à imprimer, à remettre sur demande">Conditions générales</button>'
+  var mode = revuesModeEcran(); if (mode === "r5") return revuesListeClientsHtml();
+  var M = revuesMoteur(), liste = revuesVisibles().filter(function (r) { return revuesCadre(r) !== "r5"; });
+  var h = '<div class="pagetitle"><div><h1>Revues assureurs</h1><div class="sub">Grilles remplies sur site, preuves, rapport. Pour un assureur ou un service des risques, en mission ponctuelle facturée à part. Les revues des clients accompagnés sont dans « Visites et revues clientes ». Même cotation que la méthode R5.</div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta" onclick="revuesNouvelle(null,\'revue\')">+ Nouvelle revue</button><button class="cta ghost" onclick="revuesGrillesVierges()" title="Les cinq grilles, vierges, à montrer ou à imprimer">Grilles vierges</button><button class="cta ghost" onclick="revuesCgOuvrir()" title="Les conditions générales des revues de risques, à lire, à imprimer, à remettre sur demande">Conditions générales</button>'
     + '<button class="cta ghost" onclick="revuesImporter()" title="Reprendre une revue remplie sur la page en ligne ou sur un autre appareil, avec ses photos">Importer</button><button class="cta ghost" onclick="revuesExemple()">Exemple rempli</button></div></div>';
   if (!M) return h + '<div class="card"><div class="hint">Le moteur des grilles n’est pas chargé : recharge le Cockpit.</div></div>';
   if (!liste.length) return h + '<div class="card"><div class="hint">Aucune revue pour l’instant. « + Nouvelle revue » dit qui la demande, le site et les grilles ; la revue s’ouvre ensuite, prête à remplir sur place.</div></div>';
   return h + '<div class="card"><table><thead><tr><th>Site</th><th>Demandeur et cadre</th><th>Visite</th><th>Avancement</th><th>Niveau du site</th><th>Preuves</th><th>Honoraires</th><th></th></tr></thead><tbody>'
     + liste.map(revuesLigneHtml).join("") + "</tbody></table></div>";
 }
+function revuesListeClientsHtml() {   // v6.100.69 : l'écran des revues clientes
+  var M = revuesMoteur(), liste = revuesVisibles().filter(function (r) { return revuesCadre(r) === "r5"; });
+  var h = '<div class="pagetitle"><div><h1>Visites et revues clientes</h1><div class="sub">Le diagnostic des clients accompagnés : grilles de base, complément client sûreté-sécurité et points propres au secteur du site. Préparée au bureau, remplie sur le téléphone, versée au diagnostic R5 au retour. Aucune facture par revue : tout est compris dans l’accompagnement.</div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cta" onclick="revuesNouvelle(null,\'r5\')">+ Nouvelle revue</button><button class="cta ghost" onclick="revuesGrillesVierges(true)" title="Grilles de base, complément client et points des secteurs, vierges, à imprimer">Grilles vierges</button>'
+    + '<button class="cta ghost" onclick="revuesImporter()" title="Reprendre une revue remplie sur le téléphone ou un autre appareil, avec ses photos">Importer</button></div></div>';
+  if (!M) return h + '<div class="card"><div class="hint">Le moteur des grilles n’est pas chargé : recharge le Cockpit.</div></div>';
+  if (!liste.length) return h + '<div class="card"><div class="hint">Aucune revue cliente pour l’instant. « + Nouvelle revue » : le client, le site et son secteur ; les grilles se cochent d’après les volets de la mission et le secteur.</div></div>';
+  return h + '<div class="card"><table><thead><tr><th>Lieu</th><th>Client et secteur</th><th>Visite</th><th>Avancement</th><th>Niveau du site</th><th>Diagnostic R5</th><th></th></tr></thead><tbody>'
+    + liste.map(function (r) {
+      var m = r.mission || {}, id = esc(r.id), b = M.bilanSite(r), niveau = typeof revuesNiveauHtml === "function" ? revuesNiveauHtml(b) : "";
+      var verse = (DB.risks || []).some(function (x) { return x && x.revueId === r.id; }) || (DB.recommendations || []).some(function (x) { return x && x.revueId === r.id; });
+      return '<tr><td><b>' + esc(m.site || "Site à nommer") + '</b><div class="hint">' + esc(r.ref || "") + '</div></td><td>' + (r.clientId ? clientLink(r.clientId) : "") + (r.secteur ? '<div>' + r5SecteurBadge(r) + '</div>' : "") + '</td><td style="white-space:nowrap">' + (m.date ? frDate(m.date) : "") + '</td>'
+        + '<td>' + b.rens + " / " + b.total + '<div class="hint">' + esc(M.grillesActives(r).map(function (g) { return g.court; }).join(", ")) + '</div></td><td>' + niveau + '</td>'
+        + '<td>' + (verse ? '<span class="badge b-green">Versée</span>' : '<span class="badge b-grey">À verser</span>') + '</td>'
+        + '<td style="text-align:right;white-space:nowrap"><button class="cta sm" onclick="revuesOuvrir(\'' + id + '\')">Ouvrir</button> <button class="cta ghost sm" onclick="revuesDocument(\'' + id + '\',false)">Rapport</button> <button class="iconbtn del" onclick="revuesSupprimer(\'' + id + '\')" title="Supprimer la revue">✕</button></td></tr>';
+    }).join("") + '</tbody></table></div>';
+}
 function renderRevues() {
-  var el = document.getElementById("scr-revues"); if (!el) return;
+  var el = revuesEl(); if (!el) return;
   if (REVUES_ECRAN.ouvert && REVUES_ECRAN.api && el.querySelector("#rv-hote")) return;   // une revue est ouverte : la saisie en cours ne se reconstruit pas
   REVUES_ECRAN.ouvert = ""; REVUES_ECRAN.api = null;
   el.innerHTML = revuesListeHtml();
@@ -7496,12 +7521,12 @@ function revuesMonterDans(el) {
   return M.monter(sh.getElementById("rv-racine"), revuesHote());
 }
 function revuesOuvrir(id, vue) {
-  var r = revuesTrouver(id), el = document.getElementById("scr-revues");
+  var r = revuesTrouver(id), el = revuesEl();
   if (!r || !el || !revuesMoteur()) return;
   REVUES_ECRAN.api = revuesMonterDans(el); REVUES_ECRAN.ouvert = id; REVUES_ECRAN.api.ouvrir(r, vue || "mission");
 }
 function revuesExemple() {
-  var el = document.getElementById("scr-revues");
+  var el = revuesEl();
   if (!el || !revuesMoteur()) return;
   REVUES_ECRAN.api = revuesMonterDans(el); REVUES_ECRAN.ouvert = "exemple"; REVUES_ECRAN.api.exemple("mission");
 }
@@ -7700,12 +7725,12 @@ function revuesFicheDemandeurHtml(c) {
 }
 
 /* --- Créer, importer, supprimer. --- */
-function revuesNouvelle(pour) {   // pour : le demandeur déjà choisi, quand le geste part de sa fiche
+function revuesNouvelle(pour, cadreImpose) {   // pour : le demandeur déjà choisi, quand le geste part de sa fiche ; cadreImpose : l'écran d'où part le geste
   var M = revuesMoteur(); if (!M) { toast("Le moteur des grilles n’est pas chargé."); return; }
   var clients = (DB.clients || []).filter(function (c) { return c && c.status !== "archive"; }).sort(function (x, y) { return String(x.company || "").localeCompare(String(y.company || "")); });
   var dev = (DB.meta && DB.meta.defaultCurrency) || "MGA";
   openModal('<span class="close" onclick="closeModal()">✕</span><h2>Nouvelle revue de risques</h2><div class="msub">La revue s’ouvre ensuite, prête à remplir sur site. Sa cotation est celle de la méthode R5.</div>'
-    + '<div class="field"><label>Cadre</label><select id="rv-cadre" onchange="revuesNouvelleUI()"><option value="revue">Revue de risques · mission ponctuelle, facturée à part</option><option value="r5">Accompagnement R5 · pour le diagnostic d’un client accompagné</option></select></div>'
+    + '<div class="field"' + (cadreImpose ? ' style="display:none"' : '') + '><label>Cadre</label><select id="rv-cadre" onchange="revuesNouvelleUI()"><option value="revue"' + (cadreImpose === "revue" ? " selected" : "") + '>Revue de risques · mission ponctuelle, facturée à part</option><option value="r5"' + (cadreImpose === "r5" ? " selected" : "") + '>Accompagnement R5 · pour le diagnostic d’un client accompagné</option></select></div>'
     + '<div class="field"><label id="rv-client-lbl">Demandée par</label><select id="rv-client" onchange="revuesNouvelleUI()"><option value="">Choisir…</option>'
     + clients.map(function (c) { return '<option value="' + c.id + '"' + (pour && c.id === pour ? " selected" : "") + ">" + esc(c.company) + (c.status === REVUES_DEMANDEUR ? " · demandeur" : "") + "</option>"; }).join("") + '<option value="__nouveau" id="rv-client-opt">+ Nouveau demandeur…</option></select></div>'
     + '<div id="rv-client-nouveau" style="display:none"><div class="field"><label id="rv-client-nom-lbl">Nom ou société du demandeur</label><input id="rv-client-nom" placeholder="Un assureur, un groupe, une personne"></div>'
@@ -7714,8 +7739,10 @@ function revuesNouvelle(pour) {   // pour : le demandeur déjà choisi, quand le
     + '<div class="hint" style="margin:-4px 0 12px">Il n’a pas à être client de BSM. Sa fiche est rangée à part, à l’état « Demandeur » : elle sert à ses devis et à ses factures, sans programme ni espace client.</div></div></div>'
     + '<div class="field"><label>Entité auditée</label><input id="rv-entite" placeholder="La société dont le site est visité, cliente ou non de BSM"></div>'
     + '<div class="field"><label>Site</label><input id="rv-site"></div>'
+    + '<div class="field" id="rv-secteur-f" style="display:none"><label>Secteur d’activité du site</label><select id="rv-secteur" onchange="revuesNouvelleUI(true)"><option value="">Commun au groupe, sans secteur</option>' + SECTORS.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join("") + '</select><div class="hint">Les points propres à ce secteur s’ajoutent ; risques et recommandations versés portent ce secteur.</div></div>'
     + '<div class="field"><label>Date de la visite</label><input type="date" id="rv-date" value="' + todayISO() + '"></div>'
     + '<div class="field"><label>Grilles</label>' + M.GRILLES.map(function (g) {
+      if (g.client) return '<label class="rv-cli-only" style="display:none;gap:8px;align-items:center;font-weight:400;margin:5px 0;text-transform:none;letter-spacing:0;font-size:13.5px;color:inherit;padding:6px 8px;border:1.5px solid #B7891A;background:#FBF6EA;border-radius:10px"><input type="checkbox" class="rv-grille" style="width:auto;margin:0;flex:none" value="' + g.id + '"><span>' + esc(g.nom) + ' <span class="hint" style="display:inline">· ' + M.pointsDe(g).length + ' points' + (g.secteurs && g.secteurs.length ? ' · ' + esc(g.secteurs.join(", ")) : ' · revues clientes seulement') + '</span></span></label>';
       return '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:5px 0;text-transform:none;letter-spacing:0;font-size:13.5px;color:inherit"><input type="checkbox" class="rv-grille" style="width:auto;margin:0;flex:none" value="' + g.id + '"' + (g.principale ? " checked" : "") + "><span>" + esc(g.nom) + ' <span class="hint" style="display:inline">· ' + M.pointsDe(g).length + " points</span></span></label>";
     }).join("") + '<div class="hint" id="rv-volets-hint"></div></div>'
     + (revuesFinance() ? '<div class="field" id="rv-hono"><label>Honoraires HT (facultatif)</label><div style="display:flex;gap:8px"><input type="number" id="rv-montant" min="0" step="1000" style="flex:1"><select id="rv-devise" style="width:110px">'
@@ -7723,7 +7750,7 @@ function revuesNouvelle(pour) {   // pour : le demandeur déjà choisi, quand le
       + '</select></div><div class="hint">Le devis se prépare avec ce montant : acompte de ' + REVUES_DEVIS.acompte + " % à la commande, solde à la remise du rapport. Il se règle, s’imprime et s’envoie depuis la liste, colonne « Honoraires ».</div></div>" : "")
     + '<button class="cta" style="width:100%" onclick="revuesCreer()">Créer la revue</button>');
 }
-function revuesNouvelleUI() {
+function revuesNouvelleUI(parSecteur) {
   var d = document.getElementById("rv-client-nouveau"); if (d) d.style.display = val("rv-client") === "__nouveau" ? "" : "none";
   var r5 = val("rv-cadre") === "r5", l = document.getElementById("rv-client-lbl"), h = document.getElementById("rv-hono");
   var n = document.getElementById("rv-client-nom-lbl"), o = document.getElementById("rv-client-opt"), plus = document.getElementById("rv-demandeur-plus");
@@ -7732,10 +7759,20 @@ function revuesNouvelleUI() {
   if (o) o.textContent = r5 ? "+ Nouveau client…" : "+ Nouveau demandeur…";
   if (plus) plus.style.display = r5 ? "none" : "";   // la personne et le courriel d'un client accompagné se tiennent sur sa fiche
   if (h) h.style.display = r5 ? "none" : "";   // dans l'accompagnement, la revue n'a pas d'honoraires propres
-  /* v6.100.69 : un client accompagné dont la mission a des volets : les grilles de ces volets sont cochées d'office */
-  var c = r5 ? (DB.clients || []).find(function (x) { return x.id === val("rv-client"); }) : null, V = c ? r5VoletsChoisis(r5VoletsClient(c)).filter(function (v) { return v.grille; }) : [];
-  if (V.length) { var g = {}; V.forEach(function (v) { g[v.grille] = true; }); document.querySelectorAll(".rv-grille").forEach(function (el) { el.checked = !!g[el.value]; }); }
-  var hv = document.getElementById("rv-volets-hint"); if (hv) hv.textContent = V.length ? "Grilles cochées d’après les volets de la mission : " + r5VoletsLibelle(r5VoletsClient(c)) + "." : "";
+  /* v6.100.69 : les grilles clientes (complément, points de secteur) n'existent que pour un client accompagné ; elles se cochent
+     d'après les volets de la mission et le secteur du site. Une revue d'assureur ne les voit jamais. */
+  var sf = document.getElementById("rv-secteur-f"); if (sf) sf.style.display = r5 ? "" : "none";
+  document.querySelectorAll(".rv-cli-only").forEach(function (el) { el.style.display = r5 ? "flex" : "none"; if (!r5) { var i = el.querySelector("input"); if (i) i.checked = false; } });
+  if (!r5) { var hv0 = document.getElementById("rv-volets-hint"); if (hv0) hv0.textContent = ""; return; }
+  var c = (DB.clients || []).find(function (x) { return x.id === val("rv-client"); }), se = document.getElementById("rv-secteur");
+  if (c && se && !parSecteur && !se.value && c.sector) se.value = c.sector;
+  var sec = se ? se.value : "", M = revuesMoteur(), V = c ? r5VoletsChoisis(r5VoletsClient(c)).filter(function (v) { return v.grille; }) : [], veut = {};
+  V.forEach(function (v) { veut[v.grille] = true; });
+  if (!V.length) { veut.incendie = true; veut.surete = true; }
+  veut.client = true;
+  (M ? M.GRILLES : []).forEach(function (g) { if (g.client && g.secteurs && g.secteurs.length) veut[g.id] = g.secteurs.indexOf(sec) >= 0; });
+  document.querySelectorAll(".rv-grille").forEach(function (el) { el.checked = !!veut[el.value]; });
+  var hv = document.getElementById("rv-volets-hint"); if (hv) hv.textContent = "Cochées d’office : " + (c && r5VoletsClient(c).length ? "les volets de la mission (" + r5VoletsLibelle(r5VoletsClient(c)) + ")" : "les grilles de base") + ", le complément client" + (sec ? " et les points du secteur " + sec : "") + ". Tu peux décocher.";
 }
 function revuesCreer() {
   var M = revuesMoteur(); if (!M) return;
@@ -7751,6 +7788,7 @@ function revuesCreer() {
   if (cid === "__nouveau") cid = revuesDemandeurFiche(nom, contact, courriel, cadre);
   var r = M.nouvelleRevue("rv" + uid());
   r.clientId = cid; r.cadre = cadre; r.ref = nextRef("REV", revuesListe()); r.grilles = grilles;
+  if (cadre === "r5") { r.secteur = val("rv-secteur") || ""; if (r.secteur) r.mission.secteur = r.secteur; } else Object.keys(grilles).forEach(function (k) { var g = M.GRILLES.find(function (x) { return x.id === k; }); if (g && g.client) delete grilles[k]; });
   r.mission.donneur = clientName(cid); r.mission.entite = (val("rv-entite") || "").trim() || (cadre === "r5" ? clientName(cid) : ""); r.mission.site = site; r.mission.date = val("rv-date") || todayISO();
   r.mission.cabinet = revuesCabinet(); r.mission.ref = r.ref; r.mission.auditeurs = (typeof currentUser !== "undefined" && currentUser && currentUser.name) || "";
   revuesListe().push(r);
@@ -7758,7 +7796,7 @@ function revuesCreer() {
   if (cadre !== "r5" && hon > 0 && revuesFinance()) { r.devis = revuesDevisNumeroter(revuesDevisNeuf(hon, val("rv-devise"), null)); revuesDevisAJour(r); }
   save(); closeModal();
   if (typeof logEvent === "function") logEvent("action", "Revue de risques créée (" + REVUES_CADRES[cadre] + ") : " + site + " (" + clientName(cid) + ")", true);
-  revuesEcran(); revuesOuvrir(r.id);
+  revuesEcran(cadre); revuesOuvrir(r.id);
 }
 function revuesImporter() {
   var M = revuesMoteur(); if (!M) return;
@@ -7926,7 +7964,7 @@ function revuesVerserEcrire(r, cid, mid) {   // l'écriture seule, sans fenêtre
       uR++;
     } else {
       rk = { id: uid(), ref: riskRefSuivante(cid), clientId: cid, missionId: mis ? mis.id : "", programme: "r5", famille: x.famille, categorie: x.categorie, description: desc, probabilite: x.p, impact: x.i,
-        mesures: x.mesures ? f(x.mesures) : "", recoBSM: "", responsable: "", delai: "", status: "a_traiter", dateSaisie: todayISO(), lastReview: jour, obs: x.deja ? "Déjà matérialisé" : "", secteur: "", site: site, niveau: "", origine: "bsm", by: auteur, revueId: r.id, revuePoint: x.id };
+        mesures: x.mesures ? f(x.mesures) : "", recoBSM: "", responsable: "", delai: "", status: "a_traiter", dateSaisie: todayISO(), lastReview: jour, obs: x.deja ? "Déjà matérialisé" : "", secteur: r.secteur || "", site: site, niveau: "", origine: "bsm", by: auteur, revueId: r.id, revuePoint: x.id };
       if (x.cout) rk.coutEstime = f(x.cout);
       DB.risks.push(rk); nR++;
     }
@@ -7944,7 +7982,7 @@ function revuesVerserEcrire(r, cid, mid) {   // l'écriture seule, sans fenêtre
     })[0];
     if (la) { if (!la.riskId && rid && la.revuePoint === x.ref) { la.riskId = rid; nL++; } dC++; return; }   // seul le lien manquant est ajouté ; le texte n'est pas réécrit
     DB.recommendations.push({ id: uid(), ref: recoRefSuivante(cid), clientId: cid, programme: "r5", texte: texte, riskId: rid, horizon: x.horizon, priorite: x.priorite, responsable: x.resp || "", respEmail: "", moyens: "", indicateur: f(revuesVerserFaitQuand(x)),
-      constat: f(revuesVerserConstat(r, x)), siRien: f(x.sinon || ""), invest: f(x.cout || ""), gain: "", secteur: "", site: site, status: "a_faire", avancement: 0, clientDecision: "", dateCible: "", dateReal: "",
+      constat: f(revuesVerserConstat(r, x)), siRien: f(x.sinon || ""), invest: f(x.cout || ""), gain: "", secteur: r.secteur || "", site: site, status: "a_faire", avancement: 0, clientDecision: "", dateCible: "", dateReal: "",
       commentaire: "Revue de site " + (r.ref || "") + (site ? " · " + site : "") + (x.point ? " · point " + x.point : " · hors grille") + ".", createdAt: todayISO(), updatedAt: todayISO(), by: auteur, revueId: r.id, revuePoint: x.ref });
     nC++;
   });
@@ -7997,9 +8035,10 @@ function revuesDocument(id, vierge) {
   if (vierge) { revuesOuvrirDocument("", M.rapportDocument(r, { vierge: true, grilles: M.grillesActives(r), sansBarre: true }), r, true); return; }
   revuesImages(r).then(function (im) { revuesOuvrirDocument("", M.rapportDocument(r, { images: im, sansBarre: true }), r, false); });
 }
-function revuesGrillesVierges() {
+function revuesGrillesVierges(client) {
   var M = revuesMoteur(); if (!M) return;
   var x = M.nouvelleRevue("vierge"); x.mission = { cabinet: revuesCabinet() };
+  if (client) { x.cadre = "r5"; M.GRILLES.forEach(function (g) { if (g.client) x.grilles[g.id] = true; }); }
   revuesOuvrirDocument("", M.rapportDocument(x, { vierge: true, sansBarre: true }), x, true);
 }
 function revuesTelecharger(nom, contenu, type) {
@@ -28152,7 +28191,7 @@ function r5RapDelai(v) { v = String(v || "").trim(); return !v ? "" : (/^\d{4}-\
    risque, sinon celui de la grille de revue d'où il vient, sinon sa catégorie, sinon sa famille. Les anciennes sélections de la
    v6.100.68 (« surete », « resilience », « gouvernance ») restent valables : ce sont un regroupement, un regroupement, un volet. */
 var R5_VOLETS = [
-  { id: "surete-sites", nom: "Sûreté des sites", grille: "surete", pts: ["SC-SUR"], familles: ["Sécurité"], categories: ["Sécurité physique", "Fraude interne"] },
+  { id: "surete-sites", nom: "Sûreté des sites", grille: "surete", pts: ["SC-SUR", "SC-CLI", "SC-SEN", "SC-SDI", "SC-SBT"], familles: ["Sécurité"], categories: ["Sécurité physique", "Fraude interne"] },
   { id: "incendie", nom: "Sécurité incendie", grille: "incendie", pts: ["SC-INC"], familles: [], categories: [] },
   { id: "transport", nom: "Transport, trajets et camions-citernes", grille: "transport", pts: ["SC-TRA"], familles: [], categories: [] },
   { id: "continuite", nom: "Continuité et gestion de crise", grille: "continuite", pts: ["SC-CON"], familles: ["Opérationnel"], categories: ["Personnel clé"] },
@@ -49359,6 +49398,275 @@ else {
     ]
   }
   ];
+  /* v6.100.69 (JB, 17/12/2026) : grilles réservées aux revues CLIENTES (client: true), jamais montrées pour un assureur.
+     Le complément client et les points propres à un secteur d'activité (secteurs : ceux de SECTORS du Cockpit). */
+  var GRILLES_CLIENT = [
+  { id: "client", code: "CLI", nom: "Complément client sûreté-sécurité", court: "Complément client", picto: "bouclier", principale: false, client: true, secteurs: [],
+    famille: "Sécurité", categorie: "Sécurité physique",
+    objet: "Ce que la direction du client doit piloter au-delà de la grille Sûreté des sites : accès et circulation, caméras, personnel, gardiennage, axes, discrétion, crise et pilotage.",
+    sections: [
+    { id: "acc2", titre: "Accès, circulation et zones",
+      risque: "Des flux mêlés et des quais ouverts laissent sortir la marchandise sans contrôle.",
+      points: [
+      { id: "CLI-01", w: 2, t: "O", q: "Un plan de circulation du site existe : flux piétons, véhicules légers, poids lourds et livraisons séparés.", aide: "Plan affiché, marquage au sol, flux observés.", reco: "Établir et afficher un plan de circulation qui sépare piétons, véhicules légers, poids lourds et livraisons." },
+      { id: "CLI-02", w: 3, t: "O", q: "Les quais et aires de livraison sont fermés hors réception ; un agent assiste à chaque chargement et déchargement.", aide: "Quais observés, présence d'un agent, bons signés.", reco: "Fermer les quais hors réception et faire assister chaque chargement par un agent qui signe le bon." },
+      { id: "CLI-03", w: 1, t: "E", q: "Les parkings du personnel et des visiteurs sont hors de la zone de production ou de stockage.", aide: "Emplacement des parkings, véhicules dans les zones de stockage.", reco: "Déplacer les parkings du personnel et des visiteurs hors des zones de production et de stockage." },
+      { id: "CLI-04", w: 2, t: "O", q: "Les colis, le courrier et les livraisons non annoncées sont contrôlés avant d'entrer.", aide: "Procédure de réception, contrôle constaté.", reco: "Contrôler colis, courrier et livraisons non annoncées au poste d'entrée, avant toute introduction sur le site." },
+      { id: "CLI-05", w: 2, t: "O", q: "Le système de badges ou de clés est contrôlé : badges actifs égaux au personnel présent, codes changés après chaque départ.", aide: "Liste des badges actifs comparée à l'effectif.", reco: "Rapprocher chaque mois les badges actifs de l'effectif et changer les codes après chaque départ." },
+      { id: "CLI-06", w: 1, t: "O", q: "Les visites de personnalités, d'inspecteurs ou de clients sont préparées : parcours, accompagnement, zones interdites.", aide: "Dernière visite organisée, consignes.", reco: "Préparer chaque visite sensible : parcours, accompagnant désigné, zones interdites." }
+    ] },
+    { id: "cam", titre: "Caméras et poste de sécurité",
+      risque: "Des caméras que personne ne regarde ne servent qu'à constater après coup.",
+      points: [
+      { id: "CLI-07", w: 2, t: "O", q: "Un plan de couverture existe caméra par caméra : ce qu'elle doit voir, détecter, reconnaître ou identifier.", aide: "Plan de couverture, objectif de chaque caméra.", reco: "Établir le plan de couverture caméra par caméra et corriger les caméras qui ne remplissent pas leur objectif." },
+      { id: "CLI-08", w: 2, t: "E", q: "De nuit, les images permettent de reconnaître une personne et de lire une plaque aux accès.", aide: "Images de nuit visionnées.", reco: "Améliorer éclairage ou caméras aux accès pour reconnaître une personne et lire une plaque de nuit." },
+      { id: "CLI-09", w: 2, t: "O", q: "Quelqu'un regarde les images en direct aux heures à risque, depuis un poste de sécurité ou à distance.", aide: "Poste occupé, planning de veille.", reco: "Organiser une veille des images en direct aux heures à risque, sur place ou à distance." },
+      { id: "CLI-10", w: 2, t: "O", q: "Le délai entre une alerte vue à l'écran et l'arrivée d'un agent est mesuré et connu.", aide: "Essai chronométré.", reco: "Mesurer le délai d'intervention après alerte et le réduire sous un objectif fixé." },
+      { id: "CLI-11", w: 1, t: "O", q: "Une image peut être extraite et remise aux autorités en moins d'une heure, par une personne habilitée.", aide: "Essai d'extraction, personnes habilitées.", reco: "Désigner les personnes habilitées et essayer l'extraction d'images une fois par trimestre." },
+      { id: "CLI-12", w: 2, t: "E", q: "Les caméras et l'enregistreur ne gardent pas les mots de passe d'usine et ne sont pas ouverts sur internet sans protection.", aide: "Mots de passe, accès à distance.", reco: "Changer les mots de passe d'usine et protéger tout accès à distance aux caméras et à l'enregistreur." },
+      { id: "CLI-13", w: 1, t: "O", q: "Les angles morts, caméras en panne ou masquées sont relevés à chaque ronde et réparés dans un délai fixé.", aide: "Relevés de rondes, pannes en cours.", reco: "Relever les caméras en panne ou masquées à chaque ronde et fixer un délai de réparation." }
+    ] },
+    { id: "perso", titre: "Personnel et sûreté interne",
+      risque: "La majorité des pertes vient de l'intérieur, rarement de l'extérieur seul.",
+      points: [
+      { id: "CLI-14", w: 2, t: "O", q: "Les recrutements aux postes sensibles (caisse, stocks, carburant, gardiennage interne, chauffeurs) font l'objet de vérifications : références, pièces, casier si la loi le permet.", aide: "Dossiers de recrutement récents.", reco: "Vérifier références, pièces et antécédents autorisés pour chaque recrutement à un poste sensible." },
+      { id: "CLI-15", w: 3, t: "O", q: "Au départ d'un salarié, ses accès, clés, badges et codes sont retirés le jour même.", aide: "Derniers départs, retraits constatés.", reco: "Retirer accès, clés, badges et codes le jour même de chaque départ, avec une fiche signée." },
+      { id: "CLI-16", w: 2, t: "O", q: "Les postes sensibles changent de titulaire ou sont doublés : personne n'a seul la main sur une chaîne complète.", aide: "Organisation des postes sensibles.", reco: "Doubler ou faire tourner les postes sensibles pour qu'aucune personne ne tienne seule une chaîne complète." },
+      { id: "CLI-17", w: 1, t: "O", q: "Un moyen de signalement interne existe, connu du personnel et protégeant celui qui signale.", aide: "Moyen, affichage, signalements reçus.", reco: "Mettre en place un moyen de signalement interne confidentiel et le faire connaître." },
+      { id: "CLI-18", w: 2, t: "O", q: "Des indicateurs de fraude interne sont suivis : écarts d'inventaire, annulations en caisse, consommations anormales.", aide: "Indicateurs suivis, derniers chiffres.", reco: "Suivre chaque mois écarts d'inventaire, annulations en caisse et consommations anormales." },
+      { id: "CLI-19", w: 1, t: "O", q: "Le personnel connaît ses consignes de sûreté, y compris celui qui ne lit pas : affiches illustrées, consignes dites oralement.", aide: "Affiches, entretien avec un agent.", reco: "Afficher des consignes illustrées et les rappeler oralement, pour tout le personnel." }
+    ] },
+    { id: "garde2", titre: "Gardiennage, effectifs et encadrement",
+      risque: "Un effectif mal dimensionné coûte cher et protège mal.",
+      points: [
+      { id: "CLI-20", w: 2, t: "O", q: "L'effectif de garde correspond à la taille du site et aux risques : nombre de postes fixes, de rondes, de jour et de nuit.", aide: "Planning, plan du site.", reco: "Redimensionner l'effectif de garde selon la taille du site et les risques, en arbitrant postes fixes, rondes et caméras." },
+      { id: "CLI-21", w: 1, t: "O", q: "Les horaires des gardiens évitent les vacations excessives (fatigue, vigilance) et la relève est contrôlée.", aide: "Plannings, relève observée.", reco: "Limiter la durée des vacations et contrôler chaque relève." },
+      { id: "CLI-22", w: 2, t: "O", q: "Un chef de poste encadre les gardiens et rend compte chaque jour au responsable du site.", aide: "Comptes rendus quotidiens.", reco: "Désigner un chef de poste qui rend compte chaque jour au responsable du site." },
+      { id: "CLI-23", w: 2, t: "O", q: "La prestation est suivie par des indicateurs mensuels : absences, retards, rondes manquées, incidents.", aide: "Tableau mensuel du prestataire.", reco: "Exiger un tableau mensuel d'indicateurs et l'adosser aux pénalités du contrat." },
+      { id: "CLI-24", w: 1, t: "O", q: "Les gardiens ont reçu une formation initiale et un rappel au moins annuel, vérifiés par le site.", aide: "Attestations.", reco: "Vérifier les attestations de formation et exiger un rappel annuel." },
+      { id: "CLI-25", w: 1, t: "O", q: "Les conditions de travail et de paie des gardiens sont connues, pour limiter le risque de connivence.", aide: "Contrat, entretien.", reco: "Contrôler les conditions de travail et de paie des gardiens chez le prestataire." },
+      { id: "CLI-26", w: 1, t: "O", q: "Le recours à des moyens particuliers (maître-chien, armement éventuel, escorte) est justifié, conforme à la loi et encadré.", aide: "Autorisations, consignes.", reco: "Justifier et encadrer par écrit tout moyen particulier de gardiennage, dans le respect de la loi." }
+    ] },
+    { id: "axes", titre: "Axes, environnement et délais d'intervention",
+      risque: "Un site dont on ne connaît ni les accès ni les délais de secours se retrouve seul au mauvais moment.",
+      points: [
+      { id: "CLI-27", w: 2, t: "O", q: "Les axes d'accès au site sont connus : itinéraires principal et de repli, points de blocage, saison des pluies.", aide: "Carte des accès, itinéraires de repli.", reco: "Cartographier les axes d'accès, les itinéraires de repli et les points de blocage, saison des pluies comprise." },
+      { id: "CLI-28", w: 1, t: "O", q: "Le voisinage et ses risques sont décrits : zones sensibles proches, activités à risque, lieux de rassemblement.", aide: "Description du voisinage.", reco: "Décrire le voisinage et ses risques et le revoir chaque année." },
+      { id: "CLI-29", w: 2, t: "O", q: "Les délais d'intervention des forces de l'ordre, des pompiers et des secours sont connus, de jour et de nuit.", aide: "Délais connus, essais.", reco: "Faire connaître les délais d'intervention des secours et adapter les moyens propres du site en conséquence." },
+      { id: "CLI-30", w: 1, t: "E", q: "Les points d'observation du site depuis l'extérieur (repérage) sont identifiés et limités.", aide: "Tour extérieur.", reco: "Identifier les points de repérage depuis l'extérieur et masquer les vues sensibles." },
+      { id: "CLI-31", w: 1, t: "O", q: "L'éclairage public et l'état des voies d'accès sont suivis avec les autorités locales.", aide: "Échanges avec la commune.", reco: "Suivre avec les autorités locales l'éclairage public et l'état des voies d'accès." }
+    ] },
+    { id: "info", titre: "Discrétion et information sensible",
+      risque: "Les horaires et les plans qui circulent préparent le prochain vol.",
+      points: [
+      { id: "CLI-32", w: 2, t: "O", q: "Les plans du site, les horaires de gardiennage et de transport de fonds ne circulent pas hors des personnes concernées.", aide: "Diffusion des documents.", reco: "Limiter la diffusion des plans et des horaires sensibles aux seules personnes concernées." },
+      { id: "CLI-33", w: 1, t: "O", q: "Le personnel est informé des risques liés aux réseaux sociaux : photos du site, des installations, des horaires.", aide: "Sensibilisation, publications trouvées.", reco: "Informer le personnel des risques liés aux publications sur les réseaux sociaux." },
+      { id: "CLI-34", w: 1, t: "O", q: "Les documents sensibles sont rangés sous clé et détruits de façon sûre.", aide: "Rangement, destruction.", reco: "Ranger les documents sensibles sous clé et les détruire de façon sûre." }
+    ] },
+    { id: "crise2", titre: "Fiches réflexes et gestion de crise sûreté",
+      risque: "Sans réflexe écrit, les premières minutes d'une agression se perdent.",
+      points: [
+      { id: "CLI-35", w: 3, t: "O", q: "Des fiches réflexes existent pour : intrusion, vol à main armée, menace ou colis suspect, troubles aux abords, enlèvement d'un salarié.", aide: "Fiches présentées.", reco: "Rédiger une fiche réflexe d'une page pour chaque scénario de sûreté majeur." },
+      { id: "CLI-36", w: 2, t: "O", q: "Une chaîne d'alerte joignable jour et nuit est affichée et essayée.", aide: "Affichage, essai d'appel.", reco: "Afficher la chaîne d'alerte et l'essayer chaque trimestre, de jour et de nuit." },
+      { id: "CLI-37", w: 2, t: "O", q: "Une cellule de crise sûreté est prévue : qui décide, où, avec quels moyens de communication.", aide: "Note d'organisation.", reco: "Définir la cellule de crise sûreté : décideur, lieu, moyens de communication." },
+      { id: "CLI-38", w: 1, t: "O", q: "Un exercice sûreté a lieu au moins une fois par an et donne lieu à un retour d'expérience écrit.", aide: "Compte rendu du dernier exercice.", reco: "Organiser un exercice sûreté par an et en tirer un retour d'expérience écrit." }
+    ] },
+    { id: "pilot", titre: "Pilotage de la sûreté",
+      risque: "Ce qui ne se mesure pas ne s'améliore pas et ne se défend pas devant la direction.",
+      points: [
+      { id: "CLI-39", w: 2, t: "O", q: "Un tableau de bord sûreté est remis chaque mois à la direction : incidents, pertes, actions en cours.", aide: "Derniers tableaux de bord.", reco: "Remettre chaque mois à la direction un tableau de bord sûreté : incidents, pertes, actions." },
+      { id: "CLI-40", w: 2, t: "O", q: "Le budget de sûreté (gardiennage, équipements, maintenance) est connu et comparé aux pertes évitées.", aide: "Budget, pertes.", reco: "Établir le budget de sûreté et le comparer chaque année aux pertes constatées et évitées." },
+      { id: "CLI-41", w: 1, t: "O", q: "Les recommandations des revues précédentes sont suivies, avec un responsable et une date.", aide: "Plan d'action.", reco: "Suivre les recommandations des revues dans un plan d'action avec responsable et date." }
+    ] }
+    ],
+    scenarios: [
+      { id: "SC-CLI-1", famille: "Sécurité", categorie: "Fraude interne", d: "Pertes internes non détectées faute de contrôle des accès, du personnel et des indicateurs.", sections: ["acc2", "perso", "pilot"] },
+      { id: "SC-CLI-2", famille: "Sécurité", categorie: "Sécurité physique", d: "Intrusion ou agression non détectée à temps faute de veille vidéo, d'effectif adapté ou de délai d'intervention maîtrisé.", sections: ["cam", "garde2", "axes"] },
+      { id: "SC-CLI-3", famille: "Sécurité", categorie: "Sécurité physique", d: "Crise de sûreté mal conduite : intrusion armée, menace, enlèvement, troubles aux abords.", sections: ["crise2", "info", "axes"] }
+    ]
+  },
+  { id: "transport", code: "TRA", nom: "Transport, trajets et camions-citernes", court: "Transport", picto: "camion", principale: false, client: true, secteurs: ["Logistique / Transport", "Énergie"],
+    famille: "Logistique", categorie: "Logistique",
+    objet: "Déplacements, convois, conducteurs, véhicules et camions-citernes : ce qui se perd ou s'attaque sur la route.",
+    sections: [
+    { id: "orga", titre: "Organisation des déplacements",
+      risque: "Des trajets décidés au dernier moment par chacun exposent les mêmes horaires aux mêmes risques.",
+      points: [
+      { id: "TRA-01", w: 2, t: "O", q: "Les trajets à risque sont recensés : produits, valeurs, zones traversées, horaires.", aide: "Liste des trajets.", reco: "Recenser les trajets à risque et leur niveau de risque." },
+      { id: "TRA-02", w: 2, t: "O", q: "Chaque départ est autorisé et enregistré : véhicule, conducteur, chargement, itinéraire, heure prévue d'arrivée.", aide: "Registre des départs.", reco: "Autoriser et enregistrer chaque départ avec itinéraire et heure prévue d'arrivée." },
+      { id: "TRA-03", w: 1, t: "O", q: "Les horaires et itinéraires des trajets sensibles varient et restent discrets.", aide: "Historique des trajets.", reco: "Faire varier horaires et itinéraires des trajets sensibles et en limiter la diffusion." }
+    ] },
+    { id: "itin", titre: "Itinéraires et horaires",
+      risque: "La nuit et certaines portions de route concentrent les attaques et les accidents.",
+      points: [
+      { id: "TRA-04", w: 3, t: "O", q: "La circulation de nuit est interdite ou encadrée pour les trajets sensibles.", aide: "Règle écrite, trajets de nuit constatés.", reco: "Interdire ou encadrer strictement la circulation de nuit des trajets sensibles." },
+      { id: "TRA-05", w: 2, t: "O", q: "Les portions dangereuses sont connues (attaques, état de la route, saison des pluies) et des arrêts sûrs sont désignés.", aide: "Carte des points sensibles.", reco: "Cartographier les portions dangereuses et désigner des arrêts sûrs." },
+      { id: "TRA-06", w: 1, t: "O", q: "Un itinéraire de repli existe pour chaque trajet régulier.", aide: "Itinéraires de repli.", reco: "Prévoir un itinéraire de repli pour chaque trajet régulier." }
+    ] },
+    { id: "cond", titre: "Conducteurs",
+      risque: "Le conducteur est à la fois la première protection et la première faiblesse.",
+      points: [
+      { id: "TRA-07", w: 2, t: "O", q: "Les conducteurs sont recrutés avec vérification du permis, des antécédents et des références.", aide: "Dossiers conducteurs.", reco: "Vérifier permis, antécédents et références de chaque conducteur." },
+      { id: "TRA-08", w: 2, t: "O", q: "Les conducteurs connaissent la conduite à tenir en cas d'attaque, de panne ou d'accident.", aide: "Consigne, entretien.", reco: "Former les conducteurs à la conduite à tenir en cas d'attaque, de panne ou d'accident." },
+      { id: "TRA-09", w: 2, t: "O", q: "Les temps de conduite et de repos sont respectés et contrôlés.", aide: "Relevés, disques ou GPS.", reco: "Fixer et contrôler les temps de conduite et de repos." },
+      { id: "TRA-10", w: 1, t: "O", q: "Les passagers non autorisés et les arrêts non prévus sont interdits et contrôlés.", aide: "Règle, contrôles.", reco: "Interdire passagers non autorisés et arrêts non prévus, et le contrôler." }
+    ] },
+    { id: "veh", titre: "Véhicules et équipements",
+      risque: "Un véhicule mal entretenu ou sans protection s'arrête là où il ne faut pas.",
+      points: [
+      { id: "TRA-11", w: 2, t: "O", q: "Les véhicules sont entretenus selon un plan et contrôlés avant chaque départ.", aide: "Plan d'entretien, check-list de départ.", reco: "Entretenir selon un plan et faire une check-list avant chaque départ." },
+      { id: "TRA-12", w: 2, t: "E", q: "Les véhicules sensibles ont un antivol, un coupe-circuit et des fermetures renforcées.", aide: "Équipements constatés.", reco: "Équiper les véhicules sensibles d'antivol, de coupe-circuit et de fermetures renforcées." },
+      { id: "TRA-13", w: 1, t: "E", q: "Chaque véhicule porte une trousse de secours, un extincteur et un triangle.", aide: "Équipement constaté.", reco: "Doter chaque véhicule d'une trousse de secours, d'un extincteur et d'un triangle." }
+    ] },
+    { id: "suivi", titre: "Suivi et communication",
+      risque: "Un convoi qu'on ne suit pas est perdu des heures avant qu'on s'en aperçoive.",
+      points: [
+      { id: "TRA-14", w: 3, t: "E", q: "Les véhicules sensibles sont suivis par GPS, avec alertes (arrêt anormal, sortie d'itinéraire).", aide: "Plateforme de suivi, alertes.", reco: "Suivre les véhicules sensibles par GPS avec alertes d'arrêt anormal et de sortie d'itinéraire." },
+      { id: "TRA-15", w: 2, t: "O", q: "Des points de contact sont prévus en route et un retard déclenche une procédure.", aide: "Procédure, exemples.", reco: "Fixer des points de contact en route et une procédure en cas de retard." },
+      { id: "TRA-16", w: 1, t: "E", q: "Le conducteur dispose d'un moyen de communication fiable, y compris hors réseau.", aide: "Moyens constatés.", reco: "Doter le conducteur d'un moyen de communication fiable, y compris hors réseau." }
+    ] },
+    { id: "citerne", titre: "Camions-citernes et produits dangereux",
+      risque: "Une citerne attaquée, siphonnée ou accidentée coûte le produit, l'environnement et parfois des vies.",
+      points: [
+      { id: "TRA-17", w: 3, t: "E", q: "Les vannes, trappes et dômes des citernes sont scellés et les scellés sont vérifiés au départ et à l'arrivée.", aide: "Registre des scellés.", reco: "Sceller vannes, trappes et dômes et vérifier les scellés au départ et à l'arrivée." },
+      { id: "TRA-18", w: 3, t: "O", q: "Les volumes chargés et livrés sont rapprochés à chaque livraison ; les écarts sont analysés.", aide: "Bons, écarts.", reco: "Rapprocher volumes chargés et livrés à chaque livraison et analyser chaque écart." },
+      { id: "TRA-19", w: 2, t: "O", q: "Les conducteurs de citernes ont la formation et les documents exigés pour les matières dangereuses.", aide: "Attestations, documents de bord.", reco: "Vérifier la formation et les documents de bord des conducteurs de matières dangereuses." },
+      { id: "TRA-20", w: 2, t: "E", q: "Les citernes portent la signalisation, l'équipement antipollution et les moyens d'extinction adaptés.", aide: "Équipement constaté.", reco: "Équiper chaque citerne de la signalisation, du kit antipollution et des extincteurs adaptés." },
+      { id: "TRA-21", w: 1, t: "O", q: "Le stationnement des citernes chargées se fait dans des lieux sûrs et autorisés.", aide: "Lieux de stationnement.", reco: "Désigner des lieux de stationnement sûrs et autorisés pour les citernes chargées." }
+    ] },
+    { id: "vol", titre: "Vol et malveillance",
+      risque: "Les vols organisés repèrent les routines et les complicités.",
+      points: [
+      { id: "TRA-22", w: 2, t: "O", q: "Les vols et tentatives sur la route sont enregistrés, analysés et déclarés.", aide: "Registre des incidents.", reco: "Enregistrer, analyser et déclarer chaque vol ou tentative sur la route." },
+      { id: "TRA-23", w: 2, t: "O", q: "Le recours à une escorte est décidé selon le risque du trajet et encadré.", aide: "Règle d'escorte.", reco: "Décider l'escorte selon le risque du trajet et l'encadrer par écrit." },
+      { id: "TRA-24", w: 1, t: "O", q: "Les sous-traitants de transport sont choisis et contrôlés sur leurs règles de sûreté.", aide: "Contrats, contrôles.", reco: "Intégrer des exigences de sûreté aux contrats de transport et les contrôler." }
+    ] },
+    { id: "acc", titre: "Incident et accident en route",
+      risque: "Sans consigne, un accident devient une crise : blessés, pollution, pillage du chargement.",
+      points: [
+      { id: "TRA-25", w: 2, t: "O", q: "Une fiche réflexe accident ou attaque est à bord et connue du conducteur.", aide: "Fiche à bord.", reco: "Placer à bord une fiche réflexe accident et attaque, connue du conducteur." },
+      { id: "TRA-26", w: 2, t: "O", q: "Une chaîne d'alerte joignable jour et nuit existe pour les incidents en route.", aide: "Numéros, essai.", reco: "Mettre en place une chaîne d'alerte joignable jour et nuit pour les incidents en route." },
+      { id: "TRA-27", w: 1, t: "O", q: "Les accidents donnent lieu à une analyse et à des actions.", aide: "Analyses d'accidents.", reco: "Analyser chaque accident et suivre les actions décidées." }
+    ] }
+    ],
+    scenarios: [
+      { id: "SC-TRA-1", famille: "Logistique", categorie: "Logistique", d: "Attaque ou vol d'un véhicule ou d'un camion-citerne sur la route.", sections: ["orga", "itin", "suivi", "vol"] },
+      { id: "SC-TRA-2", famille: "Sécurité", categorie: "Fraude interne", d: "Détournement de produit en cours de transport (siphonnage, écarts de livraison).", sections: ["citerne", "cond", "suivi"] },
+      { id: "SC-TRA-3", famille: "Opérationnel", categorie: "Autre", d: "Accident grave en route : blessés, pollution, pillage du chargement.", sections: ["cond", "veh", "citerne", "acc"] }
+    ]
+  },
+  { id: "sec-energie", code: "SEN", nom: "Points du secteur Énergie", court: "Secteur Énergie", picto: "eclair", principale: false, client: true, secteurs: ["Énergie"],
+    famille: "Sécurité", categorie: "Fraude interne",
+    objet: "Dépôts et stations de carburant : cuves, dépotage, volumes, vols de produit.",
+    sections: [
+    { id: "depot", titre: "Dépôts et cuves",
+      risque: "Un dépôt mal fermé se vide la nuit, litre par litre.",
+      points: [
+      { id: "SEN-01", w: 3, t: "E", q: "Les cuves, trappes et vannes sont verrouillées et les clés tenues par des personnes désignées.", aide: "Verrous, détenteurs des clés.", reco: "Verrouiller cuves, trappes et vannes et limiter les clés à des personnes désignées." },
+      { id: "SEN-02", w: 2, t: "E", q: "La zone des cuves est clôturée, éclairée et couverte par la vidéo.", aide: "Zone observée.", reco: "Clôturer, éclairer et couvrir par la vidéo la zone des cuves." },
+      { id: "SEN-03", w: 2, t: "O", q: "Les jaugeages sont faits chaque jour à heure fixe et consignés.", aide: "Relevés de jauge.", reco: "Jauger chaque jour à heure fixe et consigner les relevés." },
+      { id: "SEN-04", w: 1, t: "E", q: "Les cuves sont équipées de jauges électroniques reliées à une alerte d'écart.", aide: "Équipement constaté.", reco: "Équiper les cuves de jauges électroniques avec alerte d'écart." }
+    ] },
+    { id: "depotage", titre: "Dépotage et livraisons",
+      risque: "Le dépotage est le moment où l'écart se crée sans témoin.",
+      points: [
+      { id: "SEN-05", w: 3, t: "O", q: "Chaque dépotage est fait en présence d'un responsable du site, avec double comptage signé.", aide: "Bons signés.", reco: "Faire assister chaque dépotage par un responsable et signer un double comptage." },
+      { id: "SEN-06", w: 2, t: "O", q: "Les volumes livrés sont rapprochés des bons de livraison et des jaugeages avant et après.", aide: "Rapprochements.", reco: "Rapprocher volumes livrés, bons et jaugeages avant et après chaque dépotage." },
+      { id: "SEN-07", w: 1, t: "E", q: "L'aire de dépotage est couverte par la vidéo.", aide: "Caméra, images.", reco: "Couvrir l'aire de dépotage par une caméra." }
+    ] },
+    { id: "station", titre: "Stations-service",
+      risque: "Caisse, pistolets et cuves : trois portes pour la même perte.",
+      points: [
+      { id: "SEN-08", w: 2, t: "O", q: "Les index des pompes sont relevés à chaque relève et rapprochés des encaissements.", aide: "Relevés, encaissements.", reco: "Relever les index à chaque relève et les rapprocher des encaissements." },
+      { id: "SEN-09", w: 2, t: "O", q: "L'argent en caisse est limité et versé au coffre ou en banque selon un seuil.", aide: "Montant constaté, seuil.", reco: "Fixer un seuil de caisse et verser au-delà au coffre ou en banque." },
+      { id: "SEN-10", w: 2, t: "O", q: "Les ventes à crédit, bons et cartes sont contrôlés chaque jour.", aide: "Contrôles quotidiens.", reco: "Contrôler chaque jour les ventes à crédit, bons et cartes." },
+      { id: "SEN-11", w: 1, t: "E", q: "La piste et la caisse sont couvertes par la vidéo, de jour comme de nuit.", aide: "Caméras.", reco: "Couvrir piste et caisse par la vidéo, de jour comme de nuit." }
+    ] },
+    { id: "volumes", titre: "Suivi des volumes",
+      risque: "Un écart non analysé chaque semaine devient une habitude.",
+      points: [
+      { id: "SEN-12", w: 3, t: "O", q: "Les écarts entre volumes reçus, vendus et en stock sont calculés chaque semaine et expliqués.", aide: "Tableau des écarts.", reco: "Calculer et expliquer chaque semaine les écarts reçu, vendu, stock." },
+      { id: "SEN-13", w: 2, t: "O", q: "Un seuil d'écart déclenche une enquête et une remontée à la direction.", aide: "Seuil, enquêtes.", reco: "Fixer un seuil d'écart qui déclenche enquête et remontée à la direction." },
+      { id: "SEN-14", w: 1, t: "O", q: "Les écarts par site sont comparés pour repérer les anomalies.", aide: "Comparaison par site.", reco: "Comparer chaque mois les écarts par site pour repérer les anomalies." }
+    ] }
+    ],
+    scenarios: [
+      { id: "SC-SEN-1", famille: "Sécurité", categorie: "Fraude interne", d: "Vol ou détournement de carburant au dépôt, au dépotage ou en station.", sections: ["depot", "depotage", "station", "volumes"] }
+    ]
+  },
+  { id: "sec-distribution", code: "SDI", nom: "Points du secteur Distribution / Commerce", court: "Secteur Distribution", picto: "bouclier", principale: false, client: true, secteurs: ["Distribution / Commerce"],
+    famille: "Sécurité", categorie: "Fraude interne",
+    objet: "Magasins, réserves, caisses, démarque et transferts de fonds.",
+    sections: [
+    { id: "mag", titre: "Magasins et réserves",
+      risque: "Une réserve ouverte est un libre-service pour le personnel et les livreurs.",
+      points: [
+      { id: "SDI-01", w: 2, t: "E", q: "Les réserves sont fermées, à accès limité, et les entrées de marchandises contrôlées.", aide: "Accès, contrôles.", reco: "Fermer les réserves, limiter leur accès et contrôler chaque entrée de marchandise." },
+      { id: "SDI-02", w: 2, t: "E", q: "Les produits à forte valeur sont protégés : vitrines fermées, antivols, rayons visibles.", aide: "Rayons observés.", reco: "Protéger les produits à forte valeur : vitrines fermées, antivols, rayons visibles." },
+      { id: "SDI-03", w: 1, t: "O", q: "Les sorties du personnel et des prestataires sont contrôlées selon une règle connue.", aide: "Règle, contrôles.", reco: "Contrôler les sorties du personnel et des prestataires selon une règle écrite." }
+    ] },
+    { id: "caisse", titre: "Caisses et fonds",
+      risque: "Annulations et remises sont les outils discrets de la fraude en caisse.",
+      points: [
+      { id: "SDI-04", w: 3, t: "O", q: "Les annulations, remises et retours en caisse sont autorisés par un responsable et suivis.", aide: "Rapports de caisse.", reco: "Faire autoriser et suivre chaque annulation, remise et retour en caisse." },
+      { id: "SDI-05", w: 2, t: "O", q: "Les écarts de caisse sont relevés à chaque fermeture et expliqués.", aide: "Feuilles de caisse.", reco: "Relever et expliquer les écarts de caisse à chaque fermeture." },
+      { id: "SDI-06", w: 2, t: "E", q: "Les caisses sont couvertes par la vidéo.", aide: "Caméras.", reco: "Couvrir chaque caisse par la vidéo." }
+    ] },
+    { id: "dem", titre: "Démarque",
+      risque: "Une démarque non mesurée n'a pas de responsable.",
+      points: [
+      { id: "SDI-07", w: 3, t: "O", q: "La démarque connue et inconnue est mesurée par magasin et par famille de produits.", aide: "Inventaires, taux.", reco: "Mesurer la démarque connue et inconnue par magasin et par famille de produits." },
+      { id: "SDI-08", w: 2, t: "O", q: "Des inventaires tournants ciblent les produits les plus volés.", aide: "Planning d'inventaires.", reco: "Mettre en place des inventaires tournants sur les produits les plus volés." },
+      { id: "SDI-09", w: 1, t: "O", q: "Un objectif de démarque est fixé et suivi avec les responsables de magasin.", aide: "Objectifs, suivi.", reco: "Fixer et suivre un objectif de démarque par magasin." }
+    ] },
+    { id: "fonds", titre: "Transferts de fonds",
+      risque: "Le trajet entre le magasin et la banque est le plus exposé.",
+      points: [
+      { id: "SDI-10", w: 3, t: "O", q: "Les transferts de fonds sont faits par un prestataire ou selon des horaires et itinéraires variables, jamais par une personne seule.", aide: "Procédure, pratique.", reco: "Confier les transferts à un prestataire ou les faire à deux, à horaires et itinéraires variables." },
+      { id: "SDI-11", w: 2, t: "O", q: "Les montants transportés sont plafonnés.", aide: "Plafond, pratique.", reco: "Plafonner les montants transportés à chaque transfert." }
+    ] }
+    ],
+    scenarios: [
+      { id: "SC-SDI-1", famille: "Sécurité", categorie: "Fraude interne", d: "Démarque et fraude en caisse non maîtrisées.", sections: ["mag", "caisse", "dem"] },
+      { id: "SC-SDI-2", famille: "Sécurité", categorie: "Sécurité physique", d: "Vol à main armée lors d'un transfert de fonds.", sections: ["fonds"] }
+    ]
+  },
+  { id: "sec-btp", code: "SBT", nom: "Points du secteur BTP / Construction", court: "Secteur BTP", picto: "bouclier", principale: false, client: true, secteurs: ["BTP / Construction", "Location d'engins / Matériel BTP"],
+    famille: "Sécurité", categorie: "Sécurité physique",
+    objet: "Chantiers, engins, matériaux et gardiennage de nuit.",
+    sections: [
+    { id: "chant", titre: "Chantier, clôture et accès",
+      risque: "Un chantier ouvert la nuit perd ses matériaux et ses engins.",
+      points: [
+      { id: "SBT-01", w: 2, t: "E", q: "Le chantier est clos, éclairé la nuit et son accès est contrôlé.", aide: "Clôture, éclairage, contrôle.", reco: "Clore et éclairer le chantier et contrôler son accès." },
+      { id: "SBT-02", w: 2, t: "O", q: "Les entrées et sorties de personnes et de véhicules sont enregistrées.", aide: "Registre.", reco: "Enregistrer les entrées et sorties de personnes et de véhicules." }
+    ] },
+    { id: "engins", titre: "Engins et matériel",
+      risque: "Un engin sans immobilisation part en une nuit.",
+      points: [
+      { id: "SBT-03", w: 3, t: "E", q: "Les engins sont immobilisés la nuit : clés retirées, coupe-circuit, regroupement dans une zone fermée.", aide: "Engins observés.", reco: "Immobiliser les engins la nuit : clés retirées, coupe-circuit, zone fermée." },
+      { id: "SBT-04", w: 2, t: "E", q: "Les engins de valeur sont équipés d'un traceur GPS.", aide: "Équipement.", reco: "Équiper les engins de valeur d'un traceur GPS." },
+      { id: "SBT-05", w: 1, t: "O", q: "Le petit matériel est inventorié et rangé sous clé chaque soir.", aide: "Inventaire, local.", reco: "Inventorier le petit matériel et le ranger sous clé chaque soir." }
+    ] },
+    { id: "mat", titre: "Matériaux et stocks",
+      risque: "Ciment, fer et câbles se revendent vite.",
+      points: [
+      { id: "SBT-06", w: 2, t: "O", q: "Les livraisons de matériaux sont contrôlées et rapprochées des consommations.", aide: "Bons, consommations.", reco: "Contrôler les livraisons de matériaux et les rapprocher des consommations." },
+      { id: "SBT-07", w: 2, t: "E", q: "Les matériaux attractifs (câbles, fer, ciment, carburant) sont stockés dans une zone fermée.", aide: "Stockage observé.", reco: "Stocker les matériaux attractifs dans une zone fermée." }
+    ] },
+    { id: "nuit", titre: "Gardiennage de nuit",
+      risque: "Un gardien seul et sans moyen d'alerte ne protège pas un chantier.",
+      points: [
+      { id: "SBT-08", w: 2, t: "O", q: "Le gardiennage de nuit est assuré avec des rondes tracées et un moyen d'alerte.", aide: "Planning, rondes.", reco: "Assurer un gardiennage de nuit avec rondes tracées et moyen d'alerte." },
+      { id: "SBT-09", w: 1, t: "O", q: "Le gardien a des consignes écrites propres au chantier.", aide: "Consignes.", reco: "Donner au gardien des consignes écrites propres au chantier." }
+    ] }
+    ],
+    scenarios: [
+      { id: "SC-SBT-1", famille: "Sécurité", categorie: "Sécurité physique", d: "Vol d'engins, de matériel ou de matériaux sur chantier.", sections: ["chant", "engins", "mat", "nuit"] }
+    ]
+  }
+  ];
+  GRILLES.push.apply(GRILLES, GRILLES_CLIENT);
 
   /* =====================================================================================================
      L'EXEMPLE : un site fictif, pour montrer une revue remplie. Rien n'y vient d'un site reel.
@@ -50334,6 +50642,7 @@ else {
       bouclier: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
       vent: '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>',
       eclair: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+      camion: '<path d="M10 17h4V5H2v12h3"/><path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
       cycle: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'
     };
     function picto(nom) {
@@ -50587,7 +50896,7 @@ else {
         if (c[2] === "long") return champLong(c[1], ch, m[c[0]], { large: true });
         return champTexte(c[1], ch, m[c[0]], { date: c[2] === "date" });
       }).join("") + "</div></section>";
-      h += '<section class="carte">' + H`<h2>Grilles de la mission</h2>` + GRILLES.map(function (g) {
+      h += '<section class="carte">' + H`<h2>Grilles de la mission</h2>` + GRILLES.filter(function (g) { return !g.client || a.cadre === "r5"; }).map(function (g) {
         return '<label class="coche"><input type="checkbox" id="' + idDe("grille|" + g.id) + '" data-c="grille|' + g.id + '"' + (a.grilles[g.id] ? " checked" : "") + "><span><b>" + esc(g.nom) + "</b> · " +
           esc(fr(pointsDe(g).length + " points")) + '<br><span class="doux">' + esc(g.objet) + "</span></span></label>";
       }).join("") + "</section>";
