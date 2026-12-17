@@ -13225,6 +13225,7 @@ function saveReco(id){
     invest:val("f-xinvest"),gain:val("f-xgain"),secteur:val("f-xbranch")||"",
     status:val("f-xstatus"),avancement:Math.max(0,Math.min(100,parseInt(val("f-xav"))||0)),clientDecision:val("f-xdecision"),dateCible:val("f-xcible"),dateReal:val("f-xreal"),commentaire:val("f-xcom")};
   if(val("f-xexo")) obj.exerciceId=val("f-xexo");   // patch 217 : la recommandation née d’un point à corriger garde son exercice
+  if(typeof recoChifPourEnregistrer==="function"){ const chf=recoChifPourEnregistrer(obj.clientId); if(chf) obj.chiffrage=chf; }   // v6.100.69 : recommandation chiffrée
   if(!obj.ref||(DB.recommendations||[]).some(function(x){ return x.id!==id&&(x.clientId||"")===(obj.clientId||"")&&norm(x.ref||"")===norm(obj.ref); })) obj.ref=recoRefSuivante(obj.clientId);   // patch 124
   obj.updatedAt=todayISO();
   if(id){Object.assign(DB.recommendations.find(x=>x.id===id),obj);}else{obj.id=uid();obj.createdAt=todayISO();obj.by=(currentUser&&currentUser.login)||"";DB.recommendations.push(obj);
@@ -28677,6 +28678,9 @@ function openRecoForm(id) {
     biblio = '<div class="field"><label>Reprendre une solution éprouvée de la bibliothèque' + note("— " + lib.length + " en stock, celles de ton secteur d’abord ; adapte le texte et les chiffres à ce client") + '</label><select id="f-xlib" onchange="applySolutionLib(this.value);recoPretMaj()"><option value="">— Choisir une solution —</option>'
       + lib.slice(0, 40).map(function (s) { return '<option value="' + s.id + '">' + esc((s.sector ? "[" + s.sector.split(" ")[0] + "] " : "") + (s.texte || "").slice(0, 70)) + (s.gain ? " → " + esc(String(s.gain).slice(0, 35)) : "") + '</option>'; }).join("") + '</select></div>';
   }
+  var cC = DB.clients.find(function (x) { return x.id === (r.clientId || ""); });
+  window.__rchif = { d: recoChifDefaut(r), base: (cC && cC.chiffresBase) || {} };
+  var auto = r.chiffrage ? ' data-auto="1"' : '';
   openModal('<span class="close" onclick="closeModal()">✕</span><h2>' + (id ? "Modifier la recommandation" : "Nouvelle recommandation") + '</h2>'
     + '<div class="msub">La saisie suit l’ordre de lecture du client.' + (r.exerciceId ? ' Née d’un point à corriger du registre des exercices.' : '') + '</div><input type="hidden" id="f-xexo" value="' + esc(r.exerciceId || "") + '">'
     + '<div class="field row2"><label>Réf &amp; client</label><input id="f-xref" value="' + esc(r.ref || recoRefSuivante(r.clientId || focusClient || "")) + '">'
@@ -28689,7 +28693,8 @@ function openRecoForm(id) {
     + '<div class="field row2"><label>Horizon &amp; priorité</label><select id="f-xhorizon">' + opts(RECO_HORIZONS, r.horizon) + '</select><select id="f-xprio">' + opts(RECO_PRIORITIES, r.priorite) + '</select></div>'
     + '<div class="field row2" id="f-xrespwrap"><label>Échéance proposée &amp; responsable' + note("— choisi dans le registre du client, tenu à jour depuis sa fiche et enrichi quand le dirigeant attribue une action") + '</label><input type="date" id="f-xcible" value="' + esc(r.dateCible || "") + '" oninput="recoPretMaj()"><select id="f-xrespsel" onchange="applyRespSel(this.value);recoPretMaj()">' + respOptions(r.clientId, r.respEmail) + '</select></div>'
     + '<div class="field row2"><label>Responsable côté client &amp; son e-mail' + note("— l’e-mail ouvre le lien personnel de déclaration et déclenche les relances ; sans lui, l’action ne se suit pas toute seule") + '</label><input id="f-xresp" value="' + esc(r.responsable || "") + '" placeholder="Nom et fonction" oninput="recoPretMaj()"><input id="f-xrespmail" type="email" value="' + esc(r.respEmail || "") + '" placeholder="prenom.nom@client.mg"></div>'
-    + '<div class="field row2"><label>Investissement &amp; gain attendu</label><input id="f-xinvest" value="' + esc(r.invest || "") + '" placeholder="Investissement estimé" oninput="recoPretMaj()"><input id="f-xgain" value="' + esc(r.gain || "") + '" placeholder="Gain attendu (%, montant, temps)" oninput="recoPretMaj()"></div>'
+    + '<div class="field row2"><label>Investissement &amp; gain attendu</label><input id="f-xinvest"' + auto + ' value="' + esc(r.invest || "") + '" placeholder="Investissement estimé (ou rempli par le chiffrage)" oninput="this.dataset.auto=\'\';recoPretMaj()"><input id="f-xgain"' + auto + ' value="' + esc(r.gain || "") + '" placeholder="Gain attendu (ou rempli par le chiffrage)" oninput="this.dataset.auto=\'\';recoPretMaj()"></div>'
+    + '<div id="f-xchif">' + recoChifHtml() + '</div>'
     + '<div class="field"><label>Fait quand' + note("— montré au client") + '</label><textarea id="f-xind" rows="2" oninput="recoPretMaj()">' + esc(ch.faitQuand) + '</textarea></div>' + aide("Ce qui prouvera que c’est fait.")
     + '<div id="f-xpret">' + recoPretHtml(r5Reco7Etat(r), prog) + '</div>'
     + '<div style="font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin:14px 0 10px">Classement et suivi</div>'
@@ -28701,6 +28706,161 @@ function openRecoForm(id) {
     + '<div class="field"><label>Date de réalisation</label><input type="date" id="f-xreal" value="' + esc(r.dateReal || "") + '"></div>'
     + '<div class="field"><label>Commentaire de suivi</label><textarea id="f-xcom" rows="2">' + esc(r.commentaire || "") + '</textarea></div>'
     + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="saveReco(\'' + (id || "") + '\')">Enregistrer</button></div>');
+}
+
+/* v6.100.69 - Étape 4 : recommandation chiffrée. La perte se calcule à partir de 2 ou 3 chiffres simples, les options (sans investissement, recommandée, renforcée…) se comparent seules ; les cases grises sont calculées, toute valeur tapée par JB l'emporte. */
+var RECO_PERTES = [
+  { id: "ecart", nom: "Écart de stock ou de carburant", ch: ["Écart constaté (%)", "Valeur passée par jour", "Part concernée (%)"], def: [null, null, 100], f: function (a, b, c) { return a / 100 * b * 365 * c / 100; }, txt: function (a, b, c) { return a + " % d’écart × " + recoChifF(b) + " par jour × 365 j × " + c + " % concerné"; } },
+  { id: "vols", nom: "Vols ou disparitions", ch: ["Nombre par an", "Valeur moyenne d’un vol"], f: function (a, b) { return a * b; }, txt: function (a, b) { return a + " vols par an × " + recoChifF(b); } },
+  { id: "arret", nom: "Arrêt d’activité", ch: ["Jours d’arrêt par an", "Marge perdue par jour"], f: function (a, b) { return a * b; }, txt: function (a, b) { return a + " jours × " + recoChifF(b) + " de marge par jour"; } },
+  { id: "sinistre", nom: "Sinistre (incendie, accident…)", ch: ["Sinistres par an (ex. 0,2 = un tous les 5 ans)", "Coût restant à charge (franchise, non assuré, arrêt)"], f: function (a, b) { return a * b; }, txt: function (a, b) { return a + " sinistre par an × " + recoChifF(b) + " restant à charge"; } },
+  { id: "depense", nom: "Dépense mal placée", ch: ["Dépense annuelle", "Part inutile ou mal placée (%)"], f: function (a, b) { return a * b / 100; }, txt: function (a, b) { return recoChifF(a) + " par an × " + b + " % mal placés"; } },
+  { id: "libre", nom: "Montant libre", ch: ["Perte estimée par an"], f: function (a) { return a; }, txt: function () { return "montant estimé directement"; } }
+];
+var RECO_SOURCES = ["Chiffres du client", "Estimation BSM", "Hypothèse à confirmer"];
+function recoChifN(v) {
+  if (v == null) return null; var s = String(v).replace(/[\s\u00a0\u202f]/g, "").replace(",", ".").toLowerCase(); if (!s) return null;
+  var m = 1; if (/m$/.test(s)) { m = 1e6; s = s.slice(0, -1); } else if (/k$/.test(s)) { m = 1e3; s = s.slice(0, -1); }
+  s = s.replace(/[^0-9.\-]/g, ""); var n = parseFloat(s); return isFinite(n) ? n * m : null;
+}
+function recoChifF(n) { if (n == null || !isFinite(n)) return "—"; return fmt(Math.round(n / 1000) * 1000 || Math.round(n), (window.__rchif && window.__rchif.d.cur) || DB.meta.defaultCurrency); }
+function recoChifDefaut(r) {
+  var d = JSON.parse(JSON.stringify((r && r.chiffrage) || {}));
+  d.type = d.type || ""; d.ent = d.ent || {}; d.cur = d.cur || DB.meta.defaultCurrency || "MGA";
+  d.options = Array.isArray(d.options) && d.options.length ? d.options : [{ nom: "Sans investissement" }, { nom: "Recommandée" }, { nom: "Renforcée" }];
+  d.colonnes = d.colonnes || []; d.mesure = d.mesure || {};
+  if (d.choix == null) d.choix = 1;
+  return d;
+}
+/* Calcul : perte/an, gain net/an et rentabilité de chaque option, meilleure option sur 3 ans. */
+function recoChifCalcul(d) {
+  var T = RECO_PERTES.find(function (t) { return t.id === d.type; }), out = { perteCalc: null, perte: null, calcul: "", opts: [], best: -1 };
+  if (T) {
+    var v = T.ch.map(function (_, i) { var x = recoChifN(d.ent["e" + i]); return x == null ? (T.def ? T.def[i] : null) : x; });
+    if (v.every(function (x) { return x != null; })) { out.perteCalc = T.f.apply(null, v); out.calcul = T.txt.apply(null, v) + " = " + recoChifF(out.perteCalc) + " par an"; }
+  }
+  var pm = recoChifN(d.perte); out.perte = pm != null ? pm : out.perteCalc;
+  var bestV = -Infinity;
+  d.options.forEach(function (o, i) {
+    var inv = recoChifN(o.invest) || 0, ca = recoChifN(o.coutAn) || 0, red = recoChifN(o.red);
+    var gc = (out.perte != null && red != null) ? out.perte * red / 100 - ca : null, g = recoChifN(o.gain); if (g == null) g = gc;
+    var rc = null; if (g != null) rc = g <= 0 ? "pas rentable" : (inv <= 0 ? "tout de suite" : Math.max(1, Math.ceil(inv / g * 12)) + " mois");
+    var v3 = g != null ? g * 3 - inv : null;
+    out.opts.push({ gainCalc: gc, gain: g, rentabCalc: rc, net3: v3 });
+    if (v3 != null && v3 > bestV && (o.nom || o.quoi || inv || red != null)) { bestV = v3; out.best = i; }
+  });
+  return out;
+}
+function recoChifResume(rc) {
+  var d = rc && rc.chiffrage; if (!d) return null;
+  var C = recoChifCalcul(recoChifDefaut(rc)), o = d.options && d.options[d.choix != null ? d.choix : 1], k = C.opts[d.choix != null ? d.choix : 1];
+  if (C.perte == null && !(o && (o.invest || o.gain))) return null;
+  return { perte: C.perte, invest: o ? recoChifN(o.invest) : null, gain: k ? k.gain : null, rentab: o && o.rentab ? o.rentab : (k ? k.rentabCalc : null), option: o ? o.nom : "", mesure: d.mesure && recoChifN(d.mesure.apres) != null && (recoChifN(d.mesure.avant) != null || C.perte != null) ? (recoChifN(d.mesure.avant) != null ? recoChifN(d.mesure.avant) : C.perte) - recoChifN(d.mesure.apres) : null, depuis: (d.mesure && d.mesure.depuis) || "" };
+}
+function recoChifHtml() {
+  var S = window.__rchif, d = S.d, C = recoChifCalcul(d), T = RECO_PERTES.find(function (t) { return t.id === d.type; });
+  var gris = "background:#F3F4F6;color:#374151", lab = function (t) { return '<div style="font-size:11px;color:var(--muted);margin-bottom:3px">' + t + '</div>'; };
+  var base = S.base || {}, bt = (d.type && base[d.type]) || {};
+  var h = '<div style="border:1px solid #E7D7A8;background:#FFFCF4;border-radius:10px;padding:12px 14px;margin:4px 0 14px">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>💰 Chiffrage · ce que le client perd, ce qu’il gagne</b><span style="display:flex;gap:6px">'
+    + (typeof aiAvailable === "function" && aiAvailable() ? '<button type="button" class="cta sm ghost" onclick="recoChifIa()">✨ Chiffrer avec l’IA</button>' : '')
+    + '<select id="rc-cur" style="width:auto" onchange="recoChifMaj(1)">' + curOptions(d.cur) + '</select></span></div>'
+    + '<div style="font-size:11.5px;color:var(--muted);margin:3px 0 10px">Cases grises : calculées par le Cockpit. Tape un chiffre dedans et c’est le tien qui compte. Montants acceptés : 6 000 000, 6M, 450k.</div>'
+    + '<div style="display:grid;grid-template-columns:1.2fr 1fr;gap:10px"><div>' + lab("Type de perte") + '<select id="rc-type" onchange="recoChifMaj(1)"><option value="">— Choisir —</option>' + RECO_PERTES.map(function (t) { return '<option value="' + t.id + '"' + (d.type === t.id ? " selected" : "") + '>' + esc(t.nom) + '</option>'; }).join("") + '</select></div>'
+    + '<div>' + lab("Source des chiffres") + '<select id="rc-source" onchange="recoChifMaj()">' + RECO_SOURCES.map(function (s) { return '<option' + (d.source === s ? " selected" : "") + '>' + s + '</option>'; }).join("") + '</select></div></div>';
+  if (T) {
+    h += '<div style="display:grid;grid-template-columns:repeat(' + (T.ch.length + 1) + ',1fr);gap:10px;margin-top:8px">' + T.ch.map(function (c, i) {
+      var ph = bt["e" + i] != null ? bt["e" + i] : (T.def && T.def[i] != null ? T.def[i] : "");
+      return '<div>' + lab(esc(c) + (bt["e" + i] != null ? ' <span title="repris de la fiche du client">📌</span>' : '')) + '<input id="rc-e' + i + '" value="' + esc(d.ent["e" + i] != null ? d.ent["e" + i] : "") + '" placeholder="' + esc(ph) + '" oninput="recoChifMaj()"></div>';
+    }).join("") + '<div>' + lab("Perte par an") + '<input id="rc-perte" style="' + gris + ';font-weight:700" value="' + esc(d.perte || "") + '" placeholder="' + esc(C.perteCalc != null ? recoChifF(C.perteCalc) : "") + '" oninput="recoChifMaj()"></div></div>'
+      + '<div id="rc-calcul" style="font-size:11.5px;color:#6B5A2A;margin-top:5px">' + (C.calcul ? "Calcul : " + esc(C.calcul) : "Remplis les chiffres : le calcul s’écrit tout seul.") + '</div>';
+  }
+  h += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:12px 0 6px">Options proposées au client</div>'
+    + d.options.map(function (o, i) {
+      var k = C.opts[i] || {}, inp = function (f, lb, ph, st) { return '<div>' + lab(lb) + '<input id="rc-o' + f + '-' + i + '" value="' + esc(o[f] != null ? o[f] : "") + '" placeholder="' + esc(ph || "") + '" style="box-sizing:border-box;width:100%;min-width:0;padding:6px 7px;' + (st || "") + '" oninput="recoChifMaj()"></div>'; };
+      return '<div style="border:1px solid ' + (d.choix === i ? "#B7891A" : "#E5E7EB") + ';background:' + (C.best === i ? "#F3FAF5" : "#fff") + ';border-radius:8px;padding:8px 10px;margin-bottom:8px">'
+        + '<div style="display:grid;grid-template-columns:auto 190px 1fr auto;gap:8px;align-items:center"><label style="display:flex;gap:5px;align-items:center;font-size:11.5px;white-space:nowrap"><input type="radio" name="rc-choix" value="' + i + '"' + (d.choix === i ? " checked" : "") + ' style="width:auto;margin:0" onchange="recoChifMaj(1)"> Retenue</label>'
+        + '<input id="rc-onom-' + i + '" value="' + esc(o.nom || "") + '" style="padding:6px 7px;font-weight:700" oninput="recoChifMaj()"><input id="rc-oquoi-' + i + '" value="' + esc(o.quoi || "") + '" placeholder="Ce qu’on fait" style="padding:6px 7px" oninput="recoChifMaj()">'
+        + '<span style="display:flex;gap:6px;align-items:center">' + (C.best === i ? '<b style="font-size:10.5px;color:#22663F;white-space:nowrap">★ meilleur gain sur 3 ans</b>' : '') + '<button type="button" class="cta sm ghost" title="Retirer l’option" onclick="recoChifLire();window.__rchif.d.options.splice(' + i + ',1);if(window.__rchif.d.choix>=' + i + ')window.__rchif.d.choix=Math.max(0,window.__rchif.d.choix-1);recoChifMaj(2)">✕</button></span></div>'
+        + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-top:6px">' + inp("invest", "Investissement", "0") + inp("coutAn", "Coût par an", "0") + inp("red", "Réduit la perte de (%)", "") + inp("mise", "Mise en place", "ex. 2 mois")
+        + inp("gain", "Gain net par an", k.gainCalc != null ? recoChifF(k.gainCalc) : "", gris + ";font-weight:600") + inp("rentab", "Rentabilisé en", k.rentabCalc || "", gris)
+        + d.colonnes.map(function (c) { return '<div>' + lab(esc(c)) + '<input data-col="' + esc(c) + '" data-o="' + i + '" class="rc-x" value="' + esc((o.extra || {})[c] || "") + '" style="box-sizing:border-box;width:100%;min-width:0;padding:6px 7px" oninput="recoChifMaj()"></div>'; }).join("")
+        + '</div></div>';
+    }).join("")
+    + '<div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center"><button type="button" class="cta sm ghost" onclick="recoChifLire();window.__rchif.d.options.push({nom:\'Option ' + (d.options.length + 1) + '\'});recoChifMaj(2)">+ Option</button>'
+    + '<input id="rc-newcol" placeholder="Nom d’une colonne à ajouter (ex. Fournisseur, Délai de livraison)" style="width:300px;padding:5px 7px"><button type="button" class="cta sm ghost" onclick="recoChifCol()">+ Colonne</button></div>'
+    + '<div class="field" style="margin-top:10px"><label>Autres gains <span style="font-weight:400;color:var(--muted);font-size:11.5px">(temps gagné, prime d’assurance, image, conformité…)</span></label><input id="rc-autres" value="' + esc(d.autres || "") + '" oninput="recoChifMaj()"></div>'
+    + '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:4px 0 6px">Gain mesuré après la mise en place</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px"><div>' + lab("Perte par an avant") + '<input id="rc-mavant" value="' + esc(d.mesure.avant || "") + '" placeholder="' + esc(C.perte != null ? recoChifF(C.perte) : "") + '" style="' + gris + '" oninput="recoChifMaj()"></div>'
+    + '<div>' + lab("Perte par an constatée") + '<input id="rc-mapres" value="' + esc(d.mesure.apres || "") + '" oninput="recoChifMaj()"></div>'
+    + '<div>' + lab("Mesuré depuis le") + '<input type="date" id="rc-mdepuis" value="' + esc(d.mesure.depuis || "") + '" oninput="recoChifMaj()"></div>'
+    + '<div>' + lab("Perte évitée par an") + '<input id="rc-mevite" disabled style="' + gris + ';font-weight:700" value="' + esc(recoChifEvite(d, C)) + '"></div></div>'
+    + '</div>';
+  return h;
+}
+function recoChifEvite(d, C) { var a = recoChifN(d.mesure.avant); if (a == null) a = C.perte; var b = recoChifN(d.mesure.apres); return (a != null && b != null) ? recoChifF(a - b) : ""; }
+function recoChifLire() {
+  var S = window.__rchif; if (!S) return; var d = S.d, g = function (id) { var e = document.getElementById(id); return e ? e.value : undefined; };
+  if (g("rc-type") !== undefined) d.type = g("rc-type"); if (g("rc-source") !== undefined) d.source = g("rc-source"); if (g("rc-cur") !== undefined) d.cur = g("rc-cur");
+  var T = RECO_PERTES.find(function (t) { return t.id === d.type; });
+  if (T) { d.ent = d.ent || {}; T.ch.forEach(function (_, i) { var v = g("rc-e" + i); if (v !== undefined) d.ent["e" + i] = v; }); }
+  if (g("rc-perte") !== undefined) d.perte = g("rc-perte");
+  d.options.forEach(function (o, i) { ["nom", "quoi", "invest", "coutAn", "red", "mise", "gain", "rentab"].forEach(function (f) { var v = g("rc-o" + f + "-" + i); if (v !== undefined) o[f] = v; }); });
+  Array.prototype.forEach.call(document.querySelectorAll(".rc-x"), function (e) { var o = d.options[+e.getAttribute("data-o")]; if (o) { o.extra = o.extra || {}; o.extra[e.getAttribute("data-col")] = e.value; } });
+  var ch = document.querySelector('input[name="rc-choix"]:checked'); if (ch) d.choix = +ch.value;
+  if (g("rc-autres") !== undefined) d.autres = g("rc-autres");
+  d.mesure = { avant: g("rc-mavant") || "", apres: g("rc-mapres") || "", depuis: g("rc-mdepuis") || "" };
+}
+/* Mise à jour : relit, recalcule, remplit les cases grises sans voler le curseur ; redessine seulement si la structure change. */
+function recoChifMaj(redessiner) {   /* 1 : relit puis redessine ; 2 : redessine l'état déjà modifié */
+  if (redessiner !== 2) recoChifLire(); var S = window.__rchif, d = S.d, C = recoChifCalcul(d), w = document.getElementById("f-xchif");
+  if (redessiner) { if (w) w.innerHTML = recoChifHtml(); }
+  else {
+    var e = document.getElementById("rc-perte"); if (e) e.placeholder = C.perteCalc != null ? recoChifF(C.perteCalc) : "";
+    e = document.getElementById("rc-calcul"); if (e) e.textContent = C.calcul ? "Calcul : " + C.calcul : "Remplis les chiffres : le calcul s’écrit tout seul.";
+    C.opts.forEach(function (k, i) { var a = document.getElementById("rc-ogain-" + i); if (a) a.placeholder = k.gainCalc != null ? recoChifF(k.gainCalc) : ""; a = document.getElementById("rc-orentab-" + i); if (a) a.placeholder = k.rentabCalc || ""; });
+    e = document.getElementById("rc-mavant"); if (e) e.placeholder = C.perte != null ? recoChifF(C.perte) : "";
+    e = document.getElementById("rc-mevite"); if (e) e.value = recoChifEvite(d, C);
+  }
+  /* les deux cases « Investissement » et « Gain attendu » de la fiche suivent l'option retenue, tant que JB ne les a pas tapées lui-même */
+  var o = d.options[d.choix], k = C.opts[d.choix], fi = document.getElementById("f-xinvest"), fg = document.getElementById("f-xgain");
+  if (o && fi && (!fi.value || fi.dataset.auto === "1")) { var iv = recoChifN(o.invest); fi.value = iv != null ? recoChifF(iv) + (o.mise ? ", mise en place " + o.mise : "") : ""; fi.dataset.auto = "1"; }
+  if (k && fg && (!fg.value || fg.dataset.auto === "1")) { fg.value = k.gain != null ? "≈ " + recoChifF(k.gain) + " par an" + ((o.rentab || k.rentabCalc) ? ", rentabilisé " + (/^\d/.test(o.rentab || k.rentabCalc) ? "en " : "") + (o.rentab || k.rentabCalc) : "") : ""; fg.dataset.auto = "1"; }
+  if (typeof recoPretMaj === "function") recoPretMaj();
+}
+function recoChifCol() {
+  var e = document.getElementById("rc-newcol"), n = e && String(e.value || "").trim(); if (!n) { toast("Tape d’abord le nom de la colonne."); return; }
+  recoChifLire(); if (window.__rchif.d.colonnes.indexOf(n) < 0) window.__rchif.d.colonnes.push(n); recoChifMaj(2);
+}
+/* Rangé avec la recommandation ; les chiffres de base vont sur la fiche du client pour les fois suivantes. */
+function recoChifPourEnregistrer(clientId) {
+  var S = window.__rchif; if (!S || !document.getElementById("rc-type")) return null;
+  recoChifLire(); var d = S.d;
+  var vide = !d.type && !d.perte && !d.options.some(function (o) { return o.quoi || o.invest || o.red || o.gain; });
+  if (vide) return null;
+  var c = DB.clients.find(function (x) { return x.id === clientId; });
+  if (c && d.type) { c.chiffresBase = c.chiffresBase || {}; var b = c.chiffresBase[d.type] = c.chiffresBase[d.type] || {}; Object.keys(d.ent || {}).forEach(function (k) { if (String(d.ent[k] || "").trim()) b[k] = d.ent[k]; }); }
+  var C = recoChifCalcul(d); d.perteCalc = C.perteCalc; d.calcul = C.calcul; d.best = C.best;
+  return d;
+}
+async function recoChifIa() {
+  recoChifLire(); var S = window.__rchif, d = S.d;
+  var cid = val("f-xclient"), c = DB.clients.find(function (x) { return x.id === cid; });
+  var u = "Client : secteur " + ((c && c.sector) || "non précisé") + (val("f-xbranch") ? ", branche " + val("f-xbranch") : "") + "\nDevise : " + curName(d.cur)
+    + "\nConstat : " + (val("f-xconstat") || "") + "\nSi rien n'est fait : " + (val("f-xsirien") || "") + "\nRecommandation : " + (val("f-xtexte") || "")
+    + "\nChiffres déjà connus du client : " + JSON.stringify((c && c.chiffresBase) || {}) + "\nTypes de perte possibles : " + RECO_PERTES.map(function (t) { return t.id + " (" + t.ch.join(" ; ") + ")"; }).join(" | ");
+  var sys = "Tu es consultant senior en sûreté-sécurité et en optimisation des coûts. Chiffre la recommandation : type de perte, 2 ou 3 chiffres d'entrée dans l'ordre du type, puis 3 options (sans investissement, recommandée, renforcée) avec ce qu'on fait, investissement, coût par an, réduction de la perte en %, durée de mise en place. "
+    + "Utilise les chiffres connus du client en priorité. Si tu estimes, reste prudent et réaliste pour Madagascar. Réponds UNIQUEMENT en JSON strict : {\"type\":\"ecart|vols|arret|sinistre|depense|libre\",\"entrees\":[nombres],\"source\":\"" + RECO_SOURCES.join("|") + "\",\"options\":[{\"nom\":\"\",\"quoi\":\"\",\"invest\":nombre,\"coutAn\":nombre,\"red\":nombre,\"mise\":\"\"}],\"autres\":\"autres gains en une phrase\"}";
+  toast("✨ L’IA chiffre la recommandation…");
+  var j = null; try { j = lecJson(await aiChat(sys, u, 1400, "r5")); } catch (e) { j = null; }
+  if (!j || !j.type) { toast("L’IA n’a pas pu chiffrer. Ajoute un constat ou une précision."); return; }
+  d.type = RECO_PERTES.some(function (t) { return t.id === j.type; }) ? j.type : "libre";
+  d.ent = {}; (j.entrees || []).forEach(function (v, i) { d.ent["e" + i] = String(v); });
+  d.perte = ""; d.source = RECO_SOURCES.indexOf(j.source) >= 0 ? j.source : "Hypothèse à confirmer";
+  if (Array.isArray(j.options) && j.options.length) d.options = j.options.slice(0, 5).map(function (o) { return { nom: o.nom || "", quoi: o.quoi || "", invest: o.invest != null ? String(o.invest) : "", coutAn: o.coutAn != null ? String(o.coutAn) : "", red: o.red != null ? String(o.red) : "", mise: o.mise || "" }; });
+  if (j.autres) d.autres = j.autres;
+  d.choix = Math.min(d.choix != null ? d.choix : 1, d.options.length - 1);
+  recoChifMaj(2); toast("Chiffrage proposé. Vérifie et corrige : tes chiffres l’emportent.");
 }
 
 /* La trajectoire : chaque action à son horizon, compté depuis la date du rapport ; une action en retard reste dans les 30 jours. */
