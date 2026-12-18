@@ -31692,7 +31692,10 @@ function r5DevisPhasesCalc(d) {
   }
   var sum = function (k) { return ph.reduce(function (t, p) { return t + p[k]; }, 0); };
   var total = sum("total"), totalEur = sum("totalEur"), dureeMois = sum("mois"), pct = Math.min(100, Math.max(0, Math.round(d.acomptePct != null && d.acomptePct !== "" ? +d.acomptePct : R5_PHASES_DEFAUT.acomptePct)));
-  var acompte = ph.length ? Math.round((baseAcompte ? baseAcompte.v : ph[0].total) * pct / 100 / a) * a : 0, acompteEur = ph.length ? Math.round((baseAcompte ? baseAcompte.e : ph[0].totalEur) * pct / 100) : 0;
+  /* JB, 18/12/2026 : « pour le devis et l'acompte il faut que ça soit clair et lisible pour le client ». L'acompte s'arrondit de façon que
+     les mensualités de la phase 1, une fois l'acompte déduit, soient toutes égales (quelques milliers d'ariary au plus). */
+  var pasAc = ph.length ? a * ph[0].mois : a;
+  var acompte = ph.length ? Math.round((baseAcompte ? baseAcompte.v : ph[0].total) * pct / 100 / pasAc) * pasAc : 0, acompteEur = ph.length ? (d.devise === "EUR" || !d.devise ? acompte : Math.round((baseAcompte ? baseAcompte.e : ph[0].totalEur) * pct / 100)) : 0;
   /* l'échéancier : l'acompte à la signature, le reste de la phase 1 en mensualités égales (la dernière prend l'arrondi), puis chaque
      mois des phases suivantes à son prix */
   var ech = [];
@@ -31792,11 +31795,23 @@ function r5DevisFormuleHtml(d, opt) {
       + '<label style="display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="rd-prov-tana" style="width:auto"' + (d.provTana !== false ? " checked" : "") + '> Antananarivo et environs à la charge de BSM</label></div><div class="hint">Les jours en province sont relevés chaque mois et facturés avec la mensualité.</div>' : '') + '</div>';
   return h;
 }
+/* JB, 18/12/2026 : ce que le client règle, mois par mois, regroupé tant que le montant ne change pas ; les mois de la phase 1
+   disent que l'acompte y est déjà déduit. Ex. « mois 1 à 6 : 24 622 000 Ar HT (acompte déduit) ; mois 7 à 36 : 35 175 000 Ar HT ». */
+function r5DevisEcheancierTexte(ech, cur, acompteDeduit) {
+  var g = [];
+  (ech || []).forEach(function (e, i) {
+    var marque = !!acompteDeduit && e.phase === 0, der = g[g.length - 1];
+    if (der && der.montant === e.montant && der.marque === marque) der.fin = i + 1;
+    else g.push({ debut: i + 1, fin: i + 1, montant: e.montant, marque: marque });
+  });
+  return g.map(function (x) { return (x.debut === x.fin ? "mois " + x.debut : "mois " + x.debut + " à " + x.fin) + " : " + fmt(x.montant, cur) + " HT" + (x.marque ? " (acompte déduit)" : ""); }).join(" ; ");
+}
 function r5DevisApercuPhasesHtml(d) {
   var P = r5DevisPhasesCalc(d), U = P.unite, cur = d.devise || "EUR", li = function (l, v) { return '<div class="li"><span>' + l + '</span><b>' + v + '</b></div>'; };
   return '<div class="card" style="background:#FCFBF7"><b>Ce que dira le devis</b><div class="mini-list" style="margin-top:6px">'
     + P.phases.map(function (p, i) { return li(U.Sg + " " + (i + 1) + " · " + esc(p.nom) + " · " + p.mois + " mois × " + p.jours + " j", esc(r5DevisEquiv(p.parMois, d, p.parMoisEur)) + " HT par mois"); }).join("")
     + li("Acompte à la signature (" + P.pct + " % " + U.du + " 1)", esc(r5DevisEquiv(P.acompte, d, P.acompteEur)))
+    + li("Puis, chaque mois", esc(r5DevisEcheancierTexte(P.echeances, cur, P.acompte > 0)))
     + '</div><div class="hint" style="margin-top:6px">Pour toi seulement, pas sur le devis : ' + P.dureeMois + ' mois, ' + P.jours + ' jours, ' + esc(r5DevisEquiv(P.total, d, P.totalEur)) + ' HT au total ; en forfait moyen, ' + esc(fmt(P.moyenne, cur)) + ' HT par mois.</div></div>';
 }
 function r5DevisRafraichir() {   // la fenêtre se redessine avec ce qui est saisi, sans rien enregistrer
@@ -31929,7 +31944,7 @@ function r5DevisBody(d) {
     if (k.ded) body += ligne("Diagnostic déjà réglé, déduit", "− " + esc(fmt(k.ded, cur)));
     /* JB, 16/12/2026 : pas de total annuel sur le devis, seulement la mensualité de chaque phase */
     body += ligne("Acompte à la signature (" + PQ.pct + " % " + (PQ.lots ? "du 1ᵉʳ trimestre" : UQ.du + " 1") + ")", esc(cur === "EUR" ? fmt(PQ.acompte, cur) : fmt(PQ.acompte, cur) + " (" + fmt(PQ.acompteEur, "EUR") + ")"));
-    if (PQ.lots) body += ligne("Ensuite", "chaque mois, acompte déduit sur " + PQ.dureeMois + " mois"); else if (uniqueQ) body += ligne("Ensuite", "la mensualité chaque mois ; celles du lot 1 diminuées de l’acompte"); else body += ligne("Ensuite", "chaque mois au prix de " + UQ.sa + " ; " + (UQ.sg === "lot" ? "le lot 1 diminué de l’acompte, réparti" : "la phase 1 diminuée de l’acompte, répartie") + " sur ses " + (PQ.phases[0] ? PQ.phases[0].mois : 1) + " mois");
+    body += ligne("Puis, chaque mois", esc(r5DevisEcheancierTexte(k.echeances || PQ.echeances, cur, PQ.acompte > 0)).split(" ; ").join("<br>"));   /* JB, 18/12/2026 : l'échéancier écrit en clair */
   } else {
     body += ligne("Accompagnement R5", esc(fmt(+d.accMois || 0, cur)) + " HT par mois × " + (+d.dureeMois || 12) + " mois");
     if (k.ded) body += ligne("Diagnostic déjà réglé, déduit", "− " + esc(fmt(k.ded, cur)));
@@ -48416,7 +48431,7 @@ function dossierSignatureHtml(o){
   ${k.phases?(k.phases.lots?k.phases.lots.map((l,i)=>`<tr><td>Lot ${i+1} · ${esc(l.nom)}</td><td>${esc(l.detail)} (≈ ${String(l.jours).replace(".",",")} jours)</td></tr>`).join("")+`<tr><td>Prix de l'accompagnement, tous lots compris</td><td><b>${fmt(k.phases.phases[0].parMois,o.devise)} HT par mois</b> pendant ${k.phases.dureeMois} mois</td></tr>`:k.phases.phases.map((p,i)=>`<tr><td>${(k.phases.unite||{Sg:"Phase"}).Sg} ${i+1} · ${esc(p.nom)} (${p.mois} mois, ${p.jours} jours par mois)</td><td><b>${fmt(p.parMois,o.devise)} HT par mois</b>, soit ${fmt(p.total,o.devise)} HT</td></tr>`).join("")
     +`<tr><td>Montant net de l'accompagnement (${o.dureeMois} mois)</td><td><b>${fmt(k.m,o.devise)} HT</b></td></tr>
   <tr><td>Acompte à la signature (${k.phases.pct} % ${k.phases.lots?"du premier trimestre":(k.phases.unite||{du:"de la phase"}).du+" 1"}), avant lancement</td><td><b>${fmt(k.ac,o.devise)}</b></td></tr>
-  <tr><td>Ensuite</td><td>${k.phases.lots?"chaque mois la mensualité, diminuée de l'acompte réparti sur la durée":(k.phases.unite||{}).sg==="lot"?"chaque mois au prix de son lot, le lot 1 diminué de l'acompte":"chaque mois au prix de sa phase, la phase 1 diminuée de l'acompte"}</td></tr>`
+  <tr><td>Puis, chaque mois</td><td>${esc(r5DevisEcheancierTexte(k.echeances,o.devise,k.ac>0)).split(" ; ").join("<br>")}</td></tr>`
     +(o.prov?`<tr><td>Déplacements en province</td><td>forfait par jour sur place : ${o.prov.avec?fmt(o.prov.avec,"MGA")+" transports compris":""}${o.prov.avec&&o.prov.sans?" ; ":""}${o.prov.sans?fmt(o.prov.sans,"MGA")+" si le Client fournit les transports":""}, relevés et facturés chaque mois${o.prov.tana?" ; Antananarivo et environs à la charge de BSM":""}</td></tr>`:"")):`<tr><td>Montant net de l'accompagnement (${o.dureeMois} mois)</td><td><b>${fmt(k.m,o.devise)} HT</b>, soit une redevance indicative de <b>≈ ${fmt(k.parMois,o.devise)} par mois</b></td></tr>
   <tr><td>Acompte à la signature (30 %), avant lancement</td><td><b>${fmt(k.ac,o.devise)}</b></td></tr>
   <tr><td>Solde en ${k.n} mensualité${k.n>1?"s":""}</td><td><b>≈ ${fmt(k.mens,o.devise)} par mois</b></td></tr>`}
