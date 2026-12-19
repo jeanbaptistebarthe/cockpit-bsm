@@ -34386,7 +34386,7 @@ async function r5DiagnosticRemis(cid, opt) {
 function r5MissionLigneHtml(cid, m, mission, ligne, ok, att, non, dir) {
   if (!mission) return ligne("<b>3 · Mission</b>", non("après signature"), "", "");
   var diag = /diagnostic/i.test(mission.type || ""), fini = /termin/i.test(mission.status || "");
-  var solde = (DB.transactions || []).find(function (t) { return t.missionId === mission.id && /solde/i.test(t.label || ""); });
+  var solde = (DB.transactions || []).find(function (t) { return t.missionId === mission.id && /solde/i.test(t.label || "") && !t.revisionId; });   /* 19/12/2026 : le solde d’une tâche ajoutée par révision se lit sur la carte de la révision, pas ici */
   var etat = fini ? ok(esc(mission.ref || "") + " terminée") : ok(esc(mission.ref || "") + " en cours");
   var detail = esc(mission.type || "") + (mission.startDate ? " · depuis le " + frDate(mission.startDate) : "") + (mission.rapportRemisLe ? " · rapport remis le " + frDate(mission.rapportRemisLe) : (diag && !fini ? " · rapport à remettre" : ""))
     + (solde ? (solde.emailedAt ? " · solde facturé " + esc(solde.invoiceNo || "") : (solde.attend ? " · solde à la remise du rapport" : " · solde à facturer")) : "");
