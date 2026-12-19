@@ -31650,18 +31650,6 @@ function r5DevisPhasesModele() {
     { nom: "Suivi et résilience", detail: "fiches réflexes, gestion de crise, formations, suivi", mois: 9, jours: 13 }];
 }
 function r5DevisEnPhases(d) { return !!d && d.type === "acc" && d.formule === "phases"; }
-/* JB, 18/12/2026 : « on va proposer des lots pour la mise en place propre ». Le découpage se nomme en phases ou en lots, au choix
-   sur le devis (d.unite) ; le calcul est le même, seuls les mots changent sur le devis, le contrat et l'échéancier. */
-function r5DevisUnite(d) {
-  var lot = !!d && d.unite === "lot";
-  return lot ? { sg: "lot", Sg: "Lot", pl: "lots", Pl: "Lots", du: "du lot", sa: "son lot" } : { sg: "phase", Sg: "Phase", pl: "phases", Pl: "Phases", du: "de la phase", sa: "sa phase" };
-}
-/* Le périmètre écrit sur le devis : le texte saisi s'il y en a un (sites nommés, villes), sinon le nombre de sites et de branches. */
-function r5DevisLotsEnsemble(d) { return !!d && d.unite === "lot" && !!d.lotsEnsemble; }
-function r5DevisPerimTexte(d) {
-  var t = String((d && d.perimTexte) || "").trim(); if (t) return t;
-  return (+d.sites || 1) + " site" + (+d.sites > 1 ? "s" : "") + ", " + (+d.branches || 1) + " branche" + (+d.branches > 1 ? "s" : "") + (d.crise ? ", ligne de crise 24/7" : "");
-}
 function r5DevisTaux(d) { return +(d && d.tauxEurMga) || +(DB.meta && DB.meta.rateEurMga) || 5000; }
 function r5DevisTauxLe(d) {
   if (d && d.tauxLe) return d.tauxLe;
@@ -31680,22 +31668,9 @@ function r5DevisPhasesCalc(d) {
     var mois = Math.max(1, Math.round(+p.mois)), jours = Math.max(0, +p.jours), parMoisEur = Math.round(jours * tj), parMois = r5DevisEnDevise(parMoisEur, d);
     return { nom: String(p.nom || "").trim() || "Phase", detail: String(p.detail || "").trim(), mois: mois, jours: jours, parMoisEur: parMoisEur, parMois: parMois, totalEur: parMoisEur * mois, total: parMois * mois, joursTotal: jours * mois };
   });
-  /* JB, 18/12/2026 : lots menés ensemble sur toute la durée, sous un seul prix (« lots 1-2-3 : méthode R5, analyse, amélioration,
-     stratégie ; lots 4-5 : formation et suivi », formations et suivi dès le départ). Chaque lot a son nombre de jours ; le prix par
-     mois = jours de tous les lots × tarif jour ÷ durée ; l'acompte se prend sur le premier trimestre. */
-  var lots = null, baseAcompte = null;
-  if (r5DevisLotsEnsemble(d)) {
-    lots = (Array.isArray(d.phases) ? d.phases : []).filter(function (p) { return p && +p.jours > 0; }).map(function (p) { return { nom: String(p.nom || "").trim() || "Lot", detail: String(p.detail || "").trim(), jours: Math.max(0, +p.jours) }; });
-    var jt = lots.reduce(function (t, l) { return t + l.jours; }, 0), du = Math.max(1, Math.min(36, Math.round(+d.dureeMois || 12))), pmE = Math.round(jt * tj / du), pm = r5DevisEnDevise(pmE, d);
-    ph = lots.length ? [{ nom: "Accompagnement", detail: "", mois: du, jours: Math.round(jt / du * 10) / 10, parMoisEur: pmE, parMois: pm, totalEur: pmE * du, total: pm * du, joursTotal: jt }] : [];
-    if (ph.length) baseAcompte = { v: pm * Math.min(3, du), e: pmE * Math.min(3, du) };
-  }
   var sum = function (k) { return ph.reduce(function (t, p) { return t + p[k]; }, 0); };
   var total = sum("total"), totalEur = sum("totalEur"), dureeMois = sum("mois"), pct = Math.min(100, Math.max(0, Math.round(d.acomptePct != null && d.acomptePct !== "" ? +d.acomptePct : R5_PHASES_DEFAUT.acomptePct)));
-  /* JB, 18/12/2026 : « pour le devis et l'acompte il faut que ça soit clair et lisible pour le client ». L'acompte s'arrondit de façon que
-     les mensualités de la phase 1, une fois l'acompte déduit, soient toutes égales (quelques milliers d'ariary au plus). */
-  var pasAc = ph.length ? a * ph[0].mois : a;
-  var acompte = ph.length ? Math.round((baseAcompte ? baseAcompte.v : ph[0].total) * pct / 100 / pasAc) * pasAc : 0, acompteEur = ph.length ? (d.devise === "EUR" || !d.devise ? acompte : Math.round((baseAcompte ? baseAcompte.e : ph[0].totalEur) * pct / 100)) : 0;
+  var acompte = ph.length ? Math.round(ph[0].total * pct / 100 / a) * a : 0, acompteEur = ph.length ? Math.round(ph[0].totalEur * pct / 100) : 0;
   /* l'échéancier : l'acompte à la signature, le reste de la phase 1 en mensualités égales (la dernière prend l'arrondi), puis chaque
      mois des phases suivantes à son prix */
   var ech = [];
@@ -31703,7 +31678,7 @@ function r5DevisPhasesCalc(d) {
     var reste = i === 0 ? p.total - acompte : p.total, base = Math.floor(reste / p.mois / a) * a;
     for (var m = 1; m <= p.mois; m++) ech.push({ phase: i, mois: m, montant: m === p.mois ? reste - base * (p.mois - 1) : base });
   });
-  return { unite: r5DevisUnite(d), lots: lots, phases: ph, total: total, totalEur: totalEur, dureeMois: dureeMois, jours: sum("joursTotal"), tarifJour: tj, pct: pct, acompte: acompte, acompteEur: acompteEur,
+  return { phases: ph, total: total, totalEur: totalEur, dureeMois: dureeMois, jours: sum("joursTotal"), tarifJour: tj, pct: pct, acompte: acompte, acompteEur: acompteEur,
     solde: total - acompte, echeances: ech, moyenne: dureeMois ? r5DevisArrondi(total / dureeMois, d) : 0, taux: r5DevisTaux(d), tauxLe: r5DevisTauxLe(d) };
 }
 function r5DevisProv(d) {   // les frais de province du devis, s'il en prévoit
@@ -31722,8 +31697,7 @@ function r5DevisChangeTexte(d) {
 }
 function r5DevisResume(d) {
   if (!d) return "";
-  if (r5DevisEnPhases(d) && r5DevisLotsEnsemble(d)) { var PL = r5DevisPhasesCalc(d); return "Accompagnement R5, " + (PL.lots || []).length + " lots menés ensemble — " + (PL.phases[0] ? fmt(PL.phases[0].parMois, d.devise) : "") + " HT par mois, " + PL.dureeMois + " mois (≈ " + PL.jours + " j)"; }
-  if (r5DevisEnPhases(d)) { var P = r5DevisPhasesCalc(d); return "Accompagnement R5 par " + P.unite.pl + " — " + P.phases.map(function (p, i) { return P.unite.sg + " " + (i + 1) + " : " + p.mois + " mois à " + fmt(p.parMois, d.devise) + " HT par mois"; }).join(", ") + ""; }
+  if (r5DevisEnPhases(d)) { var P = r5DevisPhasesCalc(d); return "Accompagnement R5 par phases — " + P.phases.map(function (p, i) { return "phase " + (i + 1) + " : " + p.mois + " mois à " + fmt(p.parMois, d.devise) + " HT par mois"; }).join(", ") + ""; }
   var k = r5DevisCalc(d);
   return d.type === "acc" ? "Accompagnement R5 — " + fmt(+d.accMois || 0, d.devise) + " HT par mois, " + (+d.dureeMois || 12) + " mois" + (k.ded ? ", diagnostic déduit " + fmt(k.ded, d.devise) : "")
     : "Diagnostic 360° — " + fmt(+d.diagPrix || 0, d.devise) + " HT, " + (d.paiement === "5050" ? "50 % à la commande" : "intégral à la commande") + " ; accompagnement ensuite à " + fmt(+d.accMois || 0, d.devise) + " HT par mois";
@@ -31772,18 +31746,15 @@ function r5DevisFormuleHtml(d, opt) {
   h += '<div class="field"><label>Volets de la mission <span style="font-weight:400;color:var(--muted);font-size:11.5px">· aucun coché = diagnostic 360° complet ; le rapport R5 suivra ce choix</span></label><div style="display:flex;gap:6px;flex-wrap:wrap">'
     + r5VoletsCasesHtml("rd-volet", d.volets || []) + '</div></div>';
   if (d.type === "acc") {
-    h += '<div class="field"><label>Formule de prix</label><select id="rd-formule" onchange="r5DevisRafraichir()">' + opt([["forfait", "Forfait mensuel moyen : une mensualité au barème, sur la durée"], ["phases", "Par phases ou par lots : chacun a sa durée, ses jours par mois, au tarif jour"]], d.formule) + '</select></div>';
+    h += '<div class="field"><label>Formule de prix</label><select id="rd-formule" onchange="r5DevisRafraichir()">' + opt([["forfait", "Forfait mensuel moyen : une mensualité au barème, sur la durée"], ["phases", "Par phases : chaque phase a sa durée, ses jours par mois, au tarif jour"]], d.formule) + '</select></div>';
     if (r5DevisEnPhases(d)) {
-      var P = r5DevisPhasesCalc(d), U = P.unite;
-      h += '<div class="field row2"><label>Découpage du devis, et ce que dit le périmètre</label><select id="rd-unite" onchange="r5DevisRafraichir()">' + opt([["phase", "en phases (Phase 1, Phase 2…)"], ["lot", "en lots (Lot 1, Lot 2…)"]], d.unite === "lot" ? "lot" : "phase") + '</select><input id="rd-perim" placeholder="ex. 7 sièges et magasins, chantiers, 9 villes (vide : sites et branches)" value="' + esc(d.perimTexte || "") + '"></div>';
-      if (d.unite === "lot") h += '<div class="field"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="rd-lots-ens" style="width:auto"' + (d.lotsEnsemble ? " checked" : "") + ' onchange="r5DevisRafraichir()"> Lots menés ensemble, sous un seul prix : chaque lot a ses jours au total, sur une durée de <input type="number" id="rd-lots-duree" min="1" max="36" style="width:64px;display:inline-block" value="' + (+d.dureeMois || 12) + '" onchange="r5DevisRafraichir()"> mois</label><div class="hint">Coché : la colonne « Jours / mois » sert au nombre de jours du lot sur toute la durée ; la colonne « Mois » est ignorée.</div></div>';
-      if (d.unite === "lot") h += '<div class="field"><label>Sous le tableau des lots <span style="font-weight:400;color:var(--muted);font-size:11.5px">· ce qui vaut pour tous les lots (formations, pilotage, urgences), sites indicatifs</span></label><textarea id="rd-lots-note" rows="2" onchange="r5DevisRafraichir()">' + esc(d.lotsNote || "") + '</textarea></div>';
-      h += '<div class="field row2"><label>Tarif jour HT (€), et acompte à la signature (% ' + U.du + ' 1)</label><input type="number" id="rd-tj" min="0" step="10" value="' + (+d.tarifJour || 0) + '" onchange="r5DevisRafraichir()"><input type="number" id="rd-acpct" min="0" max="100" value="' + (d.acomptePct != null ? +d.acomptePct : 30) + '" onchange="r5DevisRafraichir()"></div>';
-      h += '<div class="field"><label>Les ' + U.pl + ' <span style="font-weight:400;color:var(--muted);font-size:11.5px">· une ligne laissée vide est ignorée</span></label><table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="color:var(--muted);font-size:11px"><td style="width:24%">' + U.Sg + '</td><td>Ce qu’elle contient</td><td style="width:78px">Mois</td><td style="width:86px">Jours / mois</td><td style="text-align:right;width:120px">Par mois</td></tr>';
+      var P = r5DevisPhasesCalc(d);
+      h += '<div class="field row2"><label>Tarif jour HT (€), et acompte à la signature (% de la phase 1)</label><input type="number" id="rd-tj" min="0" step="10" value="' + (+d.tarifJour || 0) + '" onchange="r5DevisRafraichir()"><input type="number" id="rd-acpct" min="0" max="100" value="' + (d.acomptePct != null ? +d.acomptePct : 30) + '" onchange="r5DevisRafraichir()"></div>';
+      h += '<div class="field"><label>Les phases <span style="font-weight:400;color:var(--muted);font-size:11.5px">· une ligne laissée vide est ignorée</span></label><table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="color:var(--muted);font-size:11px"><td style="width:24%">Phase</td><td>Ce qu’elle contient</td><td style="width:78px">Mois</td><td style="width:86px">Jours / mois</td><td style="text-align:right;width:120px">Par mois</td></tr>';
       for (var i = 0; i < n; i++) {
         var x = ph[i] || {}, ligne = null;
         var k = 0; for (var j = 0; j <= i; j++) { var y = ph[j] || {}; if (+y.mois > 0 && +y.jours > 0) { if (j === i) ligne = P.phases[k]; k++; } }
-        h += '<tr><td><input id="rd-ph-nom-' + i + '" value="' + esc(x.nom || "") + '" placeholder="' + U.Sg + ' ' + (i + 1) + '" onchange="r5DevisRafraichir()"></td><td><input id="rd-ph-det-' + i + '" value="' + esc(x.detail || "") + '" onchange="r5DevisRafraichir()"></td>'
+        h += '<tr><td><input id="rd-ph-nom-' + i + '" value="' + esc(x.nom || "") + '" placeholder="Phase ' + (i + 1) + '" onchange="r5DevisRafraichir()"></td><td><input id="rd-ph-det-' + i + '" value="' + esc(x.detail || "") + '" onchange="r5DevisRafraichir()"></td>'
           + '<td><input type="number" id="rd-ph-mois-' + i + '" min="0" max="36" style="width:70px;padding-left:6px;padding-right:4px" value="' + (x.mois || "") + '" onchange="r5DevisRafraichir()"></td><td><input type="number" id="rd-ph-jours-' + i + '" min="0" max="31" step="0.5" style="width:78px;padding-left:6px;padding-right:4px" value="' + (x.jours || "") + '" onchange="r5DevisRafraichir()"></td>'
           + '<td style="text-align:right;white-space:nowrap">' + (ligne ? esc(fmt(ligne.parMois, cur)) + (cur !== "EUR" ? '<div class="muet" style="font-size:10.5px">' + esc(fmt(ligne.parMoisEur, "EUR")) + '</div>' : '') : '') + '</td></tr>';
       }
@@ -31795,23 +31766,11 @@ function r5DevisFormuleHtml(d, opt) {
       + '<label style="display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="rd-prov-tana" style="width:auto"' + (d.provTana !== false ? " checked" : "") + '> Antananarivo et environs à la charge de BSM</label></div><div class="hint">Les jours en province sont relevés chaque mois et facturés avec la mensualité.</div>' : '') + '</div>';
   return h;
 }
-/* JB, 18/12/2026 : ce que le client règle, mois par mois, regroupé tant que le montant ne change pas ; les mois de la phase 1
-   disent que l'acompte y est déjà déduit. Ex. « mois 1 à 6 : 24 622 000 Ar HT (acompte déduit) ; mois 7 à 36 : 35 175 000 Ar HT ». */
-function r5DevisEcheancierTexte(ech, cur, acompteDeduit) {
-  var g = [];
-  (ech || []).forEach(function (e, i) {
-    var marque = !!acompteDeduit && e.phase === 0, der = g[g.length - 1];
-    if (der && der.montant === e.montant && der.marque === marque) der.fin = i + 1;
-    else g.push({ debut: i + 1, fin: i + 1, montant: e.montant, marque: marque });
-  });
-  return g.map(function (x) { return (x.debut === x.fin ? "mois " + x.debut : "mois " + x.debut + " à " + x.fin) + " : " + fmt(x.montant, cur) + " HT" + (x.marque ? " (acompte déduit)" : ""); }).join(" ; ");
-}
 function r5DevisApercuPhasesHtml(d) {
-  var P = r5DevisPhasesCalc(d), U = P.unite, cur = d.devise || "EUR", li = function (l, v) { return '<div class="li"><span>' + l + '</span><b>' + v + '</b></div>'; };
+  var P = r5DevisPhasesCalc(d), cur = d.devise || "EUR", li = function (l, v) { return '<div class="li"><span>' + l + '</span><b>' + v + '</b></div>'; };
   return '<div class="card" style="background:#FCFBF7"><b>Ce que dira le devis</b><div class="mini-list" style="margin-top:6px">'
-    + P.phases.map(function (p, i) { return li(U.Sg + " " + (i + 1) + " · " + esc(p.nom) + " · " + p.mois + " mois × " + p.jours + " j", esc(r5DevisEquiv(p.parMois, d, p.parMoisEur)) + " HT par mois"); }).join("")
-    + li("Acompte à la signature (" + P.pct + " % " + U.du + " 1)", esc(r5DevisEquiv(P.acompte, d, P.acompteEur)))
-    + li("Puis, chaque mois", esc(r5DevisEcheancierTexte(P.echeances, cur, P.acompte > 0)))
+    + P.phases.map(function (p, i) { return li("Phase " + (i + 1) + " · " + esc(p.nom) + " · " + p.mois + " mois × " + p.jours + " j", esc(r5DevisEquiv(p.parMois, d, p.parMoisEur)) + " HT par mois"); }).join("")
+    + li("Acompte à la signature (" + P.pct + " % de la phase 1)", esc(r5DevisEquiv(P.acompte, d, P.acompteEur)))
     + '</div><div class="hint" style="margin-top:6px">Pour toi seulement, pas sur le devis : ' + P.dureeMois + ' mois, ' + P.jours + ' jours, ' + esc(r5DevisEquiv(P.total, d, P.totalEur)) + ' HT au total ; en forfait moyen, ' + esc(fmt(P.moyenne, cur)) + ' HT par mois.</div></div>';
 }
 function r5DevisRafraichir() {   // la fenêtre se redessine avec ce qui est saisi, sans rien enregistrer
@@ -31847,11 +31806,6 @@ function r5DevisLireChamps(d) {
   try { var gifts = []; (document.querySelectorAll ? document.querySelectorAll(".rd-gift") : []).forEach(function (el) { if (el.checked) gifts.push(el.value); }); if (document.querySelectorAll) d.gifts = gifts; } catch (e) { }
   /* v6.100.68 : la formule, les phases, les volets, la province */
   if (g("rd-formule") !== undefined) d.formule = g("rd-formule") === "phases" ? "phases" : "forfait";
-  if (g("rd-unite") !== undefined) d.unite = g("rd-unite") === "lot" ? "lot" : "phase";
-  if (document.getElementById("rd-lots-ens")) d.lotsEnsemble = chk("rd-lots-ens");
-  if (g("rd-lots-duree") !== undefined) d.dureeMois = Math.min(36, Math.max(1, parseInt(g("rd-lots-duree")) || 12));
-  if (g("rd-lots-note") !== undefined) d.lotsNote = String(g("rd-lots-note") || "").trim();
-  if (g("rd-perim") !== undefined) d.perimTexte = String(g("rd-perim") || "").trim();
   if (g("rd-tj") !== undefined) d.tarifJour = Math.max(0, +g("rd-tj") || 0);
   if (g("rd-acpct") !== undefined) d.acomptePct = Math.min(100, Math.max(0, Math.round(+g("rd-acpct") || 0)));
   if (g("rd-ph-mois-0") !== undefined) {
@@ -31877,7 +31831,7 @@ function saveR5Devis(cid, id) {
   if (d.type === "diag" && !(+d.diagPrix > 0)) { toast("Le prix du diagnostic est obligatoire."); return null; }
   if (d.type === "acc" && !r5DevisEnPhases(d) && !(+d.accMois > 0)) { toast("La mensualité de l’accompagnement est obligatoire."); return null; }
   if (r5DevisEnPhases(d) && !(+d.tarifJour > 0)) { toast("Indique le tarif jour."); return null; }
-  if (r5DevisEnPhases(d) && !r5DevisPhasesCalc(d).phases.length) { toast("Donne au moins " + (d.unite === "lot" ? "un lot" : "une phase") + ", avec ses mois et ses jours par mois."); return null; }
+  if (r5DevisEnPhases(d) && !r5DevisPhasesCalc(d).phases.length) { toast("Donne au moins une phase, avec ses mois et ses jours par mois."); return null; }
   if (d.devise && d.devise !== "EUR" && !d.accepteLe) { d.tauxEurMga = +(DB.meta && DB.meta.rateEurMga) || 5000; d.tauxLe = r5DevisTauxLe({}); }   // v6.100.68 : le taux est figé sur le devis à chaque enregistrement, jamais après l'accord
   try { var cv = (DB.clients || []).find(function (x) { return x.id === cid; }); if (cv && Array.isArray(d.volets)) cv.volets = d.volets.slice(); } catch (e) { }   // les volets de la mission : le rapport R5 les reprend
   var p = calcPerimetre(d.sites, d.branches, d.crise); d.prixManuel = (+d.diagPrix !== r5DevisEnDevise(p.diagPrix, d)) || (+d.accMois !== r5DevisEnDevise(p.accMois, d));
@@ -31900,7 +31854,7 @@ function r5DevisSupprimer(id) {
 function r5DevisBody(d) {
   var k = r5DevisCalc(d), cur = d.devise || "EUR", p = calcPerimetre(d.sites, d.branches, d.crise), accTotal = (+d.accMois || 0) * (+d.dureeMois || 12);
   var ligne = function (l, v, gras) { return '<tr><td style="padding:3px 8px;border-bottom:1px solid #E9E5DA;color:#4B5563;width:46%">' + l + '</td><td style="padding:3px 8px;border-bottom:1px solid #E9E5DA;font-weight:' + (gras ? 700 : 500) + '">' + v + '</td></tr>'; };
-  var perim = r5DevisPerimTexte(d);
+  var perim = (+d.sites || 1) + " site" + (+d.sites > 1 ? "s" : "") + ", " + (+d.branches || 1) + " branche" + (+d.branches > 1 ? "s" : "") + (d.crise ? ", ligne de crise 24/7" : "");
   var gifts = (d.gifts || []).concat(String(d.giftOther || "").trim() ? [String(d.giftOther).trim()] : []);
   var body = '<p style="line-height:1.5;margin:0">La gouvernance des risques selon la méthode R5 : révéler ce qui menace votre activité, relier ces risques à vos décisions, répondre par des protocoles tenus, renforcer vos équipes, réviser chaque trimestre. Un seul interlocuteur, un espace en ligne pour le dirigeant, des décisions tracées.</p>';
   body += '<h2 class="docsec" style="margin-top:10px">Ce que vous achetez</h2>';
@@ -31908,22 +31862,8 @@ function r5DevisBody(d) {
     body += '<p style="margin:4px 0"><b>Diagnostic 360°</b> sur ' + esc(perim) + ' : entretiens de direction, cartographie des risques, scores sur les trois piliers, rapport remis sous ' + (+d.delaiJours || 20) + ' jours ouvrés avec les premières recommandations. C’est la porte d’entrée : il se déduit intégralement de l’accompagnement s’il démarre dans les ' + BAREME_R5.passerelleJours + ' jours qui suivent la remise du rapport.</p>';
     body += '<p style="margin:4px 0"><b>La suite, à votre décision : l’accompagnement R5</b> sur le même périmètre, ' + esc(fmt(+d.accMois || 0, cur)) + ' HT par mois sur ' + (+d.dureeMois || 12) + ' mois, restitution ' + r5RythmeLibelle(d.rythme) + ', comité ' + esc(d.comite || "trimestriel") + '.</p>';
   } else if (r5DevisEnPhases(d)) {   // v6.100.68 : l'accompagnement par phases
-    var PP = r5DevisPhasesCalc(d), UP = PP.unite;
-    if (UP.sg === "lot") {   // JB, 18/12/2026 : en lots, chaque lot dit ce qu'il livre, sur sa ligne
-      /* JB, 18/12/2026 : « faire les lots sous un même prix, on laisse le détail des lots » : quand tous les lots ont le même
-         prix par mois, le prix s'écrit une seule fois, dans les conditions financières, et la colonne des prix disparaît. */
-      var unique = PP.phases.length > 1 && PP.phases.every(function (p) { return p.parMois === PP.phases[0].parMois; });
-      if (PP.lots) {   // lots menés ensemble : chaque lot dit ce qu'il couvre et sa charge en jours, le prix est unique
-        body += '<p style="margin:4px 0"><b>Accompagnement R5</b>' + (r5VoletsLibelle(d.volets) ? ', volet <b>' + esc(r5VoletsLibelle(d.volets)) + '</b>' : '') + ', sur ' + esc(perim) + ', ' + PP.dureeMois + ' mois, en ' + PP.lots.length + ' lots menés ensemble. Restitution ' + r5RythmeLibelle(d.rythme) + ', comité ' + esc(d.comite || "trimestriel") + ', espace du dirigeant avec la feuille de route des décisions.</p>'
-          + '<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:2px">' + PP.lots.map(function (l, i) { return '<tr><td style="padding:2px 8px;border-bottom:1px solid #E9E5DA;width:19%;vertical-align:top;line-height:1.3"><b>Lot ' + (i + 1) + ' · ' + esc(l.nom) + '</b></td><td style="padding:2px 8px;border-bottom:1px solid #E9E5DA;color:#374151;line-height:1.3">' + esc(l.detail) + '</td><td style="padding:2px 8px;border-bottom:1px solid #E9E5DA;text-align:right;white-space:nowrap;vertical-align:top;line-height:1.3">≈ ' + String(l.jours).replace(".", ",") + ' j</td></tr>'; }).join("")
-          + '<tr><td style="padding:2px 8px" colspan="2"><b>Charge estimée</b></td><td style="padding:2px 8px;text-align:right;white-space:nowrap"><b>≈ ' + String(PP.jours).replace(".", ",") + ' j</b></td></tr></table>'
-          + (String(d.lotsNote || "").trim() ? '<p style="margin:4px 0 0;font-size:11px;line-height:1.4;color:#374151">' + esc(String(d.lotsNote).trim()) + '</p>' : '');
-      } else {
-      body += '<p style="margin:4px 0"><b>Accompagnement R5</b>' + (r5VoletsLibelle(d.volets) ? ', volet <b>' + esc(r5VoletsLibelle(d.volets)) + '</b>' : '') + ', sur ' + esc(perim) + ', ' + PP.dureeMois + ' mois en ' + PP.phases.length + ' lot' + (PP.phases.length > 1 ? 's' : '') + '. Restitution ' + r5RythmeLibelle(d.rythme) + ', comité ' + esc(d.comite || "trimestriel") + ', espace du dirigeant avec la feuille de route des décisions' + (d.crise ? ', ligne de crise 24/7' : '') + '.</p>'
-        + '<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:2px">' + PP.phases.map(function (p, i) { return '<tr><td style="padding:2px 8px;border-bottom:1px solid #E9E5DA;width:' + (unique ? 31 : 25) + '%;vertical-align:top;line-height:1.3"><b>Lot ' + (i + 1) + ' · ' + esc(p.nom) + '</b>' + (unique ? '' : ' <span style="color:#4B5563">· ' + p.mois + ' mois</span>') + '</td><td style="padding:2px 8px;border-bottom:1px solid #E9E5DA;color:#374151;line-height:1.3">' + esc(p.detail || "") + '</td>' + (unique ? '' : '<td style="padding:2px 8px;border-bottom:1px solid #E9E5DA;text-align:right;white-space:nowrap;vertical-align:top;line-height:1.3"><b>' + esc(fmt(p.parMois, d.devise || "EUR")) + '</b> HT / mois<div style="color:#4B5563;font-size:10px">' + p.jours + ' j × ' + esc(fmt(PP.tarifJour, "EUR")) + ((d.devise || "EUR") !== "EUR" ? ' = ' + esc(fmt(p.parMoisEur, "EUR")) : '') + '</div></td>') + '</tr>'; }).join("") + '</table>'
-        + (String(d.lotsNote || "").trim() ? '<p style="margin:4px 0 0;font-size:11px;line-height:1.4;color:#374151">' + esc(String(d.lotsNote).trim()) + '</p>' : '');
-      }   /* JB, 18/12/2026 : ce qui court sur tous les lots (formations, pilotage, urgences) et le caractère indicatif des sites */
-    } else body += '<p style="margin:4px 0"><b>Accompagnement R5</b>' + (r5VoletsLibelle(d.volets) ? ', volet <b>' + esc(r5VoletsLibelle(d.volets)) + '</b>' : '') + ', sur ' + esc(perim) + ', ' + PP.dureeMois + ' mois en ' + PP.phases.length + ' phase' + (PP.phases.length > 1 ? 's' : '') + ' : '
+    var PP = r5DevisPhasesCalc(d);
+    body += '<p style="margin:4px 0"><b>Accompagnement R5</b>' + (r5VoletsLibelle(d.volets) ? ', volet <b>' + esc(r5VoletsLibelle(d.volets)) + '</b>' : '') + ', sur ' + esc(perim) + ', ' + PP.dureeMois + ' mois en ' + PP.phases.length + ' phase' + (PP.phases.length > 1 ? 's' : '') + ' : '
       + PP.phases.map(function (p, i) { return '<b>' + (i + 1) + '. ' + esc(p.nom) + '</b> (' + p.mois + ' mois' + (p.detail ? ' : ' + esc(p.detail) : '') + ')'; }).join(' ; ') + '. Restitution ' + r5RythmeLibelle(d.rythme) + ', comité ' + esc(d.comite || "trimestriel") + ', espace du dirigeant avec la feuille de route des décisions' + (d.crise ? ', ligne de crise 24/7' : '') + '.</p>';
   } else {
     body += '<p style="margin:4px 0"><b>Accompagnement R5</b> sur ' + esc(perim) + ', ' + (+d.dureeMois || 12) + ' mois : cartographie tenue à jour, protocoles et fiches réflexes, restitution ' + r5RythmeLibelle(d.rythme) + ', comité ' + esc(d.comite || "trimestriel") + ', espace du dirigeant avec la feuille de route des décisions' + (d.crise ? ', ligne de crise 24/7' : '') + '.</p>';
@@ -31936,15 +31876,12 @@ function r5DevisBody(d) {
     body += ligne("Accompagnement R5 (suite proposée)", esc(fmt(+d.accMois || 0, cur)) + " HT par mois × " + (+d.dureeMois || 12) + " mois = " + esc(fmt(accTotal, cur)) + " HT");
     body += ligne("Déduction du diagnostic", "100 % déduit si l’accompagnement démarre sous " + BAREME_R5.passerelleJours + " jours, acquis mois par mois sur " + BAREME_R5.deductionMois + " mois");
   } else if (r5DevisEnPhases(d)) {
-    var PQ = r5DevisPhasesCalc(d), UQ = PQ.unite;
-    var uniqueQ = UQ.sg === "lot" && PQ.phases.length > 1 && PQ.phases.every(function (p) { return p.parMois === PQ.phases[0].parMois; });
-    if (PQ.lots && PQ.phases[0]) body += ligne("Prix de l’accompagnement, tous lots compris", esc(fmt(PQ.phases[0].parMois, cur)) + " HT par mois pendant " + PQ.dureeMois + " mois (≈ " + String(PQ.jours).replace(".", ",") + " j × " + esc(fmt(PQ.tarifJour, "EUR")) + " répartis sur la durée" + (cur !== "EUR" ? ", soit " + esc(fmt(PQ.phases[0].parMoisEur, "EUR")) + " par mois" : "") + ")", true);
-    if (uniqueQ) body += ligne("Prix de l’accompagnement, le même pour les " + PQ.phases.length + " lots", esc(fmt(PQ.phases[0].parMois, cur)) + " HT par mois pendant " + PQ.dureeMois + " mois (" + PQ.phases[0].jours + " j × " + esc(fmt(PQ.tarifJour, "EUR")) + (cur !== "EUR" ? " = " + esc(fmt(PQ.phases[0].parMoisEur, "EUR")) : "") + ")", true);
-    if (UQ.sg !== "lot") PQ.phases.forEach(function (p, i) { body += ligne(UQ.Sg + " " + (i + 1) + " · " + esc(p.nom) + " · " + p.mois + " mois", esc(fmt(p.parMois, cur)) + " HT par mois (" + p.jours + " j × " + esc(fmt(PQ.tarifJour, "EUR")) + (cur !== "EUR" ? " = " + esc(fmt(p.parMoisEur, "EUR")) : "") + ")"); });
+    var PQ = r5DevisPhasesCalc(d);
+    PQ.phases.forEach(function (p, i) { body += ligne("Phase " + (i + 1) + " · " + esc(p.nom) + " · " + p.mois + " mois", esc(fmt(p.parMois, cur)) + " HT par mois (" + p.jours + " j × " + esc(fmt(PQ.tarifJour, "EUR")) + (cur !== "EUR" ? " = " + esc(fmt(p.parMoisEur, "EUR")) : "") + ")"); });
     if (k.ded) body += ligne("Diagnostic déjà réglé, déduit", "− " + esc(fmt(k.ded, cur)));
     /* JB, 16/12/2026 : pas de total annuel sur le devis, seulement la mensualité de chaque phase */
-    body += ligne("Acompte à la signature (" + PQ.pct + " % " + (PQ.lots ? "du 1ᵉʳ trimestre" : UQ.du + " 1") + ")", esc(cur === "EUR" ? fmt(PQ.acompte, cur) : fmt(PQ.acompte, cur) + " (" + fmt(PQ.acompteEur, "EUR") + ")"));
-    body += ligne("Puis, chaque mois", esc(r5DevisEcheancierTexte(k.echeances || PQ.echeances, cur, PQ.acompte > 0)).split(" ; ").join("<br>"));   /* JB, 18/12/2026 : l'échéancier écrit en clair */
+    body += ligne("Acompte à la signature (" + PQ.pct + " % de la phase 1)", esc(cur === "EUR" ? fmt(PQ.acompte, cur) : fmt(PQ.acompte, cur) + " (" + fmt(PQ.acompteEur, "EUR") + ")"));
+    body += ligne("Ensuite", "chaque mois au prix de sa phase ; la phase 1 diminuée de l’acompte, répartie sur ses " + (PQ.phases[0] ? PQ.phases[0].mois : 1) + " mois");
   } else {
     body += ligne("Accompagnement R5", esc(fmt(+d.accMois || 0, cur)) + " HT par mois × " + (+d.dureeMois || 12) + " mois");
     if (k.ded) body += ligne("Diagnostic déjà réglé, déduit", "− " + esc(fmt(k.ded, cur)));
@@ -32412,11 +32349,10 @@ function r5EcheancierCreer(c, d, o, mid) {
     txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (o.paiement === "5050" ? "50 % à la commande" : "règlement à la commande"), amount: kk.ac, date: todayISO(), dueDate: todayISO() }));
     if (o.paiement === "5050") txs.push(Object.assign({}, base, { id: uid(), label: label + " · solde à la remise du rapport", amount: kk.solde, attend: "rapport", date: todayISO(), dueDate: isoPlus(todayISO(), (+o.delaiJours || 20) + 5) }));
   } else if (kk.phases) {   // v6.100.68 : l'acompte sur la phase 1, puis chaque mois au prix de sa phase
-    var UE = kk.phases.unite || r5DevisUnite({});
-    txs.push(Object.assign({}, base, { id: uid(), label: label + " · acompte " + kk.phases.pct + " % " + (kk.phases.lots ? "du premier trimestre" : UE.du + " 1"), amount: kk.ac, date: todayISO(), dueDate: todayISO() }));
+    txs.push(Object.assign({}, base, { id: uid(), label: label + " · acompte " + kk.phases.pct + " % de la phase 1", amount: kk.ac, date: todayISO(), dueDate: todayISO() }));
     kk.echeances.forEach(function (e, i) {
       var ph = kk.phases.phases[e.phase] || {}, j = 30 * (i + 1);
-      txs.push(Object.assign({}, base, { id: uid(), label: label + (kk.phases.lots ? "" : " · " + UE.sg + " " + (e.phase + 1)) + (ph.nom ? " (" + ph.nom + ")" : "") + " · mois " + e.mois + "/" + (ph.mois || e.mois), amount: e.montant, date: isoPlus(todayISO(), j - (+o.paiementJours || 15)), dueDate: isoPlus(todayISO(), j) }));
+      txs.push(Object.assign({}, base, { id: uid(), label: label + " · phase " + (e.phase + 1) + (ph.nom ? " (" + ph.nom + ")" : "") + " · mois " + e.mois + "/" + (ph.mois || e.mois), amount: e.montant, date: isoPlus(todayISO(), j - (+o.paiementJours || 15)), dueDate: isoPlus(todayISO(), j) }));
     });
   } else {
     txs.push(Object.assign({}, base, { id: uid(), label: label + " · acompte 30 %", amount: kk.ac, date: todayISO(), dueDate: todayISO() }));
@@ -48428,10 +48364,10 @@ function dossierSignatureHtml(o){
   <h2>Article 4 — Conditions financières</h2>
   <table><tr><th>Élément</th><th>Montant</th></tr>
   ${remRows}
-  ${k.phases?(k.phases.lots?k.phases.lots.map((l,i)=>`<tr><td>Lot ${i+1} · ${esc(l.nom)}</td><td>${esc(l.detail)} (≈ ${String(l.jours).replace(".",",")} jours)</td></tr>`).join("")+`<tr><td>Prix de l'accompagnement, tous lots compris</td><td><b>${fmt(k.phases.phases[0].parMois,o.devise)} HT par mois</b> pendant ${k.phases.dureeMois} mois</td></tr>`:k.phases.phases.map((p,i)=>`<tr><td>${(k.phases.unite||{Sg:"Phase"}).Sg} ${i+1} · ${esc(p.nom)} (${p.mois} mois, ${p.jours} jours par mois)</td><td><b>${fmt(p.parMois,o.devise)} HT par mois</b>, soit ${fmt(p.total,o.devise)} HT</td></tr>`).join("")
+  ${k.phases?(k.phases.phases.map((p,i)=>`<tr><td>Phase ${i+1} · ${esc(p.nom)} (${p.mois} mois, ${p.jours} jours par mois)</td><td><b>${fmt(p.parMois,o.devise)} HT par mois</b>, soit ${fmt(p.total,o.devise)} HT</td></tr>`).join("")
     +`<tr><td>Montant net de l'accompagnement (${o.dureeMois} mois)</td><td><b>${fmt(k.m,o.devise)} HT</b></td></tr>
-  <tr><td>Acompte à la signature (${k.phases.pct} % ${k.phases.lots?"du premier trimestre":(k.phases.unite||{du:"de la phase"}).du+" 1"}), avant lancement</td><td><b>${fmt(k.ac,o.devise)}</b></td></tr>
-  <tr><td>Puis, chaque mois</td><td>${esc(r5DevisEcheancierTexte(k.echeances,o.devise,k.ac>0)).split(" ; ").join("<br>")}</td></tr>`
+  <tr><td>Acompte à la signature (${k.phases.pct} % de la phase 1), avant lancement</td><td><b>${fmt(k.ac,o.devise)}</b></td></tr>
+  <tr><td>Ensuite</td><td>chaque mois au prix de sa phase, la phase 1 diminuée de l'acompte</td></tr>`
     +(o.prov?`<tr><td>Déplacements en province</td><td>forfait par jour sur place : ${o.prov.avec?fmt(o.prov.avec,"MGA")+" transports compris":""}${o.prov.avec&&o.prov.sans?" ; ":""}${o.prov.sans?fmt(o.prov.sans,"MGA")+" si le Client fournit les transports":""}, relevés et facturés chaque mois${o.prov.tana?" ; Antananarivo et environs à la charge de BSM":""}</td></tr>`:"")):`<tr><td>Montant net de l'accompagnement (${o.dureeMois} mois)</td><td><b>${fmt(k.m,o.devise)} HT</b>, soit une redevance indicative de <b>≈ ${fmt(k.parMois,o.devise)} par mois</b></td></tr>
   <tr><td>Acompte à la signature (30 %), avant lancement</td><td><b>${fmt(k.ac,o.devise)}</b></td></tr>
   <tr><td>Solde en ${k.n} mensualité${k.n>1?"s":""}</td><td><b>≈ ${fmt(k.mens,o.devise)} par mois</b></td></tr>`}
