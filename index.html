@@ -21655,7 +21655,7 @@ function qdnAller(scr) { if (typeof closeModal === "function") closeModal(); if 
      dans la liste (ogChoisirPour, appelée par navAller) ;
    - la mise en page est celle du module « La liste à gauche, le visuel à droite » (lv…), que les analyses d'un parc partagent.
    À l'impression, toutes les cartes sont là, sans la liste. Banc : check_onglet_range.js. */
-var OG_ORDRE = ["demonstration", "suivi-progression", "carte-des-risques", "risques", "recommandations", "fiches-ouvertes", "plan-de-continuite", "exercices-et-tests", "missions", "documents-a-fournir"];
+var OG_ORDRE = ["feuille-de-route", "demonstration", "suivi-progression", "visites-et-revues", "carte-des-risques", "risques", "recommandations", "formations", "rapport-mensuel", "fiches-ouvertes", "plan-de-continuite", "exercices-et-tests", "missions", "documents-a-fournir"];
 var OG_CARTE_DEFAUT = "suivi-progression";
 var OG_CHOIX = {};
 var OG_CSS = '#scr-clientfiche .og-hors{display:none!important}#scr-clientfiche .og-liste{min-width:0}#scr-clientfiche .og-liste .lv-hote > .card{margin:0;overflow-x:auto}#scr-clientfiche .card[data-groupe="r5"] h2 .card-fold,.lv-grand .card-fold{display:none}.lv-grand .og-etat{font:400 12px/1.4 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--muted);margin-left:10px;letter-spacing:0;text-transform:none}.lv-grand .og-geste{margin:12px 0 16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:2px 0 12px}.lv-grand .og-geste .mini-list .li{padding:9px 0 0;border-bottom:none}.lv-grand .og-geste .mini-list .li + .li{margin-top:9px;border-top:1px solid var(--line)}@media print{#scr-clientfiche .og-hors{display:block!important}#scr-clientfiche .og-liste .lv-g,#scr-clientfiche .og-liste .lv-vt,#scr-clientfiche .og-liste .lv-vs{display:none}#scr-clientfiche .og-liste .lv-duo{display:block}#scr-clientfiche .og-liste .lv-d{background:none;border:none;padding:0;max-height:none;overflow:visible;transform:none!important}#scr-clientfiche .og-liste .lv-hote{padding:0}}';
@@ -21736,7 +21736,7 @@ function ogListePoser(name, scr, cartes, c) {
   var L = cartes.filter(function (k) { return !!k.querySelector("h2"); }).map(function (card, i) { var o = ogLire(scr, card, c ? String(c.company || "") : ""); o.i = i; return o; });
   L.sort(function (a, b) { return (a.rang - b.rang) || (a.i - b.i); });
   if (!L.length) return false;
-  var k = navCleEcran(name), sel = L.filter(function (l) { return l.base === OG_CHOIX[k]; })[0] || L.filter(function (l) { return l.base === OG_CARTE_DEFAUT; })[0] || L[0];
+  var k = navCleEcran(name), sel = L.filter(function (l) { return l.base === OG_CHOIX[k]; })[0] || L.filter(function (l) { return l.base === "feuille-de-route"; })[0] /* 19/12/2026 : la mission lancée, sa feuille de route s’ouvre d’abord */ || L.filter(function (l) { return l.base === OG_CARTE_DEFAUT; })[0] || L[0];
   OG_CHOIX[k] = sel.base;
   var premier = ogBloc(scr, L[0].card), w = document.createElement("div");
   w.className = "og-liste"; w.style.order = premier.style.order || "10";
@@ -31356,6 +31356,7 @@ async function espaceVerifier(silent) {
   var p = false; try { p = await espaceRepousser(silent); } catch (e) { p = false; }
   try { if (typeof pcaPousser === "function" && await pcaPousser(true)) n++; } catch (e) {}   // patch 217 : un client renommé, suspendu ou archivé
   try { if (typeof cvPousser === "function" && await cvPousser(true)) n++; } catch (e) {}   // patch 218 : le bloc de chaque fiche ouverte, tel que le client le lit
+  try { if (typeof r5RouteRepousser === "function" && await r5RouteRepousser()) n++; } catch (e) {}   // 19/12/2026 : la feuille de route de la mission (onglet MISSION), si elle a changé
   return n + (p ? 1 : 0);
 }
 var __espaceMinuterie = null;
@@ -32827,7 +32828,11 @@ var R5_ROUTE_MODELE = [[/information|siège|collecte/i, 1, 1], [/état des lieux
 var R5_ROUTE_MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 var R5_ROUTE_MOIS_LONG = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 var R5_ROUTE_STATUTS = [["a_faire", "à faire"], ["en_cours", "en cours"], ["fait", "fait"]];
-function r5RouteDevis(cid) { var d = typeof r5DevisDe === "function" ? r5DevisDe(cid) : null; return d && d.accepteLe && d.type === "acc" ? d : null; }
+function r5RouteDevis(cid) {   // le devis d'accompagnement du lancement, accepté, et la mission lancée (contrat signé)
+  var m = typeof r5LancementDe === "function" ? r5LancementDe(cid) : null, d = m && m.devisId ? r5DevisParId(m.devisId) : null;
+  if (!d && typeof r5DevisDe === "function") d = r5DevisDe(cid);
+  return d && d.accepteLe && d.type === "acc" && r5RouteLancee(d) ? d : null;
+}
 function r5RouteDu(d) { return Math.max(1, Math.min(36, Math.round(+d.dureeMois || 12))); }
 function r5RouteDebut(d) { return r5RevisionDebut(d) || String((d.route && d.route.debutPrevu) || d.accepteLe || "").slice(0, 10) || todayISO(); }
 function r5RouteMoisDe(d, iso) { iso = String(iso || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? devisJoursEntre(r5RouteDebut(d), iso) / 30 + 1 : null; }   // fractionnaire : 7,5 = mi-chemin du 7ᵉ mois
@@ -33080,7 +33085,7 @@ function r5RouteEcranRapport(cid) {
 }
 /* ---------- la fenêtre : diagramme, étape ouverte, ce que voit le client ---------- */
 function r5RouteOuvrir(cid, sel) {
-  var d = r5RouteDevis(cid); if (!d) { toast("La feuille de route naît du devis d’accompagnement accepté : accepte d’abord le devis."); return; }
+  var d = r5RouteDevis(cid); if (!d) { toast("La feuille de route naît au lancement de la mission, à la signature du contrat (carte « 🚀 Démarrage » de la fiche)."); return; }
   var neuve = !(d.route && Array.isArray(d.route.etapes)); r5Route(d); if (neuve) save();
   var W = window.__route; window.__route = { cid: cid, devisId: d.id, sel: sel || (W && W.cid === cid ? W.sel : "") || "" };
   r5RouteDessiner();
@@ -33197,7 +33202,7 @@ function r5RouteLire() {
   }
   return R;
 }
-function r5RouteGarder() { var S = window.__route, d = S && r5DevisParId(S.devisId); if (d && d.route) { d.route.majLe = new Date().toISOString(); save(); } return d; }
+function r5RouteGarder() { var S = window.__route, d = S && r5DevisParId(S.devisId); if (d && d.route) { d.route.majLe = new Date().toISOString(); save(); r5RouteRepublierBientot(); } return d; }
 function r5RouteMaj() { if (window.__routeDessin) return; if (r5RouteLire()) { r5RouteGarder(); r5RouteRafraichir(); } }
 function r5RouteRafraichir() {   // après une saisie : le diagramme, les chiffres et la vue du client suivent ; les champs restent, le curseur aussi
   var S = window.__route, d = S && r5DevisParId(S.devisId); if (!d) return;
@@ -33247,9 +33252,9 @@ function r5RouteRemise(devisId, revId, tacheId) {
     closeModal(); Promise.resolve(r5RevisionRemiseFaire(devisId, revId, tacheId)).then(function () { r5RouteDessiner(); }, function () { r5RouteDessiner(); });
   });
 }
-function r5RouteFermer() { r5RouteLire(); r5RouteGarder(); closeModal(); if (typeof refreshAll === "function") refreshAll(); }
+function r5RouteFermer() { r5RouteLire(); r5RouteGarder(); r5RouteRepublierBientot(0); closeModal(); if (typeof refreshAll === "function") refreshAll(); }
 function r5RoutePdf(cid) {   // depuis la fenêtre, ou depuis la carte de la fiche (cid)
-  var d = cid ? r5RouteDevis(cid) : (r5RouteLire(), r5RouteGarder()); if (!d) { toast("Pas de feuille de route : le devis d’accompagnement n’est pas accepté."); return; }
+  var d = cid ? r5RouteDevis(cid) : (r5RouteLire(), r5RouteGarder()); if (!d) { toast("Pas de feuille de route : la mission n’est pas encore lancée (signature du contrat)."); return; }
   if (cid && !(d.route && Array.isArray(d.route.etapes))) { r5Route(d); save(); }
   openPrintable(pieceSeule(function () { return r5RouteDoc(d); }), { titre: "Feuille de route — " + (r5JourClient(d).company || "") });
 }
@@ -33287,6 +33292,9 @@ async function r5RoutePublierOnglet() {
   if (window.__routeOngletFait) return 0;
   var rows = r5RouteMissionLignes();
   await googleCall("sheetOps", { ops: [{ a: "write", name: "MISSION", rows: rows }, { a: "color", name: "MISSION", hex: "#102A43" }] });
+  DB.meta.routeMissionHash = r5RouteEmpreinte(rows); DB.meta.routeMissionLe = new Date().toISOString();
+  (DB.clients || []).forEach(function (c) { var d = r5RouteDevis(c.id); if (d && d.route) d.route.publieLe = todayISO(); });
+  try { save(); } catch (e) {}
   return rows.length - 1;
 }
 async function r5RoutePublier() {
@@ -33299,6 +33307,103 @@ async function r5RoutePublier() {
   try { if (typeof pushFeuilleDeRoute === "function") await pushFeuilleDeRoute(true); } catch (e) { } finally { window.__routeOngletFait = false; }
   toast("📤 Feuille de route de la mission publiée pour " + (c.company || "le client") + (c.routeAccess ? "." : " · son espace dirigeant est encore fermé."));
   if (document.querySelector("#modal-content .rr-root")) r5RouteDessiner();
+}
+/* ---------- le lancement : la feuille de route naît à la signature (JB, 19/12/2026) ----------
+   « la feuille de route se crée à partir du début de lancement de la mission (devis validé, contrat signé, NDA signée) ».
+   Le lancement est celui de la carte « 🚀 Démarrage » : le contrat signé (déposé, reçu ou marqué) signe aussi le NDA, son
+   annexe 3 ; r5Signature crée la mission, et la feuille de route avec elle (mois 1 = la date de signature). Avant : rien. */
+function r5RouteLancee(d) { return !!(d && typeof r5RevisionDebut === "function" && r5RevisionDebut(d)); }
+function r5RouteLancer(cid, m) {   // appelée par r5Signature
+  var d = (m && m.devisId && r5DevisParId(m.devisId)) || r5RouteDevis(cid); if (!d || d.type !== "acc" || !r5RouteLancee(d)) return null;
+  var R = r5Route(d); if (!R.lanceLe) R.lanceLe = r5RouteDebut(d);
+  r5RouteRepublierBientot(3000);
+  return R;
+}
+/* La ligne « 5 · Feuille de route » de la carte « 🚀 Démarrage ». */
+function r5RouteLigneHtml(cid, m, ligne, ok, att, non, dir) {
+  var d = (m && m.devisId && r5DevisParId(m.devisId)) || (typeof r5DevisDe === "function" ? r5DevisDe(cid) : null);
+  if (!d || d.type !== "acc") return "";
+  if (!r5RouteLancee(d)) return ligne("<b>5 · Feuille de route</b>", non("à la signature"), "naît avec la mission : les étapes du devis, mois 1 = la date de signature, partagée dans l’espace du dirigeant", "");
+  var V = r5RouteVue(d), R = d.route || {};
+  var detail = (V.statut === "en_cours" ? "mois " + V.mn + " sur " + V.du : V.statut === "a_venir" ? "démarre le " + frDate(r5RouteDebut(d)) : "mission terminée") + " · " + V.pct + " %" + (R.publieLe ? " · publiée le " + frDate(R.publieLe) : " · pas encore publiée");
+  return ligne("<b>5 · Feuille de route</b>", ok("créée le " + frDate(r5RouteDebut(d))), esc(detail), '<button class="cta ghost sm" onclick="r5RouteOuvrir(\'' + esc(cid) + '\')">🗺️ Ouvrir</button>');
+}
+/* ---------- l'espace du dirigeant suit seul (JB, 19/12/2026 : « mise à jour en temps réel ») ----------
+   L'onglet MISSION est réécrit dès qu'il change : quinze secondes après la dernière saisie, tout de suite à la fermeture de la
+   fenêtre, et à chaque vérification de l'espace (après un geste sur une recommandation, et toutes les heures sur le serveur)
+   pour ce qui vient des revues, des formations, des rapports et des révisions. Une empreinte évite de réécrire pour rien. */
+function r5RouteEmpreinte(rows) { try { return passHash(JSON.stringify(rows || r5RouteMissionLignes())); } catch (e) { return ""; } }
+async function r5RouteRepousser() {
+  if (typeof isDirection === "function" && !isDirection()) return false;
+  if (typeof espacePret === "function" ? !espacePret() : (typeof serverEnabled !== "undefined" && !serverEnabled)) return false;
+  var rows = r5RouteMissionLignes(); if (rows.length < 2 && !(DB.meta && DB.meta.routeMissionHash)) return false;   // aucune mission lancée, rien encore publié
+  if (DB.meta && DB.meta.routeMissionHash === r5RouteEmpreinte(rows)) return false;
+  await r5RoutePublierOnglet(); return true;
+}
+function r5RouteRepublierBientot(ms) {
+  if (window.__routeRepMin) clearTimeout(window.__routeRepMin);
+  window.__routeRepMin = setTimeout(function () { window.__routeRepMin = null; r5RouteRepousser().catch(function () {}); }, ms == null ? 15000 : ms);
+}
+/* ---------- la fiche du client : tout le suivi de la mission au même endroit ----------
+   JB, 19/12/2026 : « je dois pouvoir retrouver tout sur mon client au même endroit, pas chercher dans les onglets partout sur le
+   cockpit ». Dans l'onglet « Gouvernance des risques » de la fiche, sous la feuille de route : les visites et revues clientes, les
+   formations et le rapport mensuel du client, chacun avec son geste ; « Tout voir » ouvre l'écran complet, filtré sur lui. */
+function r5FicheSuiviCartesHtml(cid) {
+  var c = (DB.clients || []).find(function (x) { return x.id === cid; }); if (!c) return "";
+  if (typeof can === "function" && !can("risks")) return "";
+  var lancee = !!r5RouteDevis(cid);
+  return r5FicheRevuesHtml(c, lancee) + r5FicheFormationsHtml(c, lancee) + r5FicheRapportHtml(c, lancee);
+}
+function r5FicheCarte(titre, sous, boutons, corps) {
+  return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">' + titre + '</h2><div class="msub" style="margin:2px 0 0">' + sous + '</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">' + boutons + '</div></div>'
+    + (corps ? '<div class="mini-list" style="margin-top:10px">' + corps + '</div>' : '') + '</div>';
+}
+function r5FicheRevuesHtml(c, lancee) {
+  var cid = c.id, id = esc(cid), M = typeof revuesMoteur === "function" ? revuesMoteur() : null;
+  var L = (typeof revuesListe === "function" ? revuesListe() : []).filter(function (r) { return r && r.clientId === cid && (typeof revuesCadre !== "function" || revuesCadre(r) === "r5"); })
+    .sort(function (a, b) { return String((b.mission && b.mission.date) || b.cree || "").localeCompare(String((a.mission && a.mission.date) || a.cree || "")); });
+  if (!L.length && !lancee) return "";
+  var verse = function (r) { return (DB.risks || []).some(function (x) { return x && x.revueId === r.id; }) || (DB.recommendations || []).some(function (x) { return x && x.revueId === r.id; }); };
+  var aVerser = L.filter(function (r) { return !verse(r); }).length, m0 = L.length ? (L[0].mission || {}) : {};
+  var sous = L.length ? L.length + " revue" + (L.length > 1 ? "s" : "") + " · dernière : " + (m0.date ? frDate(m0.date) : "sans date") + (m0.site ? ", " + m0.site : "") + (aVerser ? " · " + aVerser + " à verser au diagnostic" : "")
+    : "aucune revue encore : elle se prépare ici, se remplit au téléphone";
+  var corps = L.slice(0, 6).map(function (r) {
+    var m = r.mission || {}, b = null; try { b = M && M.bilanSite ? M.bilanSite(r) : null; } catch (e) { b = null; }
+    return '<div class="li" style="cursor:pointer" onclick="revuesAller(\'' + esc(r.id) + '\')" title="Ouvrir la revue"><span><b>' + esc(m.site || "Site à nommer") + '</b>' + (b && b.total ? ' <span class="muet">· ' + b.rens + ' / ' + b.total + ' points</span>' : '') + '</span>'
+      + '<span>' + (m.date ? frDate(m.date) + ' ' : '') + (verse(r) ? '<span class="badge b-green">versée</span>' : '<span class="badge b-grey">à verser</span>') + '</span></div>';
+  }).join("") + (L.length > 6 ? '<div class="li"><span class="muet">et ' + (L.length - 6) + ' autre' + (L.length - 6 > 1 ? 's' : '') + ' : « Tout voir »</span><span></span></div>' : '');
+  var bt = '<button class="cta sm" onclick="revuesNouvelle(\'' + id + '\',\'r5\')">+ Nouvelle revue</button>'
+    + (typeof provOuvrir === "function" ? '<button class="cta ghost sm" onclick="provOuvrir(\'' + id + '\')" title="Jours sur place hors Tana du mois, à ajouter à la facture">🚗 Province du mois</button>' : '')
+    + '<button class="cta ghost sm" onclick="focusGo(\'' + id + '\',\'revuescli\')">Tout voir</button>';
+  return r5FicheCarte("🔎 Visites et revues clientes", esc(sous), bt, corps);
+}
+function r5FicheFormationsHtml(c, lancee) {
+  var cid = c.id, id = esc(cid), S = (typeof formSessions === "function" ? formSessions() : []).filter(function (s) { return s && s.clientId === cid; });
+  var cov = null; try { cov = typeof formCouverture === "function" ? formCouverture(cid) : null; } catch (e) { cov = null; }
+  if (!S.length && !cov && !lancee) return "";
+  var faites = S.filter(function (s) { return s.etat === "faite"; }), avenir = S.filter(function (s) { return s.etat === "planifiee" || s.etat === "a_fixer"; }).sort(function (a, b) { return String(a.date || "9").localeCompare(String(b.date || "9")); });
+  var fiche = function (s) { var f = typeof formFiche === "function" ? formFiche(s.ficheId) : null; return (f && f.titre) || "Formation"; };
+  var sous = [faites.length + " session" + (faites.length > 1 ? "s" : "") + " faite" + (faites.length > 1 ? "s" : ""), avenir.length ? "prochaine : " + (avenir[0].date ? frDate(avenir[0].date) : "date à fixer") + (avenir[0].site ? ", " + avenir[0].site : "") : "",
+    cov && cov.total ? cov.formes + " / " + cov.total + " personnes formées" + (cov.pct != null ? " (" + cov.pct + " %)" : "") : ""].filter(Boolean).join(" · ");
+  var et = function (s) { var e = typeof formEtat === "function" ? formEtat(s.etat) : [s.etat, s.etat, "b-grey"]; return '<span class="badge ' + e[2] + '">' + esc(String(e[1]).toLowerCase()) + '</span>'; };
+  var corps = S.slice().sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); }).slice(0, 6).map(function (s) {
+    return '<div class="li" style="cursor:pointer" onclick="formSessionOuvrir(\'' + esc(s.id) + '\')" title="Ouvrir la session"><span><b>' + esc(fiche(s)) + '</b>' + (s.site ? ' <span class="muet">· ' + esc(s.site) + '</span>' : '') + '</span><span>' + (s.date ? frDate(s.date) + ' ' : '') + et(s) + '</span></div>';
+  }).join("");
+  var bt = '<button class="cta sm" onclick="formSessionOuvrir(null,{clientId:\'' + id + '\'})">+ Session</button><button class="cta ghost sm" onclick="focusGo(\'' + id + '\',\'formations\')">Tout voir</button>';
+  return r5FicheCarte("🎓 Formations", esc(sous || "aucune session encore"), bt, corps);
+}
+function r5FicheRapportHtml(c, lancee) {
+  var id = esc(c.id), RM = c.rapportsMensuels || {}, cur = todayISO().slice(0, 7);
+  var mois = Object.keys(RM).filter(function (k) { return /^\d{4}-\d{2}$/.test(k); }).sort().reverse();
+  if (!mois.length && !lancee) return "";
+  if (mois.indexOf(cur) < 0) mois.unshift(cur);
+  var lib = function (k) { return typeof provMoisLabel === "function" ? provMoisLabel(k) : k; }, env = mois.filter(function (k) { return RM[k] && RM[k].envoyeLe; });
+  var sous = (env.length ? "dernier envoyé : " + lib(env[0]) + ", le " + frDate(RM[env[0]].envoyeLe) : "aucun rapport envoyé encore") + " · un seul par mois : synthèse, feuille de route, lieux, formations, recommandations, gains";
+  var corps = mois.slice(0, 6).map(function (k) {
+    var R = RM[k];
+    return '<div class="li" style="cursor:pointer" onclick="rmOuvrir(\'' + id + '\',\'' + k + '\')" title="Ouvrir le rapport de ce mois"><span><b>' + esc(lib(k)) + '</b></span><span>' + (R && R.envoyeLe ? '<span class="badge b-green">envoyé le ' + frDate(R.envoyeLe) + '</span>' : k === cur ? '<span class="badge b-orange">en cours</span>' : '<span class="badge b-grey">non envoyé</span>') + '</span></div>';
+  }).join("");
+  return r5FicheCarte("📅 Rapport mensuel", esc(sous), '<button class="cta sm" onclick="rmOuvrir(\'' + id + '\')">📅 Rapport du mois</button>', corps);
 }
 /* ---------- sur la fiche du client ---------- */
 function r5RouteCardHtml(cid) {
@@ -33782,6 +33887,7 @@ async function r5Signature(cid, contratId, source, ts) {
   if (!m.echeancierPose) { var txs = r5EcheancierCreer(c, r5DevisParId(m.devisId), o, mission.id); m.echeancierPose = true; m.acompteTxId = txs[0] ? txs[0].id : ""; c.onbFinanceRef = c.onbFinanceRef || ("ONB-" + jour); c.onbMissionId = mission.id; }
   if (o.type === "diag") { c.diagBridgeAmount = kk.m; c.diagBridgeCurrency = o.devise; c.diagBridgeNotified = {}; c.perimSites = +o.sites || 1; c.perimBranches = +o.branches || 1; c.perimCrise = !!o.crise; }
   else { c.perimSites = +o.sites || 1; c.perimBranches = +o.branches || 1; c.perimCrise = !!o.crise; if (o.deductionDiag) delete c.diagBridgeUntil; }
+  if (o.type !== "diag" && typeof r5RouteLancer === "function") { try { r5RouteLancer(cid, m); } catch (_e) {} }   /* 19/12/2026 : la feuille de route naît au lancement de la mission, avant la facture et la bienvenue (qui attendent le courriel) */
   var tx = m.acompteTxId ? (DB.transactions || []).find(function (t) { return t.id === m.acompteTxId; }) : null;
   var facture = !!(tx && +tx.amount > 0 && tx.status === "prevu" && !tx.emailedAt);
   try { if (facture) await r5Facturer(m, tx, c); else await r5Bienvenue(m, c); m.statut = "en-cours"; }
@@ -33826,6 +33932,7 @@ function r5LancementCardHtml(cid) {
         dir && m.erreur ? '<button class="cta sm" onclick="r5Reprendre(\'' + esc(m.id) + '\')">↻ Reprendre</button>' : "")
       + (typeof r5MissionLigneHtml === "function" ? r5MissionLigneHtml(cid, m, mission, ligne, ok, att, non, dir) : "")
       + ligne("<b>4 · Espace du dirigeant</b>", c.routeAccess ? ok("feuille de route ouverte") : non("fermée"), c.routeAccess ? "décisions et responsables depuis son espace" : "s’ouvre à l’acceptation du devis", "")
+      + (typeof r5RouteLigneHtml === "function" ? r5RouteLigneHtml(cid, m, ligne, ok, att, non, dir) : "")   /* 19/12/2026 : la feuille de route, née à la signature */
       + '</div>' + (dir ? '<div style="margin-top:8px"><button class="cta ghost sm" onclick="r5LancementClore(\'' + esc(m.id) + '\')" title="Clore ce démarrage">Clore</button></div>' : '');
   }
   return '<div class="card a1-int" style="border-left:3px solid var(--gold)" id="r5-lancement-' + esc(cid) + '"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">🚀 Démarrage</h2><div class="msub" style="margin:2px 0 0">Gouvernance des risques — le client accepte, tout se lance : contrat, signature, mission, facturation, espace.</div></div><div>' + tete + '</div></div><div style="margin-top:8px">' + corps + '</div></div>';
@@ -34208,7 +34315,7 @@ function ficheCircuitHtml(c) {
   var sansG = typeof clientSansGouvernance === "function" && clientSansGouvernance(c);   /* patch 230 : un client dit « pas en gouvernance » garde sur cet onglet la carte qui le dit, avec le geste pour revenir */
   if (!progs.length) return circuitDemarrerCardHtml(c) + (sansG ? clientSansGouvernanceCardHtml(c) : "");
   if (progs.indexOf("parc") >= 0) out += circuitRailHtml(c, "parc") + ((typeof a1OfferCard === "function") ? a1OfferCard(c.id, (typeof ficheProduitParc === "function") ? ficheProduitParc(c) : "flotte") : "") + ((typeof clientMiseEnRouteCard === "function") ? clientMiseEnRouteCard(c.id) : "");
-  if (progs.indexOf("r5") >= 0) out += circuitRailHtml(c, "r5") + ((typeof r5DevisCardHtml === "function") ? r5DevisCardHtml(c.id) : "") + ((typeof r5LancementCardHtml === "function") ? r5LancementCardHtml(c.id) : "") + ((typeof r5RouteCardHtml === "function") ? r5RouteCardHtml(c.id) : "");   /* la feuille de route de la mission, née du devis accepté (19/12/2026) */
+  if (progs.indexOf("r5") >= 0) out += circuitRailHtml(c, "r5") + ((typeof r5DevisCardHtml === "function") ? r5DevisCardHtml(c.id) : "") + ((typeof r5LancementCardHtml === "function") ? r5LancementCardHtml(c.id) : "") + ((typeof r5RouteCardHtml === "function") ? r5RouteCardHtml(c.id) : "") + ((typeof r5FicheSuiviCartesHtml === "function") ? r5FicheSuiviCartesHtml(c.id) : "");   /* la feuille de route de la mission, née du devis accepté (19/12/2026) */
   if (sansG) out += clientSansGouvernanceCardHtml(c);
   if (typeof clientDocumentsCardHtml === "function") out += clientDocumentsCardHtml(c);
   return out;
@@ -34832,7 +34939,7 @@ var NAV_GROUPES = {
   clientfiche: { ensemble: true, groupes: [
     { cle: "circuit", lbl: "Circuit", cartes: ["circuit", "programme-de-parc", "gouvernance-des-risques", "mise-en-route", "demarrage", "documents-du-client"] }, { cle: "parc", lbl: "Parc", cartes: ["chaine-de-suivi", "analyse", "ce-que-l-equipe-a-note", "entretien", "maintenance", "espace-client"] },
     { cle: "echanges", lbl: "Échanges", cartes: ["courrier", "envois-a-suivre", "propositions-de-passage", "rapports", "fil-du-dossier", "prochains-rendez-vous"] },
-    { cle: "r5", lbl: "Gouvernance des risques", cartes: ["demonstration", "carte-des-risques", "plan-de-continuite", "exercices-et-tests", "fiches-ouvertes", "suivi-progression", "documents-a-fournir", "missions", "risques", "recommandations"] },
+    { cle: "r5", lbl: "Gouvernance des risques", cartes: ["feuille-de-route", "visites-et-revues", "formations", "rapport-mensuel", "demonstration", "carte-des-risques", "plan-de-continuite", "exercices-et-tests", "fiches-ouvertes", "suivi-progression", "documents-a-fournir", "missions", "risques", "recommandations"] },
     { cle: "administratif", lbl: "Documents", cartes: ["contrat", "devis", "facturation", "nda"] }] },
   dashboard: { groupes: [
     { cle: "jour", lbl: "Aujourd'hui", cartes: ["aujourd-hui", "aujourdhui", "priorites-du-jour", "prochains-rendez-vous"] },
