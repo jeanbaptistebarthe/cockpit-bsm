@@ -7555,13 +7555,13 @@ function revuesListeClientsHtml() {   // v6.100.69 : l'écran des revues cliente
     + '<button class="cta ghost" onclick="revuesImporter()" title="Reprendre une revue remplie sur le téléphone ou un autre appareil, avec ses photos">Importer</button></div></div>';
   if (!M) return h + '<div class="card"><div class="hint">Le moteur des grilles n’est pas chargé : recharge le Cockpit.</div></div>';
   if (!liste.length) return h + '<div class="card"><div class="hint">Aucune revue cliente pour l’instant. « + Nouvelle revue » : le client, le site et son secteur ; les grilles se cochent d’après les volets de la mission et le secteur.</div></div>';
-  return h + '<div class="card"><table><thead><tr><th>Lieu</th><th>Client et secteur</th><th>Visite</th><th>Avancement</th><th>Niveau du site</th><th>Diagnostic R5</th><th></th></tr></thead><tbody>'
+  return h + '<div class="card"><table><thead><tr><th>Lieu</th><th>Client et secteur</th><th>Visite</th><th>Avancement</th><th>Niveau du site</th><th>Clôture</th><th></th></tr></thead><tbody>'
     + liste.map(function (r) {
       var m = r.mission || {}, id = esc(r.id), b = M.bilanSite(r), niveau = typeof revuesNiveauHtml === "function" ? revuesNiveauHtml(b) : "";
       var verse = (DB.risks || []).some(function (x) { return x && x.revueId === r.id; }) || (DB.recommendations || []).some(function (x) { return x && x.revueId === r.id; });
       return '<tr><td><b>' + esc(m.site || "Site à nommer") + '</b><div class="hint">' + esc(r.ref || "") + '</div></td><td>' + (r.clientId ? clientLink(r.clientId) : "") + (r.secteur ? '<div>' + r5SecteurBadge(r) + '</div>' : "") + '</td><td style="white-space:nowrap">' + (m.date ? frDate(m.date) : "") + '</td>'
         + '<td>' + b.rens + " / " + b.total + '<div class="hint">' + esc(M.grillesActives(r).map(function (g) { return g.court; }).join(", ")) + '</div></td><td>' + niveau + '</td>'
-        + '<td>' + (verse ? '<span class="badge b-green">Versée</span>' : '<span class="badge b-grey">À verser</span>') + '<div style="margin-top:3px"><a class="clink" style="font-size:12px;white-space:nowrap" href="#" onclick="revuesVerser(\'' + id + '\');return false">' + (verse ? "Verser à nouveau" : "Verser au diagnostic R5") + '</a></div></td>'   /* patch 258 : la liste disait « À verser » sans offrir le geste */
+        + '<td>' + revuesClotureCelluleHtml(r, verse) + '</td>'   /* patch 258 : la liste disait « À verser » sans offrir le geste ; 19/12/2026 : la clôture, son geste, « Rouvrir » */
         + '<td style="text-align:right;white-space:nowrap"><button class="cta sm" onclick="revuesOuvrir(\'' + id + '\')">Ouvrir</button> <button class="cta ghost sm" onclick="revuesDocument(\'' + id + '\',false)">Rapport</button> <button class="iconbtn del" onclick="revuesSupprimer(\'' + id + '\')" title="Supprimer la revue">✕</button></td></tr>';
     }).join("") + '</tbody></table></div>';
 }
@@ -7964,13 +7964,14 @@ function revuesVerserMissionsHtml(cid, r) {
   return l.map(function (m) { return '<option value="' + m.id + '"' + (m.id === choisie ? " selected" : "") + ">" + esc((m.ref ? m.ref + " · " : "") + (m.type || "Mission") + (m.startDate ? " · " + frDate(m.startDate) : "")) + "</option>"; }).join("")
     + '<option value="__nouveau"' + (choisie === "__nouveau" ? " selected" : "") + ">Nouveau diagnostic, à la date de la visite</option>";
 }
-function revuesVerser(id) {
+function revuesVerser(id, retour) {   // retour : "route" quand le geste part de la feuille de route, qui revient ensuite
   var M = revuesMoteur(), r = revuesTrouver(id); if (!M || !r) return;
+  var clore = revuesCadre(r) === "r5" && !revuesCloseLe(r), ret = retour ? ",'" + String(retour).replace(/[^a-z]/gi, "") + "'" : "";   // 19/12/2026 : une revue cliente ouverte se clôt à son premier versement
   var c = revuesVerserCompte(r), m = r.mission || {}, levees = revuesLevees(r);
   if (!c.risques.length && !c.recos.length && !levees.length) { toast("Rien à verser pour l’instant : cote au moins un risque ou garde une recommandation."); return; }
   var clients = (DB.clients || []).filter(function (x) { return x && x.status !== "archive" && x.status !== REVUES_DEMANDEUR; }).sort(function (x, y) { return String(x.company || "").localeCompare(String(y.company || "")); });
   var defaut = revuesVerserClientDefaut(r);
-  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Verser dans le diagnostic R5</h2><div class="msub">' + esc(m.site || "Site") + (r.ref ? " · " + esc(r.ref) : "") + (m.date ? " · visite du " + frDate(m.date) : "") + "</div>"
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>' + (clore ? "Clôturer la revue" : "Verser dans le diagnostic R5") + '</h2><div class="msub">' + esc(m.site || "Site") + (r.ref ? " · " + esc(r.ref) : "") + (m.date ? " · visite du " + frDate(m.date) : "") + "</div>"
     + '<div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 14px"><div><b>' + revuesPluriel(c.risques.length, "risque coté", "risques cotés") + "</b>" + (c.critiques ? ", dont " + revuesPluriel(c.critiques, "critique", "critiques") : "")
     + " · <b>" + revuesPluriel(c.recos.length, "recommandation", "recommandations") + "</b>" + (c.recosCritiques ? ", dont " + revuesPluriel(c.recosCritiques, "critique", "critiques") : "") + "</div>"
     + '<div class="hint" style="margin-top:6px">Ils rejoignent la matrice des risques et le plan d’action du client, avec la cotation de la méthode R5 : probabilité × impact de 1 à 5, priorité et délai. Chaque recommandation arrive avec le risque auquel elle répond, son constat, sa conséquence si rien n’est fait et ce qui prouvera que c’est fait ; son coût et son responsable quand ils sont saisis.</div>'
@@ -7980,8 +7981,8 @@ function revuesVerser(id) {
     + '<div class="field"><label>Client accompagné</label><select id="rv-vclient" onchange="revuesVerserUI(\'' + id + '\')"><option value="">Choisir…</option>'
     + clients.map(function (x) { return '<option value="' + x.id + '"' + (x.id === defaut ? " selected" : "") + ">" + esc(x.company) + "</option>"; }).join("") + "</select></div>"
     + '<div class="field"><label>Mission du diagnostic</label><select id="rv-vmission">' + revuesVerserMissionsHtml(defaut, r) + "</select></div>"
-    + '<div class="hint" style="margin:-4px 0 12px">' + (r.verse && r.verse.le ? "Déjà versée le " + frDate(r.verse.le) + ". " : "") + "Un second versement met à jour la cotation des risques et ajoute ce qui manque ; une recommandation déjà versée n’est pas réécrite.</div>"
-    + '<button class="cta" style="width:100%" onclick="revuesVerserFaire(\'' + id + '\')">Verser</button>');
+    + '<div class="hint" style="margin:-4px 0 12px">' + (clore ? "Le versement clôt la revue : la feuille de route de la mission la dit faite aujourd’hui. " : "") + (r.verse && r.verse.le ? "Déjà versée le " + frDate(r.verse.le) + ". " : "") + "Un second versement met à jour la cotation des risques et ajoute ce qui manque ; une recommandation déjà versée n’est pas réécrite.</div>"
+    + '<button class="cta" style="width:100%" onclick="revuesVerserFaire(\'' + id + '\'' + ret + ')">' + (clore ? "✓ Verser et clôturer la revue" : "Verser") + '</button>');
 }
 function revuesVerserUI(id) { var s = document.getElementById("rv-vmission"); if (s) s.innerHTML = revuesVerserMissionsHtml(val("rv-vclient"), revuesTrouver(id)); }
 function revuesVerserConstat(r, x) {   // une recommandation ne part jamais sans constat : celui de l'auditeur, sinon le point de contrôle et sa réponse
@@ -8069,15 +8070,73 @@ function revuesVerserEcrire(r, cid, mid) {   // l'écriture seule, sans fenêtre
   if (!dit.length) dit.push("rien à ajouter, tout y est déjà");
   return { risquesNouveaux: nR, risquesMisAJour: uR, recosNouvelles: nC, recosDeja: dC, liensAjoutes: nL, recosFaites: nF, mission: mis, missionCreee: creee, message: "Diagnostic de " + clientName(cid) + " : " + dit.join(", ") + "." };
 }
-function revuesVerserFaire(id) {
+function revuesVerserFaire(id, retour) {
   var r = revuesTrouver(id); if (!r) return;
   var cid = val("rv-vclient");
   if (!cid) { toast("Choisis le client accompagné."); return; }
+  var avant = revuesCloseLe(r);   // 19/12/2026 : la date de clôture d’avant ; un nouveau versement ne la déplace pas
   var res = revuesVerserEcrire(r, cid, val("rv-vmission"));
   if (!res) { toast("Rien à verser pour l’instant."); return; }
-  save(); closeModal(); renderRevues();
-  if (typeof logEvent === "function") logEvent("action", "Revue " + (r.ref || "") + " versée dans le diagnostic R5 de " + clientName(cid), true);
-  toast(res.message);
+  var close = revuesCadre(r) === "r5" && !avant; if (revuesCadre(r) === "r5") r.cloture = { le: avant || todayISO(), par: (avant && r.cloture && r.cloture.par) || "versement" };
+  save(); closeModal(); revuesApresCloture(r, retour, cid);
+  if (typeof logEvent === "function") logEvent("action", "Revue " + (r.ref || "") + " versée dans le diagnostic R5 de " + clientName(cid) + (close ? ", et clôturée" : ""), true);
+  toast(res.message + (close ? " Revue clôturée : la feuille de route la dit faite." : ""));
+}
+
+/* --- 19/12/2026, la clôture d'une revue cliente (JB : « je peux la clôturer, et ça s'affiche dans la feuille de route ? »).
+       Une revue cliente se clôt en la versant au diagnostic R5 : le premier versement la clôt, à sa date, et un nouveau versement
+       ne déplace pas cette date. Quand la grille est remplie et qu'il n'y a rien à verser (tout est conforme), « ✓ Clôturer » la
+       clôt seule. La feuille de route de la mission suit son état réel : à faire avant la visite ; en cours après la visite, ou dès
+       que la grille se remplit, tant qu'elle n'est pas close ; faite à la clôture. Une revue versée avant ce lot est close à son
+       versement. « Rouvrir » la remet en cours. --- */
+function revuesCloseLe(r) { if (!r) return ""; if (r.cloture) return String(r.cloture.le || ""); return String((r.verse && r.verse.le) || ""); }
+function revuesEtat(r) {   // { statut : a_faire | en_cours | fait, pct, le : date de clôture }
+  var le = revuesCloseLe(r); if (le) return { statut: "fait", pct: 100, le: le };
+  var M = typeof revuesMoteur === "function" ? revuesMoteur() : null, b = null; try { b = M && M.bilanSite ? M.bilanSite(r) : null; } catch (e) { b = null; }
+  var dt = String(((r && r.mission) || {}).date || "").slice(0, 10), rens = b ? +b.rens || 0 : 0, tot = b ? +b.total || 0 : 0;
+  var rempli = rens > 0 || !!((r.risquesLibres || []).length || (r.libres || []).length);   // une grille vide ne se clôt pas : la revue est à remplir (import du téléphone) ou à redater
+  if ((dt && dt <= todayISO()) || rempli) return { statut: "en_cours", pct: tot ? Math.min(90, Math.round(rens / tot * 90)) : 0, le: "", rempli: rempli };   // 90 % au plus tant qu'elle n'est pas close
+  return { statut: "a_faire", pct: 0, le: "", rempli: rempli };
+}
+function revuesCloturer(id, retour) {
+  var M = revuesMoteur(), r = revuesTrouver(id); if (!M || !r) return;
+  var le = revuesCloseLe(r); if (le) { toast("Revue déjà clôturée, le " + frDate(le) + "."); return; }
+  var c = revuesVerserCompte(r);
+  if (c.risques.length || c.recos.length || revuesLevees(r).length) { revuesVerser(id, retour); return; }   // ce qu'elle a trouvé rejoint d'abord le diagnostic : le versement la clôt
+  var b = M.bilanSite(r), m = r.mission || {}, ret = retour ? ",'" + String(retour).replace(/[^a-z]/gi, "") + "'" : "";
+  if (!b || !b.rens) { toast("Rien à clôturer : la grille de cette revue n’est pas encore remplie."); return; }
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Clôturer la revue</h2><div class="msub">' + esc(m.site || "Site") + (r.ref ? " · " + esc(r.ref) : "") + (m.date ? " · visite du " + frDate(m.date) : "") + "</div>"
+    + '<div class="hint" style="margin:0 0 14px">' + b.rens + " / " + b.total + " points renseignés, aucun risque coté, aucune recommandation : rien à verser au diagnostic R5. La revue est clôturée telle quelle et la feuille de route de la mission la dit faite aujourd’hui. « Rouvrir », dans « Visites et revues clientes », la remet en cours.</div>"
+    + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="revuesCloturerFaire(\'' + esc(id) + "'" + ret + ')">✓ Clôturer la revue</button></div>');
+}
+function revuesCloturerFaire(id, retour) {
+  var r = revuesTrouver(id); if (!r || revuesCloseLe(r)) { closeModal(); return; }
+  r.cloture = { le: todayISO(), par: "sans versement" }; save(); closeModal(); revuesApresCloture(r, retour);
+  if (typeof logEvent === "function") logEvent("action", "Revue " + (r.ref || "") + " clôturée, rien à verser", true);
+  toast("Revue clôturée : la feuille de route la dit faite.");
+}
+function revuesRouvrir(id) {
+  var r = revuesTrouver(id), le = revuesCloseLe(r); if (!r || !le) return;
+  r.cloture = { le: "", rouverteLe: todayISO(), closeLe: le }; save(); revuesApresCloture(r);
+  if (typeof logEvent === "function") logEvent("action", "Revue " + (r.ref || "") + " rouverte", true);
+  toast("Revue rouverte : la feuille de route la remet en cours. « ✓ Clôturer » la clôt à nouveau.");
+}
+function revuesApresCloture(r, retour, cid) {   // l'écran des revues, la fiche ouverte, la feuille de route et l'espace du dirigeant suivent
+  cid = (revuesCadre(r) === "r5" && r.clientId) || cid || r.clientId || "";
+  try { revuesRafraichir(); } catch (e) {}
+  try { var f = document.getElementById("scr-clientfiche"); if (f && f.classList.contains("active") && typeof renderClientFiche === "function") renderClientFiche(); } catch (e) {}
+  if (retour === "route" && cid && typeof r5RouteDevis === "function" && r5RouteDevis(cid)) { try { r5RouteOuvrir(cid); } catch (e) {} }
+  if (typeof espaceRepublier === "function") espaceRepublier(cid, "revue clôturée");
+}
+function revuesClotureCelluleHtml(r, verse) {   // la colonne « Clôture » des revues clientes
+  verse = verse || !!(r.verse && r.verse.le);
+  var E = revuesEtat(r), id = esc(r.id), lien = function (t, f, titre) { return '<a class="clink" style="font-size:12px;white-space:nowrap" href="#" onclick="' + f + "('" + id + "');return false\" title=\"" + titre + '">' + t + "</a>"; };
+  if (E.le) return '<span class="badge b-green" style="white-space:nowrap">Clôturée le ' + frDate(E.le) + '</span><div class="hint">' + (verse ? "versée au diagnostic R5" : "rien à verser") + '</div><div style="margin-top:3px">'
+    + (verse ? lien("Verser à nouveau", "revuesVerser", "Met à jour la cotation des risques et ajoute ce qui manque ; la date de clôture ne bouge pas") + " · " : "") + lien("Rouvrir", "revuesRouvrir", "La remet en cours dans la feuille de route de la mission") + "</div>";
+  if (E.statut === "en_cours" && !E.rempli) return '<span class="badge b-amber" style="white-space:nowrap">À remplir</span><div class="hint">visite passée, grille vide : à importer du téléphone, ou à redater</div>';
+  if (E.statut === "en_cours") return '<span class="badge b-amber" style="white-space:nowrap">À clôturer</span>' + (verse ? '<div class="hint">déjà versée au diagnostic R5</div>' : "")
+    + '<div style="margin-top:3px">' + lien("✓ Clôturer", "revuesCloturer", "Verse ses risques et ses recommandations au diagnostic R5 du client, puis la clôt : la feuille de route la dit faite") + "</div>";
+  return '<span class="badge b-grey" style="white-space:nowrap">' + ((r.mission || {}).date ? "Visite à venir" : "Date à fixer") + "</span>";
 }
 
 /* --- Les documents : la grille vierge avant la visite, le rapport complet après. Ils s'ouvrent dans la fenêtre d'impression
@@ -32898,7 +32957,9 @@ function r5RouteVue(d, opt) {
   (DB.revues || []).forEach(function (r) {   // les revues clientes
     if (r.clientId !== cid || (typeof revuesCadre === "function" && revuesCadre(r) !== "r5")) return;
     var dt = String((r.mission || {}).date || "").slice(0, 10), m = r5RouteMoisN(d, dt), y = dans(m) ? pour(["sites", "autres", "etat"], m) : null; if (!y) return;
-    var f = dt <= auj; y.L.push({ type: "revue", auto: true, nom: "Revue de " + ((r.mission || {}).site || "site"), site: (r.mission || {}).site || "", de: m, a: m, date: dt, qui: "BSM", statut: f ? "fait" : "a_faire", pct: f ? 100 : 0, vu: true, id: r.id });
+    var E = typeof revuesEtat === "function" ? revuesEtat(r) : { statut: dt <= auj ? "fait" : "a_faire", pct: dt <= auj ? 100 : 0, le: "" };   // 19/12/2026 : faite à sa clôture, plus à la date de la visite
+    var st = String((r.mission || {}).site || "").trim();
+    y.L.push({ type: "revue", auto: true, nom: st ? (/^[aeiouyàâäéèêëîïôöùûüœ]/i.test(st) ? "Revue d’" : "Revue de ") + st : "Revue de site", site: st, de: m, a: m, date: dt, qui: "BSM", statut: E.statut, pct: E.pct, clos: E.le || "", vide: E.statut === "en_cours" && E.rempli === false, vu: true, id: r.id });
   });
   (typeof formSessions === "function" ? formSessions() : []).forEach(function (s) {   // les formations
     if (s.clientId !== cid || s.etat === "annulee") return;
@@ -32981,6 +33042,22 @@ function r5RouteCss() {
     + '.rr-ic{flex:none;width:18px;height:18px;border-radius:50%;font-size:11px;line-height:18px;text-align:center;margin-top:1px;box-sizing:border-box}.rr-ic.f{background:#102A43;color:#fff}.rr-ic.c{background:linear-gradient(90deg,#B8913A 50%,#F5EEDC 50%);border:1.5px solid #B8913A}.rr-ic.a{border:1.5px solid #AEB8C4}.rr-ic.r{background:#E6F2EE;color:#1F6B57;border:1.5px solid #1F6B57;line-height:15px}'
     + '.rr-2col{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;align-items:start}.rr-2col>div{display:grid;gap:12px}@media(max-width:700px){.rr-2col{grid-template-columns:1fr}.rr-g-wrap{display:none}}.rr-note{font-size:11px;color:#6B7280;margin-top:10px}</style>';
 }
+/* 19/12/2026 : une revue de la feuille de route est faite à sa clôture (versée au diagnostic R5, ou close sans rien à verser).
+   Le client lit, sous chaque étape, combien de ses revues sont faites et la prochaine visite. */
+function r5RouteRevuesResume(x, auj) {
+  var R = (x && x.L ? x.L : []).filter(function (l) { return l.type === "revue"; }); if (!R.length) return "";
+  var f = R.filter(function (l) { return l.statut === "fait"; }).length, n = R.length, j = auj || todayISO();
+  var p = R.filter(function (l) { return l.statut !== "fait" && l.date && l.date >= j; }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); })[0];
+  var t = f ? f + (f > 1 ? " revues faites" : " revue faite") + " sur " + n : (n > 1 ? n + " revues prévues" : "1 revue prévue");
+  return t + (p && p.site ? " · prochaine : " + p.site + " le " + r5RouteJour(p.date) : "");
+}
+function r5RouteRevueGesteHtml(l) {   // sous l'état d'une revue, côté BSM : sa date de clôture, ou le geste qui la clôt
+  if (l.clos) return '<div style="font-size:11px;color:#5E6B79;margin-top:2px">clôturée le ' + esc(frDate(l.clos)) + "</div>";
+  if (l.vide) return '<div style="font-size:11px;color:#8A6A22;margin-top:2px">grille vide : à remplir</div>';
+  if (l.statut === "en_cours") return ' <button type="button" class="rr-mini" onclick="r5RouteRevueClore(\'' + esc(l.id) + '\')" title="Verse ses risques et ses recommandations au diagnostic R5, puis la clôt">✓ Clôturer</button>';
+  return "";
+}
+function r5RouteRevueClore(id) { try { r5RouteLire(); r5RouteGarder(); } catch (e) {} if (typeof revuesCloturer === "function") revuesCloturer(id, "route"); }
 function r5RouteStatutHtml(st, pct) {
   if (st === "fait") return '<span class="rr-st rr-s-f">fait</span>';
   if (st === "en_cours") return '<span class="rr-st rr-s-c">en cours' + (pct > 0 && pct < 100 ? " · " + pct + " %" : "") + '</span>';
@@ -33047,8 +33124,7 @@ function r5RouteClientBlocs(V, opt) {
   var mission = '<div class="rr-pc"><div class="h">La mission BSM</div><div class="rr-big">' + esc(tete) + '</div><div class="rr-pbar"><i style="width:' + V.pct + '%"></i></div><div class="rr-sm">'
     + bil.map(esc).concat(V.rdv ? ["Prochain rendez-vous : " + esc(V.rdv.lib) + ", " + esc(V.rdv.long)] : []).join("<br>") + '</div></div>';
   var et = V.E.filter(function (x) { return x.sorte !== "suivi"; }).map(function (x) {
-    var proch = x.L.filter(function (l) { return l.type === "revue" && l.statut !== "fait"; }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); })[0];
-    var nom = esc(x.e.nom) + (x.pct > 0 && x.pct < 100 && proch && proch.site ? " · prochaine revue : " + esc(proch.site) : "");
+    var rv = r5RouteRevuesResume(x, V.auj), nom = esc(x.e.nom) + (rv ? " · " + esc(rv) : "");   // 19/12/2026 : les revues faites (closes) et la prochaine visite
     return x.pct >= 100 ? li("f", nom, esc(r5RouteMoisNom(d, x.e.a))) : x.pct > 0 ? li("c", nom, x.pct + " %") : li("a", nom, esc(r5RouteMoisNom(d, x.e.de)));
   });
   V.RV.forEach(function (x) { if (x.signe) x.T.forEach(function (t) { var nom = esc(t.nom) + (t.detail ? " : " + esc(t.detail) : ""); et.push(t.statut === "fait" ? li("f", nom, "remise") : t.statut === "en_cours" ? li("c", nom, esc(r5RouteMoisNom(d, t.de))) : li("r", nom, esc(r5RouteMoisNom(d, t.de)))); }); });
@@ -33150,7 +33226,7 @@ function r5RoutePanneauHtml(V, S) {
         + '<td style="white-space:nowrap;width:56px"><button type="button" class="rr-mini" style="padding:0 4px" title="Descendre" onclick="r5RouteTache(\'bas\',' + j + ')">↓</button> <button type="button" class="iconbtn del" title="Retirer la tâche" onclick="r5RouteTache(\'suppr\',' + j + ')">✕</button></td></tr>';
     } else {
       var tag = { revue: "revue cliente", formation: "formation" }[l.type] || "";
-      rows += '<tr class="rr-auto"><td></td><td><b style="font-weight:600">' + esc(l.nom) + '</b><span class="rr-tag rr-t-auto">' + tag + '</span></td><td style="white-space:nowrap">' + esc(r5RouteJour(l.date, true)) + '</td><td>' + esc(l.qui) + '</td><td>' + r5RouteStatutHtml(l.statut, l.pct) + '</td><td style="text-align:center">👁</td><td class="lk2">—</td><td></td></tr>';
+      rows += '<tr class="rr-auto"><td></td><td><b style="font-weight:600">' + esc(l.nom) + '</b><span class="rr-tag rr-t-auto">' + tag + '</span></td><td style="white-space:nowrap">' + esc(r5RouteJour(l.date, true)) + '</td><td>' + esc(l.qui) + '</td><td>' + r5RouteStatutHtml(l.statut, l.pct) + (l.type === "revue" ? r5RouteRevueGesteHtml(l) : "") + '</td><td style="text-align:center">👁</td><td class="lk2">—</td><td></td></tr>';
     }
   });
   if (x.suivi) {
@@ -33278,7 +33354,7 @@ function r5RouteMissionLignes() {
     rows.push([co, c.id, "mission", 0, V.statut === "en_cours" ? "Mois " + V.mn + " sur " + V.du : V.statut === "a_venir" ? "Démarre le " + frDate(d1) : "Terminée", d1, isoPlus(d1, 30 * V.du), r5RouteQuand(d, 1, V.du), "BSM", { en_cours: "en cours", a_venir: "à venir", terminee: "terminée" }[V.statut], V.pct + " %", B.join(" · "), maj]);
     V.E.forEach(function (x, i) {
       if (x.sorte === "suivi") return;
-      rows.push([co, c.id, "etape", i + 1, x.e.nom, ym(x.e.de), ym(x.e.a), r5RouteQuand(d, x.e.de, x.e.a), "BSM", x.pct >= 100 ? "fait" : x.pct > 0 ? "en cours" : "à venir", x.pct + " %", "", maj]);
+      rows.push([co, c.id, "etape", i + 1, x.e.nom, ym(x.e.de), ym(x.e.a), r5RouteQuand(d, x.e.de, x.e.a), "BSM", x.pct >= 100 ? "fait" : x.pct > 0 ? "en cours" : "à venir", x.pct + " %", r5RouteRevuesResume(x, V.auj), maj]);
       x.L.forEach(function (l) { if (l.type === "tache" && l.vu && r5RouteCoteBsm(l.qui)) rows.push([co, c.id, "tache", i + 1, l.nom, ym(l.de), ym(l.a), r5RouteQuand(d, l.de, l.a), l.qui, lib(l.statut), l.pct + " %", x.e.nom, maj]); });
     });
     V.RV.forEach(function (x) { if (x.signe) x.T.forEach(function (t) { rows.push([co, c.id, "ajout", x.n, t.nom, ym(t.de), ym(t.a), r5RouteQuand(d, t.de, t.a), "BSM", t.remise ? "fait" : lib(t.statut), t.pct + " %", t.detail, maj]); }); });
@@ -33320,7 +33396,7 @@ function r5RouteLancer(cid, m) {   // appelée par r5Signature
   return R;
 }
 /* La ligne « 5 · Feuille de route » de la carte « 🚀 Démarrage ». */
-function r5RouteLigneHtml(cid, m, ligne, ok, att, non, dir) {
+function r5RouteDemarrageLigneHtml(cid, m, ligne, ok, att, non, dir) {   // la ligne « 5 · Feuille de route » de la carte « 🚀 Démarrage » (r5RouteLigneHtml, plus haut, est celle de la carte des risques)
   var d = (m && m.devisId && r5DevisParId(m.devisId)) || (typeof r5DevisDe === "function" ? r5DevisDe(cid) : null);
   if (!d || d.type !== "acc") return "";
   if (!r5RouteLancee(d)) return ligne("<b>5 · Feuille de route</b>", non("à la signature"), "naît avec la mission : les étapes du devis, mois 1 = la date de signature, partagée dans l’espace du dirigeant", "");
@@ -33363,14 +33439,14 @@ function r5FicheRevuesHtml(c, lancee) {
   var L = (typeof revuesListe === "function" ? revuesListe() : []).filter(function (r) { return r && r.clientId === cid && (typeof revuesCadre !== "function" || revuesCadre(r) === "r5"); })
     .sort(function (a, b) { return String((b.mission && b.mission.date) || b.cree || "").localeCompare(String((a.mission && a.mission.date) || a.cree || "")); });
   if (!L.length && !lancee) return "";
-  var verse = function (r) { return (DB.risks || []).some(function (x) { return x && x.revueId === r.id; }) || (DB.recommendations || []).some(function (x) { return x && x.revueId === r.id; }); };
-  var aVerser = L.filter(function (r) { return !verse(r); }).length, m0 = L.length ? (L[0].mission || {}) : {};
-  var sous = L.length ? L.length + " revue" + (L.length > 1 ? "s" : "") + " · dernière : " + (m0.date ? frDate(m0.date) : "sans date") + (m0.site ? ", " + m0.site : "") + (aVerser ? " · " + aVerser + " à verser au diagnostic" : "")
+  var etat = function (r) { return typeof revuesEtat === "function" ? revuesEtat(r) : { statut: "a_faire", pct: 0, le: "" }; };   // à venir, à clôturer, clôturée
+  var aClore = L.filter(function (r) { var E = etat(r); return E.statut === "en_cours" && E.rempli; }).length, m0 = L.length ? (L[0].mission || {}) : {};
+  var sous = L.length ? L.length + " revue" + (L.length > 1 ? "s" : "") + " · dernière : " + (m0.date ? frDate(m0.date) : "sans date") + (m0.site ? ", " + m0.site : "") + (aClore ? " · " + aClore + " à clôturer" : "")
     : "aucune revue encore : elle se prépare ici, se remplit au téléphone";
   var corps = L.slice(0, 6).map(function (r) {
-    var m = r.mission || {}, b = null; try { b = M && M.bilanSite ? M.bilanSite(r) : null; } catch (e) { b = null; }
+    var m = r.mission || {}, b = null, E = etat(r); try { b = M && M.bilanSite ? M.bilanSite(r) : null; } catch (e) { b = null; }
     return '<div class="li" style="cursor:pointer" onclick="revuesAller(\'' + esc(r.id) + '\')" title="Ouvrir la revue"><span><b>' + esc(m.site || "Site à nommer") + '</b>' + (b && b.total ? ' <span class="muet">· ' + b.rens + ' / ' + b.total + ' points</span>' : '') + '</span>'
-      + '<span>' + (m.date ? frDate(m.date) + ' ' : '') + (verse(r) ? '<span class="badge b-green">versée</span>' : '<span class="badge b-grey">à verser</span>') + '</span></div>';
+      + '<span>' + (m.date ? frDate(m.date) + ' ' : '') + (E.le ? '<span class="badge b-green" title="Clôturée le ' + esc(frDate(E.le)) + '">clôturée</span>' : E.statut === "en_cours" && !E.rempli ? '<span class="badge b-amber" title="Visite passée, grille vide : à importer du téléphone, ou à redater">à remplir</span>' : E.statut === "en_cours" ? '<button class="cta sm" style="padding:2px 9px" onclick="event.stopPropagation();revuesCloturer(\'' + esc(r.id) + '\')" title="Verse ses risques et ses recommandations au diagnostic R5, puis la clôt">✓ Clôturer</button>' : '<span class="badge b-grey">à venir</span>') + '</span></div>';
   }).join("") + (L.length > 6 ? '<div class="li"><span class="muet">et ' + (L.length - 6) + ' autre' + (L.length - 6 > 1 ? 's' : '') + ' : « Tout voir »</span><span></span></div>' : '');
   var bt = '<button class="cta sm" onclick="revuesNouvelle(\'' + id + '\',\'r5\')">+ Nouvelle revue</button>'
     + (typeof provOuvrir === "function" ? '<button class="cta ghost sm" onclick="provOuvrir(\'' + id + '\')" title="Jours sur place hors Tana du mois, à ajouter à la facture">🚗 Province du mois</button>' : '')
@@ -33932,7 +34008,7 @@ function r5LancementCardHtml(cid) {
         dir && m.erreur ? '<button class="cta sm" onclick="r5Reprendre(\'' + esc(m.id) + '\')">↻ Reprendre</button>' : "")
       + (typeof r5MissionLigneHtml === "function" ? r5MissionLigneHtml(cid, m, mission, ligne, ok, att, non, dir) : "")
       + ligne("<b>4 · Espace du dirigeant</b>", c.routeAccess ? ok("feuille de route ouverte") : non("fermée"), c.routeAccess ? "décisions et responsables depuis son espace" : "s’ouvre à l’acceptation du devis", "")
-      + (typeof r5RouteLigneHtml === "function" ? r5RouteLigneHtml(cid, m, ligne, ok, att, non, dir) : "")   /* 19/12/2026 : la feuille de route, née à la signature */
+      + (typeof r5RouteDemarrageLigneHtml === "function" ? r5RouteDemarrageLigneHtml(cid, m, ligne, ok, att, non, dir) : "")   /* 19/12/2026 : la feuille de route, née à la signature */
       + '</div>' + (dir ? '<div style="margin-top:8px"><button class="cta ghost sm" onclick="r5LancementClore(\'' + esc(m.id) + '\')" title="Clore ce démarrage">Clore</button></div>' : '');
   }
   return '<div class="card a1-int" style="border-left:3px solid var(--gold)" id="r5-lancement-' + esc(cid) + '"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">🚀 Démarrage</h2><div class="msub" style="margin:2px 0 0">Gouvernance des risques — le client accepte, tout se lance : contrat, signature, mission, facturation, espace.</div></div><div>' + tete + '</div></div><div style="margin-top:8px">' + corps + '</div></div>';
