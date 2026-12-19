@@ -33104,7 +33104,10 @@ function r5RouteDessiner() {
     + '<datalist id="rr-qui">' + qui.map(function (q) { return '<option value="' + esc(q) + '">'; }).join("") + '</datalist>'
     + '<div class="modal-actions"><button class="cta ghost" onclick="r5RoutePdf()">🖨 Version PDF</button><button class="cta ghost" onclick="r5RouteLien()">🔗 Lien du client</button><button class="cta" onclick="r5RoutePublier()">📤 Publier dans l’espace dirigeant</button><button class="cta ghost" onclick="r5RouteFermer()">Fermer</button></div>';
   window.__routeDessin = true;   // un champ encore ouvert qui disparaît envoie son « change » : il est déjà lu, on ne relit pas l'ancienne fenêtre
-  try { openModal(h, "sheet"); } finally { window.__routeDessin = false; }
+  try {
+    var mc0 = document.getElementById("modal-content"); if (mc0 && mc0.querySelector(".rr-root")) mc0.innerHTML = "";   // la même fenêtre redessinée : son titre, épuré de ses pictos, ne se reconnaît plus, et « ← Retour » ramènerait sur une copie périmée d'elle-même
+    openModal(h, "sheet");
+  } finally { window.__routeDessin = false; }
   mc = document.getElementById("modal-content"); if (mc) mc.scrollTop = haut;
 }
 function r5RouteMoisSelect(V, id, v) {
