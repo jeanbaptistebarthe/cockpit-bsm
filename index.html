@@ -30454,8 +30454,10 @@ function provLignesFactureHtml(t, tc) {
    entrent tout seuls, détaillés en annexe), formations du mois en chiffres et en images (« on est ses yeux »), recommandations à
    valider, et « Ce que la mission vous rapporte » (pertes repérées, investissements, pertes évitées, ratio
    honoraires, où investir d'abord, plan par trimestre, dépenses à optimiser). Une section sans contenu ne s'imprime pas. */
-var RM_SECTIONS = [["synthese", "Synthèse du groupe"], ["secteurs", "Par secteur"], ["lieux", "Par lieu (sous-rapports)"], ["formations", "Formations du mois"], ["recos", "Recommandations à valider"], ["gains", "Ce que la mission vous rapporte"]];   /* JB, 17/12 : les jours de province regardent la comptabilité, pas la direction : hors rapport */
-function rmReglages(cid, mois) { var c = DB.clients.find(function (x) { return x.id === cid; }) || {}; c.rapportsMensuels = c.rapportsMensuels || {}; return c.rapportsMensuels[mois] = c.rapportsMensuels[mois] || { synthese: "", depenses: "", sections: RM_SECTIONS.map(function (s) { return s[0]; }), exclus: [] }; }
+var RM_SECTIONS = [["synthese", "Synthèse du groupe"], ["route", "Feuille de route de la mission"], ["secteurs", "Par secteur"], ["lieux", "Par lieu (sous-rapports)"], ["formations", "Formations du mois"], ["recos", "Recommandations à valider"], ["gains", "Ce que la mission vous rapporte"]];   /* JB, 17/12 : les jours de province regardent la comptabilité, pas la direction : hors rapport */
+function rmReglages(cid, mois) { var c = DB.clients.find(function (x) { return x.id === cid; }) || {}; c.rapportsMensuels = c.rapportsMensuels || {}; var R = c.rapportsMensuels[mois] = c.rapportsMensuels[mois] || { synthese: "", depenses: "", sections: RM_SECTIONS.map(function (s) { return s[0]; }), exclus: [], routeVu: 1 };
+  if (!R.routeVu) { R.routeVu = 1; if (Array.isArray(R.sections) && R.sections.indexOf("route") < 0) R.sections.splice(1, 0, "route"); }   /* 19/12/2026 : la feuille de route de la mission entre dans les rapports déjà réglés */
+  return R; }
 function rmMoisDe(mois) { var d = new Date(mois + "-15"), f = new Date(d.getFullYear(), d.getMonth() + 1, 0); return { debut: mois + "-01", fin: mois + "-" + String(f.getDate()).padStart(2, "0") }; }
 function rmTaux(b) { var t = b.c + b.p + b.n; return t ? Math.round((b.c + b.p * 0.5) / t * 100) : null; }
 function rmCouleur(p) { return p == null ? "#9CA3AF" : p >= 70 ? "#2F855A" : p >= 50 ? "#D97706" : "#C0392B"; }
@@ -30568,6 +30570,7 @@ function rmImprimer(cid, mois, silencieux) {
     + '<div style="background:#F3F6FA;border-radius:8px;padding:9px 12px;font-size:12px;margin-bottom:8px"><b>Ce mois-ci :</b> ' + esc(rmPhraseMois(D)) + '</div>';
   var brouillons = L.filter(function (l) { return !l.valide; });
   if (on("synthese") && String(R.synthese || "").trim()) h += rmH2(++n, "Synthèse du groupe") + String(R.synthese).split(/\n+/).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join("");
+  var RT = (on("route") && typeof r5RouteRapportHtml === "function") ? r5RouteRapportHtml(cid) : ""; if (RT) h += rmH2(++n, "Feuille de route de la mission") + RT;   /* 19/12/2026 */
   var secs = Object.keys(D.secteurs);
   if (on("secteurs") && secs.length) {
     h += rmH2(++n, "Par secteur") + '<div style="break-inside:avoid;page-break-inside:avoid">' + '<table class="rm-row" style="width:100%;border-collapse:collapse"><tr>' + secs.map(function (k) { var ls = D.secteurs[k], t = ls.filter(function (l) { return l.taux != null; }), moy = t.length ? Math.round(t.reduce(function (s, l) { return s + l.taux; }, 0) / t.length) : null; return '<td style="border:1px solid #E5E7EB;border-radius:8px;padding:8px 10px"><div style="font-size:10px;color:#6B7280">' + esc(k) + ' · ' + ls.length + ' lieu' + (ls.length > 1 ? "x" : "") + '</div>' + rmBarre(moy, 110) + '</td>'; }).join("") + '</tr></table><p style="font-size:10px;color:#6B7280">Taux de conformité moyen des lieux visités ce mois-ci (conforme = 1, partiel = ½).</p></div>';
@@ -30628,6 +30631,7 @@ function rmPremium(cid, mois) {
   var grille = function (a) { return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;max-width:860px;margin:0 auto">' + a.join("") + '</div>'; };
   var barre = function (lib, p, sous) { return '<div style="margin:10px 0;text-align:left"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13.5px"><span>' + lib + '</span><b style="white-space:nowrap">' + (p == null ? "—" : p + " %") + '</b></div><div style="height:9px;background:#EEE8DA;border-radius:6px;overflow:hidden;margin-top:4px"><div style="height:100%;width:' + (p || 0) + '%;background:' + rmCouleur(p) + '"></div></div>' + (sous ? '<div style="font-size:11px;color:#6B7280;margin-top:2px">' + sous + '</div>' : '') + '</div>'; };
   if (on("synthese") && String(R.synthese || "").trim()) screens.push({ eyebrow: "Ce mois-ci", title: "L’essentiel de " + provMoisLabel(mois), lead: esc(rmPhraseMois(D)), body: '<div style="max-width:760px;margin:0 auto;text-align:left;font-size:15px;line-height:1.7">' + String(R.synthese).split(/\n+/).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join("") + '</div>' });
+  var RS = (on("route") && typeof r5RouteEcranRapport === "function") ? r5RouteEcranRapport(cid) : null; if (RS) screens.push(RS);   /* 19/12/2026 */
   if ((on("secteurs") || on("lieux")) && L.length) {
     var secs = Object.keys(D.secteurs);
     screens.push({ eyebrow: "Vos sites", title: r5RapPlural(L.length, "lieu visité", "lieux visités") + " ce mois-ci", lead: "Le taux de conformité de chaque lieu : conforme compte pour 1, partiel pour ½. Le détail de chaque lieu est dans le rapport complet, plus bas.",
@@ -32806,6 +32810,503 @@ function r5RevisionsCardHtml(d) {   // sous la carte du devis : chaque révision
   });
   return h + '</div></div>';
 }
+/* ===== LA FEUILLE DE ROUTE DE LA MISSION (JB, 19/12/2026) =================================================================
+   JB, 19/12/2026 : « créer une feuille de route modifiable pour suivre le travail coté BSM et partager avec le client aussi » ;
+   « il faut qu'elle relie les recommandations proposées aussi ». Maquette 9_Feuille_de_route_mission_partagee, validée à 8 h 33.
+   1. Née du devis d'accompagnement accepté : ses étapes (description technique) deviennent les grandes lignes, avec des mois
+      indicatifs de la mission (mois 1 = le démarrage, comptés par trente jours comme l'échéancier). Tout se modifie à la main.
+   2. Elle se remplit toute seule : revues clientes, formations, rapports, comités et bilans s'y inscrivent et se cochent quand
+      ils sont faits ; les tâches d'une révision du devis arrivent avec leur mois et se cochent à leur remise.
+   3. Reliée aux recommandations : chaque recommandation validée par le client est une ligne, avec le responsable qu'il a désigné
+      et l'avancement qu'il déclare ; les autres restent « à décider ». BSM propose, le client décide.
+   4. Partagée sans le privé : le client voit l'avancement, les dates et ce qui attend son équipe (PDF, rapport mensuel, espace
+      dirigeant par l'onglet « MISSION ») ; jamais les jours 🔒, les notes internes ni les lignes sans 👁.
+   d.route = { creeLe, debutPrevu, etapes: [{ id, nom, de, a, etat ("" calculé | "en_cours" | "fait"), taches: [{ id, nom, de, a,
+   qui, statut (a_faire | en_cours | fait), pct, partage, interne, jours, joursFaits }] }], majLe, publieLe }. */
+var R5_ROUTE_MODELE = [[/information|siège|collecte/i, 1, 1], [/état des lieux|diagnostic/i, 1, 2], [/priorit/i, 2, 2], [/sensible/i, 2, 5], [/méthode|risque/i, 3, 6], [/amélior/i, 4, 12], [/autres sites|province|déploi/i, 6, 12], [/suivi|pilotage/i, 1, 12]];
+var R5_ROUTE_MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+var R5_ROUTE_MOIS_LONG = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+var R5_ROUTE_STATUTS = [["a_faire", "à faire"], ["en_cours", "en cours"], ["fait", "fait"]];
+function r5RouteDevis(cid) { var d = typeof r5DevisDe === "function" ? r5DevisDe(cid) : null; return d && d.accepteLe && d.type === "acc" ? d : null; }
+function r5RouteDu(d) { return Math.max(1, Math.min(36, Math.round(+d.dureeMois || 12))); }
+function r5RouteDebut(d) { return r5RevisionDebut(d) || String((d.route && d.route.debutPrevu) || d.accepteLe || "").slice(0, 10) || todayISO(); }
+function r5RouteMoisDe(d, iso) { iso = String(iso || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? devisJoursEntre(r5RouteDebut(d), iso) / 30 + 1 : null; }   // fractionnaire : 7,5 = mi-chemin du 7ᵉ mois
+function r5RouteMoisN(d, iso) { var x = r5RouteMoisDe(d, iso); return x == null ? null : Math.floor(x); }
+function r5RouteMoisYm(d, ym) { return /^\d{4}-\d{2}$/.test(String(ym || "")) ? r5RouteMoisN(d, ym + "-15") : null; }
+function r5RouteMoisIso(d, n) { return isoPlus(r5RouteDebut(d), 30 * (Math.max(1, +n || 1) - 1) + 15); }   // le milieu du mois n de la mission
+function r5RouteMoisNom(d, n, long) { var p = r5RouteMoisIso(d, n).split("-"); return (long ? R5_ROUTE_MOIS_LONG : R5_ROUTE_MOIS)[+p[1] - 1]; }
+function r5RouteJour(iso, long) { var p = String(iso || "").slice(0, 10).split("-"); return p.length === 3 && +p[1] ? (+p[2] === 1 ? "1er" : String(+p[2])) + " " + (long ? R5_ROUTE_MOIS_LONG : R5_ROUTE_MOIS)[+p[1] - 1] : ""; }
+function r5RouteQuand(d, de, a) {
+  de = +de || 0; a = Math.max(de, +a || de); if (!de) return "—";
+  var x = r5RouteMoisNom(d, de, true), y = r5RouteMoisNom(d, a, true), ya = r5RouteMoisIso(d, de).slice(0, 4), yb = r5RouteMoisIso(d, a).slice(0, 4);
+  if (a === de || y === x && ya === yb) return x;
+  return ya === yb ? x + " – " + y : x + " " + ya + " – " + y + " " + yb;
+}
+function r5RouteSorte(nom) {   // pour ranger les lignes qui se remplissent seules
+  var s = String(nom || "");
+  if (/suivi|pilotage/i.test(s)) return "suivi";
+  if (/amélior|procédure|\bformation/i.test(s)) return "amelio";   // « Informations du siège » n'est pas une formation
+  if (/autres sites|province|déploi/i.test(s)) return "autres";
+  if (/sensible/i.test(s)) return "sites";
+  if (/état des lieux|diagnostic/i.test(s)) return "etat";
+  if (/méthode|risque/i.test(s)) return "methode";
+  if (/priorit/i.test(s)) return "prio";
+  if (/information|siège|collecte/i.test(s)) return "siege";
+  return "";
+}
+function r5RouteNaitre(d) {   // les étapes du devis, avec leurs mois indicatifs (modèle sur douze mois, mis à l'échelle de la durée)
+  var du = r5RouteDu(d), E = (d.tech && Array.isArray(d.tech.etapes) && d.tech.etapes.length) ? d.tech.etapes : r5JourEtapesModele(d);
+  var n = E.filter(function (e) { return r5RouteSorte(e.nom) !== "suivi"; }).length || 1, i = 0;
+  var etapes = E.map(function (e) {
+    var nom = String(e.nom || "").trim() || "Étape", m = R5_ROUTE_MODELE.find(function (x) { return x[0].test(nom); }), de, a;
+    if (r5RouteSorte(nom) === "suivi") { de = 1; a = du; }
+    else if (m) { de = Math.max(1, Math.min(du, Math.round((m[1] - 1) * du / 12) + 1)); a = Math.max(de, Math.min(du, Math.round(m[2] * du / 12))); i++; }
+    else { de = Math.min(du, 1 + Math.floor(i * du / n)); a = Math.max(de, Math.min(du, Math.floor((i + 1) * du / n))); i++; }
+    return { id: "re-" + uid(), nom: nom, de: de, a: a, etat: "", taches: [] };
+  });
+  d.route = { v: 1, creeLe: todayISO(), etapes: etapes };
+  return d.route;
+}
+function r5Route(d) { return (d.route && Array.isArray(d.route.etapes)) ? d.route : r5RouteNaitre(d); }
+function r5RouteTachePct(t) { return t.statut === "fait" ? 100 : t.statut === "en_cours" ? Math.max(1, Math.min(99, +t.pct || 50)) : 0; }
+function r5RouteTemps(de, a, mc) { return mc == null ? 0 : Math.max(0, Math.min(100, Math.round((mc - de + 1) / (a - de + 1) * 100))); }
+function r5RouteCoteBsm(qui) { var q = String(qui || "").trim(); return !q || /\bBSM\b/i.test(q) || /^(JB|Jean-Baptiste)\b/i.test(q); }
+function r5RouteEvNom(t) { t = String(t || ""); return /comit/i.test(t) ? "comité" : /bilan/i.test(t) ? "bilan" : /restitution/i.test(t) ? "restitution" : /formation/i.test(t) ? "formation" : /revue|visite/i.test(t) ? "visite" : (t.length > 26 ? t.slice(0, 25) + "…" : t); }
+/* Tout ce que la feuille de route montre, calculé à la date du jour. opt.client : seulement ce qui est partagé avec le client. */
+function r5RouteVue(d, opt) {
+  opt = opt || {}; var client = !!opt.client, R = r5Route(d), du = r5RouteDu(d), c = r5JourClient(d), cid = d.clientId, auj = todayISO();
+  var mc = r5RouteMoisDe(d, auj), mn = mc == null ? 0 : Math.floor(mc), dans = function (m) { return m != null && m >= 1 && m <= du; };
+  var E = R.etapes.map(function (e, i) { return { e: e, i: i, n: i + 1, sorte: r5RouteSorte(e.nom), L: [], recos: [] }; });
+  var pour = function (sortes, m) {   // l'étape d'une ligne automatique : celle de la sorte voulue qui couvre le mois, sinon la première de la sorte
+    var k, y;
+    for (k = 0; k < sortes.length; k++) { y = E.find(function (x) { return x.sorte === sortes[k] && m != null && m >= x.e.de && m <= x.e.a; }); if (y) return y; }
+    for (k = 0; k < sortes.length; k++) { y = E.find(function (x) { return x.sorte === sortes[k]; }); if (y) return y; }
+    return E.find(function (x) { return x.sorte !== "suivi"; }) || E[0] || null;
+  };
+  E.forEach(function (x) {   // les tâches écrites à la main
+    (x.e.taches || []).forEach(function (t, j) {
+      var interne = !!t.interne, vu = !interne && t.partage !== false;   // non partagée : elle compte dans l'avancement, le client ne la voit jamais
+      var de = Math.max(1, Math.min(du, +t.de || x.e.de)), a = Math.max(de, Math.min(du, +t.a || de));
+      x.L.push({ type: interne ? "note" : "tache", t: t, j: j, nom: String(t.nom || ""), de: de, a: a, qui: String(t.qui || "BSM"), statut: t.statut || "a_faire", pct: r5RouteTachePct(t), vu: vu, jours: +t.jours || 0, joursFaits: +t.joursFaits || 0 });
+    });
+  });
+  (DB.revues || []).forEach(function (r) {   // les revues clientes
+    if (r.clientId !== cid || (typeof revuesCadre === "function" && revuesCadre(r) !== "r5")) return;
+    var dt = String((r.mission || {}).date || "").slice(0, 10), m = r5RouteMoisN(d, dt), y = dans(m) ? pour(["sites", "autres", "etat"], m) : null; if (!y) return;
+    var f = dt <= auj; y.L.push({ type: "revue", auto: true, nom: "Revue de " + ((r.mission || {}).site || "site"), site: (r.mission || {}).site || "", de: m, a: m, date: dt, qui: "BSM", statut: f ? "fait" : "a_faire", pct: f ? 100 : 0, vu: true, id: r.id });
+  });
+  (typeof formSessions === "function" ? formSessions() : []).forEach(function (s) {   // les formations
+    if (s.clientId !== cid || s.etat === "annulee") return;
+    var dt = String(s.date || "").slice(0, 10), m = r5RouteMoisN(d, dt), y = dans(m) ? pour(["amelio"], m) : null; if (!y) return;
+    var F = typeof formFiche === "function" ? formFiche(s.ficheId) : null, f = s.etat === "faite";
+    y.L.push({ type: "formation", auto: true, nom: "Formation" + (F && F.titre ? " : " + F.titre : "") + (s.site ? " · " + s.site : ""), de: m, a: m, date: dt, qui: "BSM", statut: f ? "fait" : "a_faire", pct: f ? 100 : 0, vu: true, id: s.id });
+  });
+  var yA = pour(["amelio"], null);   // les recommandations : validées (le plan d'action du client) et à décider
+  (DB.recommendations || []).forEach(function (r) {
+    if (!yA || r.clientId !== cid || r.status === "remplacee" || r.clientDecision === "refuse" || r.clientDecision === "differe") return;
+    var ok = clientAccepted(r.clientDecision) || r.status === "fait", dt = String(r.dateCible || "").slice(0, 10), m = r5RouteMoisN(d, dt);
+    var p = r.status === "fait" ? 100 : ok ? Math.max(0, Math.min(100, Math.round(+r.avancement || 0))) : 0;
+    yA.recos.push({ type: ok ? "reco" : "decider", auto: true, ref: r.ref || "", texte: String(r.texte || ""), nom: (r.ref ? r.ref + " · " : "") + String(r.texte || ""), de: dans(m) ? m : null, a: dans(m) ? m : null, date: dt,
+      qui: ok ? (String(r.responsable || "").trim() || "à désigner") : "Direction générale", statut: r.status === "fait" ? "fait" : !ok ? "decision" : p > 0 ? "en_cours" : "a_faire", pct: p, vu: true, id: r.id });
+  });
+  var yS = E.find(function (x) { return x.sorte === "suivi"; }) || null, EV = (DB.events || []).filter(function (e) { return e && e.clientId === cid && e.date && !/annul/i.test(String(e.status || "")); });
+  if (yS) {   // le suivi : rapports, comités, bilans
+    var S = { rapports: [], comites: [], bilans: [] }, RM = c.rapportsMensuels || {}, pas = d.rythme === "trimestriel" ? 3 : 1, m;
+    var evDans = function (re, m) { return EV.filter(function (e) { var k = r5RouteMoisN(d, e.date); return re.test(String(e.title || "")) && k != null && Math.abs(k - m) <= 1; }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); })[0] || null; };
+    for (m = pas; m <= du; m += pas) { var ym = r5RouteMoisIso(d, m).slice(0, 7), rr = RM[ym]; S.rapports.push({ m: m, ym: ym, fait: !!(rr && rr.envoyeLe), le: (rr && rr.envoyeLe) || "" }); }
+    var bil = r5JourBilan(d) ? [r5JourMi(d), du] : [du];
+    bil.forEach(function (m) { var ev = evDans(/bilan/i, m), dt = ev ? String(ev.date).slice(0, 10) : ""; S.bilans.push({ m: m, fin: m === du, fait: !!(dt && dt <= auj), date: dt }); });
+    var cp = { mensuel: 1, trimestriel: 3, semestriel: 6 }[d.comite || "trimestriel"] || 3;
+    for (m = cp; m <= du; m += cp) { if (bil.indexOf(m) >= 0) continue; var ev = evDans(/comit/i, m), dt = ev ? String(ev.date).slice(0, 10) : ""; S.comites.push({ m: m, fait: !!(dt && dt <= auj), date: dt }); }
+    yS.suivi = S;
+  }
+  var RV = (typeof r5Revisions === "function" ? r5Revisions(d) : []).filter(function (r) { return r.signeLe || !client; }).sort(function (a, b) { return a.n - b.n; }).map(function (r) {
+    var C = r5RevisionCalc(d, r), T = C.lignes.map(function (t) {   // les tâches ajoutées par une révision du devis
+      var m = r5RouteMoisYm(d, t.mois) || (r.signeLe ? r5RouteMoisN(d, r.signeLe) : mn) || 1; m = Math.max(1, Math.min(du, m));
+      var remise = (r.remises && r.remises[t.id]) || "", st = !r.signeLe ? "a_signer" : remise ? "fait" : mn >= m ? "en_cours" : "a_faire";
+      return { type: "ajout", nom: (t.qte > 1 ? t.qte + " × " : "") + t.nom, detail: String(t.detail || ""), de: m, a: m, statut: st, pct: remise ? 100 : st === "en_cours" ? 50 : 0, remise: remise, jours: (+t.jours || 0) * (t.qte || 1), id: t.id };
+    });
+    return { r: r, n: r.n, signe: !!r.signeLe, T: T, jours: C.jours };
+  }).filter(function (x) { return x.T.length || x.jours; });
+  E.forEach(function (x) {   // l'avancement d'une étape : ses lignes mesurables (sauf les recommandations, qui sont celles du client), sinon le temps écoulé
+    var mes = x.L.filter(function (l) { return l.type !== "note"; });
+    var p = x.e.etat === "fait" ? 100 : (x.sorte === "suivi" || !mes.length) ? r5RouteTemps(x.e.de, x.e.a, mc) : Math.round(mes.reduce(function (s, l) { return s + l.pct; }, 0) / mes.length);
+    if (x.e.etat === "en_cours") p = Math.min(p, 95);
+    x.pct = p;
+  });
+  var poids = 0, somme = 0; E.forEach(function (x) { var w = Math.max(1, x.e.a - x.e.de + 1); poids += w; somme += w * x.pct; });
+  var REC = yA ? yA.recos : [], val = REC.filter(function (l) { return l.type === "reco"; }), nb = function (st) { return val.filter(function (l) { return l.statut === st; }).length; };
+  var A = { validees: val.length, decider: REC.length - val.length, faites: nb("fait"), enCours: nb("en_cours"), aLancer: nb("a_faire"), pct: val.length ? Math.round(val.reduce(function (s, l) { return s + l.pct; }, 0) / val.length) : 0 };
+  var attend = []; E.forEach(function (x) { x.L.forEach(function (l) { if (l.type === "tache" && l.vu && l.statut !== "fait" && !r5RouteCoteBsm(l.qui)) attend.push(l); }); });
+  attend.sort(function (a, b) { return a.a - b.a; });
+  var ev = EV.filter(function (e) { return String(e.date).slice(0, 10) >= auj; }).sort(function (a, b) { return (String(a.date) + (a.time || "")).localeCompare(String(b.date) + (b.time || "")); })[0], rdv = null;
+  if (ev) rdv = { lib: r5RouteEvNom(ev.title), date: String(ev.date).slice(0, 10), court: r5RouteJour(ev.date), long: r5RouteJour(ev.date, true) };
+  else if (yS) { var P = yS.suivi.comites.map(function (x) { return { lib: "comité", m: x.m, fait: x.fait }; }).concat(yS.suivi.bilans.map(function (x) { return { lib: "bilan", m: x.m, fait: x.fait }; })).filter(function (x) { return !x.fait && x.m >= Math.max(1, mn); }).sort(function (a, b) { return a.m - b.m; })[0];
+    if (P) rdv = { lib: P.lib, mois: P.m, court: r5RouteMoisNom(d, P.m), long: r5RouteMoisNom(d, P.m, true) }; }
+  var jm = r5DevisAuJour(d) ? (+d.joursMois || 0) : null, charge = 0;
+  if (jm != null) (typeof r5Revisions === "function" ? r5Revisions(d) : []).filter(function (r) { return r.signeLe && r.jours && +r.jours.a > 0; }).sort(function (a, b) { return a.n - b.n; }).forEach(function (r) { if (mn >= +r.jours.aPartirDu) jm = +r.jours.a; });
+  E.forEach(function (x) { x.L.forEach(function (l) { if (l.type === "tache" && l.jours > 0 && mn >= l.de && mn <= l.a) charge += l.jours / (l.a - l.de + 1); }); });
+  RV.forEach(function (x) { if (x.signe) x.T.forEach(function (t) { if (t.de === mn) charge += t.jours; }); });
+  var y1 = r5RouteMoisIso(d, 1).slice(0, 4), y2 = r5RouteMoisIso(d, du).slice(0, 4);
+  return { d: d, c: c, R: R, du: du, mc: mc, mn: mn, E: E, yA: yA, yS: yS, RV: RV, pct: poids ? Math.round(somme / poids) : 0, A: A, attend: attend, rdv: rdv, jm: jm, charge: Math.round(charge * 2) / 2,
+    statut: mc == null || mc < 1 ? "a_venir" : mc >= du + 1 ? "terminee" : "en_cours", annee: y1 === y2 ? y1 : y1 + "–" + y2.slice(2), client: client, auj: auj };
+}
+function r5RouteCss() {
+  return '<style>.modal.sheet:has(.rr-root){width:min(1480px,98vw)}'
+    + '.rr-wrap{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}.rr-left{flex:1 1 640px;min-width:0}.rr-side{flex:0 0 330px;max-width:100%}@media(max-width:1180px){.rr-side{flex:1 1 100%}}'
+    + '.rr-kpis{display:flex;gap:10px;margin:2px 0 12px;flex-wrap:wrap}.rr-kpi{flex:1 1 140px;border:1px solid #E4E7EB;border-radius:12px;padding:9px 12px;background:#fff;break-inside:avoid}'
+    + '.rr-kpi .l{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#5E6B79;font-weight:600}.rr-kpi .v{font-size:19px;font-weight:600;color:#102A43;margin-top:2px;line-height:1.3}.rr-kpi .v small{font-size:12px;color:#5E6B79;font-weight:500}.rr-kpi.lk{background:#F6F7F9}'
+    + '.rr-g{display:grid;position:relative;border:1px solid #E4E7EB;border-radius:12px;overflow:hidden;background:#fff;grid-auto-rows:minmax(31px,auto);break-inside:avoid;page-break-inside:avoid}'
+    + '.rr-mh{font-size:10.5px;color:#5E6B79;text-transform:uppercase;letter-spacing:.04em;font-weight:600;padding:7px 0;text-align:center;border-bottom:1px solid #E4E7EB;background:#FAFBFC;white-space:nowrap;overflow:hidden}'
+    + '.rr-rl{padding:5px 10px;font-size:12.5px;border-bottom:1px solid #F1F2F4;display:flex;align-items:center;gap:6px;min-height:31px;background:#fff;min-width:0}.rr-rl b{color:#102A43;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rr-rl .pcx{margin-left:auto;font-size:11px;color:#5E6B79;white-space:nowrap}'
+    + '.rr-g-s .rr-rl{font-size:11.5px;padding:5px 8px}.rr-g-s .rr-mh{font-size:9.5px;letter-spacing:.02em}.rr-clic{cursor:pointer}.rr-rl.rr-clic:hover b{text-decoration:underline}.rr-cell{border-bottom:1px solid #F1F2F4;border-left:1px dashed #EEF0F3;min-height:31px}'
+    + '.rr-bar{height:15px;border-radius:8px;align-self:center;margin:0 3px;position:relative;z-index:1;box-sizing:border-box}.rr-dot{width:8px;height:8px;border-radius:50%;background:#102A43;align-self:center;justify-self:center;z-index:1;position:relative;box-sizing:border-box}.rr-dot.f{background:#fff;border:2px solid #102A43}'
+    + '.rr-star{align-self:center;justify-self:end;margin-right:5px;z-index:1;color:#B8913A;font-size:15px;position:relative;line-height:1}.rr-today{position:absolute;top:28px;bottom:0;width:2px;background:#C0392B;z-index:2}.rr-today span{position:absolute;top:4px;left:4px;font-size:10px;color:#C0392B;font-weight:700;white-space:nowrap;background:#fff;padding:0 3px;border-radius:4px}'
+    + '.rr-st{display:inline-block;border-radius:99px;padding:1px 8px;font-size:11px;font-weight:600;white-space:nowrap}.rr-s-f{background:#E6F2EE;color:#1F6B57}.rr-s-c{background:#F5EEDC;color:#8A6A22}.rr-s-a{background:#EEF0F3;color:#5E6B79}.rr-s-w{background:#FCEBE6;color:#B5523B}'
+    + '.rr-tag{display:inline-block;border-radius:6px;padding:0 6px;font-size:10.5px;font-weight:600;margin-left:6px;vertical-align:1px;white-space:nowrap}.rr-t-auto{background:#E8EEF5;color:#1F4E79}.rr-t-rev{background:#E6F2EE;color:#1F6B57}.rr-t-int{background:#F3F4F6;color:#5E6B79}.rr-t-dec{background:#FCEBE6;color:#B5523B}'
+    + '.rr-dt{margin-top:14px;border:1px solid #E4E7EB;border-radius:12px;overflow:hidden;background:#fff}.rr-dt .hd{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#FAFBFC;border-bottom:1px solid #E4E7EB;flex-wrap:wrap}.rr-dt .hd b{color:#102A43;font-size:14px}'
+    + '.rr-dt .ed{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid #F1F2F4;font-size:12px;color:#5E6B79}.rr-dt .ed input,.rr-dt .ed select,.rr-dt td input,.rr-dt td select{padding:4px 6px;font-size:12.5px;margin:0}'
+    + '.rr-dt table{width:100%;border-collapse:collapse}.rr-dt th{padding:6px 8px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#5E6B79;text-align:left;font-weight:600;border-bottom:1px solid #E4E7EB;white-space:nowrap}.rr-dt td{padding:5px 8px;font-size:12.5px;vertical-align:middle;border-bottom:1px solid #F4F5F7}.rr-dt tr.rr-auto td{color:#374151}.rr-dt .lk2{color:#6B7280;font-size:11.5px;white-space:nowrap}'
+    + '.rr-gbtn{display:inline-block;border:1px dashed #B8913A;color:#8A6A22;border-radius:10px;padding:5px 11px;font-size:12px;margin:9px 0 9px 12px;background:#fff;cursor:pointer;font-family:inherit}.rr-mini{border:1px solid #CBD2D9;background:#fff;border-radius:7px;padding:2px 7px;font-size:12px;cursor:pointer;color:#374151;font-family:inherit}'
+    + '.rr-cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#5E6B79;font-weight:600;margin:0 0 8px 4px}.rr-phone{border:9px solid #14181F;border-radius:38px;background:#F4F1EA;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.2)}'
+    + '.rr-ph-top{background:#102A43;color:#fff;padding:14px 16px 12px}.rr-ph-top .b{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#D9B968;font-weight:600}.rr-ph-top .n{font-family:"Cormorant Garamond",Georgia,serif;font-size:22px;margin-top:2px}.rr-ph-body{padding:2px 0 12px}.rr-ph-body .rr-pc{background:#fff;margin:10px 10px 0}'
+    + '.rr-pc{border:1px solid #E9E5DA;border-radius:12px;padding:11px 13px;break-inside:avoid;page-break-inside:avoid;background:#fff}.rr-pc .h{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#B8913A;font-weight:700}.rr-pc.wt{border-color:#F0C9BD;background:#FFF8F5}.rr-pc.wt .h{color:#B5523B}'
+    + '.rr-big{font-size:19px;font-weight:600;color:#102A43;margin-top:3px}.rr-pbar{height:8px;border-radius:8px;background:#EEF0F3;margin:7px 0 5px;overflow:hidden}.rr-pbar i{display:block;height:100%;background:#B8913A;border-radius:8px}.rr-sm{font-size:12px;color:#374151;line-height:1.5}'
+    + '.rr-li{display:flex;gap:9px;align-items:flex-start;padding:6px 0;border-bottom:1px solid #F1F2F4;font-size:12.5px;line-height:1.35}.rr-li:last-child{border-bottom:none}.rr-li .w{margin-left:auto;color:#5E6B79;font-size:11.5px;white-space:nowrap;padding-left:6px}'
+    + '.rr-ic{flex:none;width:18px;height:18px;border-radius:50%;font-size:11px;line-height:18px;text-align:center;margin-top:1px;box-sizing:border-box}.rr-ic.f{background:#102A43;color:#fff}.rr-ic.c{background:linear-gradient(90deg,#B8913A 50%,#F5EEDC 50%);border:1.5px solid #B8913A}.rr-ic.a{border:1.5px solid #AEB8C4}.rr-ic.r{background:#E6F2EE;color:#1F6B57;border:1.5px solid #1F6B57;line-height:15px}'
+    + '.rr-2col{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;align-items:start}.rr-2col>div{display:grid;gap:12px}@media(max-width:700px){.rr-2col{grid-template-columns:1fr}.rr-g-wrap{display:none}}.rr-note{font-size:11px;color:#6B7280;margin-top:10px}</style>';
+}
+function r5RouteStatutHtml(st, pct) {
+  if (st === "fait") return '<span class="rr-st rr-s-f">fait</span>';
+  if (st === "en_cours") return '<span class="rr-st rr-s-c">en cours' + (pct > 0 && pct < 100 ? " · " + pct + " %" : "") + '</span>';
+  if (st === "decision") return '<span class="rr-st rr-s-w">décision attendue</span>';
+  if (st === "a_signer") return '<span class="rr-st rr-s-w">révision à signer</span>';
+  return '<span class="rr-st rr-s-a">à faire</span>';
+}
+function r5RouteKpisHtml(V) {
+  var k = function (l, v, cl) { return '<div class="rr-kpi' + (cl ? " " + cl : "") + '"><div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; };
+  var mis = V.statut === "a_venir" ? 'à venir <small>démarrage le ' + esc(frDate(r5RouteDebut(V.d))) + '</small>' : V.statut === "terminee" ? 'terminée <small>' + V.du + ' mois</small>' : 'mois ' + V.mn + ' <small>sur ' + V.du + '</small>';
+  var rdv = V.rdv ? '<span style="font-size:15px">' + esc(V.rdv.lib) + ' · ' + esc(V.rdv.court) + '</span>' : '<small>à fixer</small>';
+  var h = k("Mission", mis) + k("Avancement", V.pct + " %") + k("Prochain rendez-vous", rdv) + k("Vos actions · recos", V.A.validees + ' <small>validée' + (V.A.validees > 1 ? "s" : "") + ' · ' + V.A.decider + ' à décider</small>');
+  if (!V.client && (V.jm != null || V.charge > 0)) h += k("🔒 Tes jours en " + r5RouteMoisNom(V.d, Math.max(1, Math.min(V.du, V.mn)), true), r5JourNbJ(V.charge) + (V.jm != null ? ' <small>/ ' + r5JourNbJ(V.jm) + ' j</small>' : ' <small>j</small>'), "lk");
+  return '<div class="rr-kpis">' + h + '</div>';
+}
+/* Le diagramme : étapes × mois de la mission. opt.sel : la ligne ouverte ; opt.statique : pas de clic (PDF, rapport, fiche). */
+function r5RouteGanttHtml(V, opt) {
+  opt = opt || {}; var d = V.d, du = V.du, lab = opt.lab || (V.client ? 170 : 230), sel = opt.sel || "", clic = !V.client && !opt.statique, row = 1;
+  var h = '<div class="rr-g' + (opt.statique ? ' rr-g-s' : '') + '" style="grid-template-columns:' + lab + 'px repeat(' + du + ',minmax(0,1fr));grid-template-rows:28px">'
+    + '<div class="rr-mh" style="grid-row:1;grid-column:1;text-align:left;padding-left:10px">' + esc(V.annee) + '</div>';
+  for (var m = 1; m <= du; m++) h += '<div class="rr-mh" style="grid-row:1;grid-column:' + (m + 1) + '" title="Mois ' + m + ' de la mission · ' + esc(r5RouteMoisNom(d, m, true) + ' ' + r5RouteMoisIso(d, m).slice(0, 4)) + '">' + esc(du > 14 ? r5RouteMoisNom(d, m).charAt(0) : r5RouteMoisNom(d, m)) + '</div>';   /* au-delà de 14 mois : l'initiale du mois, le nom complet au survol */
+  var ligne = function (num, coul, nom, droite, cle, barres) {
+    row++; var bg = cle && sel === cle ? ";background:#FBF8F1" : "", on = clic && cle ? ' onclick="r5RouteChoisir(\'' + cle + '\')"' : '';
+    var s = '<div class="rr-rl' + (on ? " rr-clic" : "") + '" style="grid-row:' + row + ';grid-column:1' + bg + '"' + on + '><span style="color:' + coul + ';font-weight:700">' + num + '</span><b title="' + esc(nom) + '">' + esc(nom) + '</b>' + (droite || "") + '</div>';
+    for (var k = 1; k <= du; k++) s += '<div class="rr-cell" style="grid-row:' + row + ';grid-column:' + (k + 1) + bg + '"></div>';
+    return s + barres(row, on);
+  };
+  var barre = function (r, de, a, style, titre, on) { return '<div class="rr-bar' + (on ? " rr-clic" : "") + '" style="grid-row:' + r + ';grid-column:' + (de + 1) + ' / ' + (a + 2) + ';' + style + '" title="' + esc(titre || "") + '"' + (on || "") + '></div>'; };
+  V.E.forEach(function (x) {
+    var cle = "e:" + x.e.id;
+    if (x.sorte === "suivi" && x.suivi) {
+      h += ligne(x.n + ".", "#B8913A", x.e.nom, "", cle, function (r) {
+        var s = "";
+        x.suivi.rapports.forEach(function (p) { s += '<div class="rr-dot' + (p.fait ? "" : " f") + '" style="grid-row:' + r + ';grid-column:' + (p.m + 1) + '" title="' + esc(p.fait ? "Rapport envoyé le " + frDate(p.le) : "Rapport " + (d.rythme === "trimestriel" ? "trimestriel" : "mensuel") + " prévu") + '"></div>'; });
+        x.suivi.bilans.forEach(function (b) { s += '<div class="rr-star" style="grid-row:' + r + ';grid-column:' + (b.m + 1) + (b.fait ? "" : ";opacity:.55") + '" title="' + esc((b.fin ? "Bilan de fin de mission" : "Bilan à mi-parcours") + (b.fait ? ", fait le " + frDate(b.date) : ", prévu")) + '">★</div>'; });
+        return s;
+      });
+    } else {
+      var st = x.pct >= 100 ? "background:#102A43" : x.pct > 0 ? "background:linear-gradient(90deg,#B8913A " + x.pct + "%,#EFE3C4 " + x.pct + "%)" : V.mc != null && V.mc >= x.e.de ? "background:#EFE3C4" : "background:#E9EDF2;border:1px dashed #AEB8C4";
+      h += ligne(x.n + ".", "#B8913A", x.e.nom, x.pct >= 100 ? '<span class="pcx" style="color:#1F6B57">✓</span>' : x.pct > 0 ? '<span class="pcx">' + x.pct + ' %</span>' : '', cle, function (r, on) { return barre(r, x.e.de, x.e.a, st, x.e.nom + " · " + r5RouteQuand(d, x.e.de, x.e.a) + " · " + (x.pct >= 100 ? "faite" : x.pct + " %"), on); });
+    }
+    if (x === V.yA && V.A.validees) {
+      var de = x.e.de, a = Math.max(x.e.a, x.recos.reduce(function (s, l) { return l.type === "reco" && l.a ? Math.max(s, l.a) : s; }, 0)); a = Math.min(du, a);
+      h += ligne("↳", "#1F4E79", "Vos actions · " + V.A.validees + " reco" + (V.A.validees > 1 ? "s" : ""), '<span class="pcx">' + V.A.pct + ' %</span>', cle, function (r, on) { return barre(r, de, a, "background:linear-gradient(90deg,#1F4E79 " + V.A.pct + "%,#D6E2EF " + V.A.pct + "%)", "Recommandations validées : " + V.A.faites + " faites, " + V.A.enCours + " en cours, " + V.A.aLancer + " à lancer", on); });
+    }
+  });
+  V.RV.forEach(function (x) {
+    if (!x.T.length) return;
+    h += ligne("+", "#1F6B57", "Révision " + x.n + (x.signe ? "" : " · à signer"), "", "rev:" + x.r.id, function (r, on) {
+      return x.T.map(function (t) {
+        var st = t.statut === "fait" ? "background:#1F6B57" : t.statut === "en_cours" ? "background:linear-gradient(90deg,#1F6B57 50%,#CFE6DE 50%)" : "background:#E6F2EE;border:1px dashed #1F6B57" + (x.signe ? "" : ";opacity:.6");
+        return barre(r, t.de, t.a, st, t.nom + (t.detail ? " · " + t.detail : "") + " · " + r5RouteQuand(d, t.de, t.a) + (t.remise ? " · remise le " + frDate(t.remise) : ""), on);
+      }).join("");
+    });
+  });
+  if (V.mc != null && V.mc >= 1 && V.mc <= du + 1) { var f = Math.min(1, (V.mc - 1) / du); h += '<div class="rr-today" style="left:calc(' + lab + 'px + (100% - ' + lab + 'px) * ' + f.toFixed(4) + ')"><span' + (f > 0.86 ? ' style="left:auto;right:5px"' : '') + '>aujourd’hui</span></div>'; }
+  return h + '</div>';
+}
+/* Ce que voit le client : la mission, les étapes, ce qui attend son équipe, ses actions. */
+function r5RouteClientBlocs(V, opt) {
+  opt = opt || {}; var d = V.d, max = opt.max || 0, li = function (ic, txt, w) { return '<div class="rr-li"><span class="rr-ic ' + ic + '">' + ({ f: "✓", r: "+" }[ic] || "") + '</span><span>' + txt + '</span><span class="w">' + (w || "") + '</span></div>'; };
+  var tete = V.statut === "a_venir" ? "Démarrage le " + frDate(r5RouteDebut(d)) : V.statut === "terminee" ? "Mission terminée · " + V.pct + " %" : "Mois " + V.mn + " sur " + V.du + " · " + V.pct + " %";
+  var bil = V.yS && V.yS.suivi ? V.yS.suivi.bilans.filter(function (b) { return b.fait; }).map(function (b) { return "✓ " + (b.fin ? "Bilan de fin de mission" : "Bilan à mi-parcours") + " fait le " + r5RouteJour(b.date, true); }) : [];
+  var mission = '<div class="rr-pc"><div class="h">La mission BSM</div><div class="rr-big">' + esc(tete) + '</div><div class="rr-pbar"><i style="width:' + V.pct + '%"></i></div><div class="rr-sm">'
+    + bil.map(esc).concat(V.rdv ? ["Prochain rendez-vous : " + esc(V.rdv.lib) + ", " + esc(V.rdv.long)] : []).join("<br>") + '</div></div>';
+  var et = V.E.filter(function (x) { return x.sorte !== "suivi"; }).map(function (x) {
+    var proch = x.L.filter(function (l) { return l.type === "revue" && l.statut !== "fait"; }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); })[0];
+    var nom = esc(x.e.nom) + (x.pct > 0 && x.pct < 100 && proch && proch.site ? " · prochaine revue : " + esc(proch.site) : "");
+    return x.pct >= 100 ? li("f", nom, esc(r5RouteMoisNom(d, x.e.a))) : x.pct > 0 ? li("c", nom, x.pct + " %") : li("a", nom, esc(r5RouteMoisNom(d, x.e.de)));
+  });
+  V.RV.forEach(function (x) { if (x.signe) x.T.forEach(function (t) { var nom = esc(t.nom) + (t.detail ? " : " + esc(t.detail) : ""); et.push(t.statut === "fait" ? li("f", nom, "remise") : t.statut === "en_cours" ? li("c", nom, esc(r5RouteMoisNom(d, t.de))) : li("r", nom, esc(r5RouteMoisNom(d, t.de)))); }); });
+  var etapes = '<div class="rr-pc"><div class="h">Les étapes</div>' + et.join("") + '</div>';
+  var attend = V.attend.length ? '<div class="rr-pc wt"><div class="h">Attend votre équipe</div>' + V.attend.slice(0, max || 99).map(function (l) { return li("a", esc(l.nom) + (l.qui ? ' · <span style="color:#5E6B79">' + esc(l.qui) + '</span>' : ""), esc(r5RouteMoisNom(d, l.a))); }).join("") + '</div>' : "";
+  var actions = "";
+  if (V.A.validees || V.A.decider) {
+    var R = (V.yA ? V.yA.recos : []).filter(function (l) { return l.type === "reco"; }).slice().sort(function (a, b) { var o = { en_cours: 0, a_faire: 1, fait: 2 }; return (o[a.statut] - o[b.statut]) || (b.pct - a.pct); });
+    var L = max ? R.slice(0, max) : R;
+    actions = '<div class="rr-pc"><div class="h">Vos actions · recommandations validées</div>'
+      + (V.A.validees ? '<div class="rr-sm" style="margin-top:4px;font-size:12.5px">' + V.A.validees + ' validée' + (V.A.validees > 1 ? "s" : "") + ' · ' + V.A.faites + ' faite' + (V.A.faites > 1 ? "s" : "") + ', ' + V.A.enCours + ' en cours, ' + V.A.aLancer + ' à lancer</div><div class="rr-pbar"><i style="width:' + V.A.pct + '%;background:#1F4E79"></i></div>'
+        + L.map(function (l) { return li(l.statut === "fait" ? "f" : l.statut === "en_cours" ? "c" : "a", esc(l.texte || l.nom) + (l.qui && l.qui !== "à désigner" ? ' · <span style="color:#5E6B79">' + esc(l.qui) + '</span>' : ""), l.statut === "fait" ? "fait" : l.statut === "en_cours" ? l.pct + " %" : (l.a ? esc(r5RouteMoisNom(d, l.a)) : "")); }).join("")
+        + (R.length > L.length ? '<div class="rr-sm" style="margin-top:4px">et ' + (R.length - L.length) + ' autre' + (R.length - L.length > 1 ? "s" : "") + '</div>' : "") : '<div class="rr-sm" style="margin-top:4px">Aucune recommandation validée pour l’instant.</div>')
+      + (V.A.decider ? '<div style="font-size:12.5px;color:#102A43;font-weight:600;margin-top:8px">' + (V.A.decider > 1 ? V.A.decider + " recommandations attendent votre décision" : "1 recommandation attend votre décision") + ' ›</div>' : "") + '</div>';
+  }
+  return { mission: mission, etapes: etapes, attend: attend, actions: actions };
+}
+function r5RouteClientColonnesHtml(V) { var B = r5RouteClientBlocs(V); return '<div class="rr-2col"><div>' + B.mission + B.etapes + '</div><div>' + (B.attend || "") + (B.actions || "") + '</div></div>'; }
+function r5RouteDocBody(V) {
+  return r5RouteCss() + r5RouteKpisHtml(V) + '<div class="rr-g-wrap">' + r5RouteGanttHtml(V, { lab: 190, statique: true }) + '</div>' + r5RouteClientColonnesHtml(V)
+    + '<p class="rr-note">Les mois sont indicatifs : ils suivent vos priorités. ✓ fait · ★ bilan. État au ' + esc(frLong(V.auj)) + '.</p>';
+}
+function r5RouteDoc(d) {
+  var V = r5RouteVue(d, { client: true }), c = V.c;
+  return docChrome(r5RouteDocBody(V), { title: "Feuille de route de la mission — " + (c.company || ""), famille: "r5", typeLabel: "Feuille de route", ref: d.ref || "", date: frLong(todayISO()), clientName: c.company || "",
+    clientContact: (typeof docClientSignataire === "function") ? docClientSignataire(c) : (c.contactName || ""), clientEmail: c.contactEmail || "", objet: "Feuille de route de la mission — Accompagnement R5" + (V.statut === "en_cours" ? ", mois " + V.mn + " sur " + V.du : ""), marges: "12mm 14mm", piedCourt: true, serre: true });
+}
+/* Le rapport mensuel : la section « Feuille de route de la mission » (PDF d'archive) et son écran (rapport interactif). */
+function r5RouteRapportHtml(cid) { var d = r5RouteDevis(cid); if (!d) return ""; var V = r5RouteVue(d, { client: true }); return r5RouteCss() + r5RouteKpisHtml(V) + '<div class="rr-g-wrap">' + r5RouteGanttHtml(V, { lab: 185, statique: true }) + '</div>' + r5RouteClientColonnesHtml(V); }
+function r5RouteEcranRapport(cid) {
+  var d = r5RouteDevis(cid); if (!d) return null; var V = r5RouteVue(d, { client: true });
+  return { eyebrow: "La mission", title: V.statut === "en_cours" ? "Mois " + V.mn + " sur " + V.du + " · " + V.pct + " % de la feuille de route" : V.statut === "a_venir" ? "La feuille de route de la mission" : "Mission terminée · " + V.pct + " %",
+    lead: "Où en est la mission, ce qui attend votre équipe, et l’avancement de vos actions.", body: '<div style="max-width:900px;margin:0 auto;text-align:left">' + r5RouteCss() + '<div class="rr-g-wrap">' + r5RouteGanttHtml(V, { lab: 205, statique: true }) + '</div>' + r5RouteClientColonnesHtml(V) + '</div>' };
+}
+/* ---------- la fenêtre : diagramme, étape ouverte, ce que voit le client ---------- */
+function r5RouteOuvrir(cid, sel) {
+  var d = r5RouteDevis(cid); if (!d) { toast("La feuille de route naît du devis d’accompagnement accepté : accepte d’abord le devis."); return; }
+  var neuve = !(d.route && Array.isArray(d.route.etapes)); r5Route(d); if (neuve) save();
+  var W = window.__route; window.__route = { cid: cid, devisId: d.id, sel: sel || (W && W.cid === cid ? W.sel : "") || "" };
+  r5RouteDessiner();
+}
+function r5RouteDessiner() {
+  var S = window.__route, d = S && r5DevisParId(S.devisId); if (!d) return;
+  var V = r5RouteVue(d), CV = r5RouteVue(d, { client: true }), c = V.c;
+  if (!S.sel || (/^e:/.test(S.sel) && !V.E.some(function (x) { return "e:" + x.e.id === S.sel; })) || (/^rev:/.test(S.sel) && !V.RV.some(function (x) { return "rev:" + x.r.id === S.sel; }))) {
+    var x = V.E.find(function (y) { return y.sorte !== "suivi" && y.pct > 0 && y.pct < 100; }) || V.E.find(function (y) { return y.sorte !== "suivi" && y.pct < 100; }) || V.E[0]; S.sel = x ? "e:" + x.e.id : "";
+  }
+  var mc = document.getElementById("modal-content"), haut = mc ? mc.scrollTop : 0, debut = r5RevisionDebut(d), B = r5RouteClientBlocs(CV, { max: 4 });
+  var qui = ["BSM", c.company || "", "Direction générale"].concat((c.responsables || []).map(function (k) { return [k.name, k.fonction].filter(Boolean).join(" · "); }))
+    .concat((DB.recommendations || []).filter(function (r) { return r.clientId === c.id && r.responsable; }).map(function (r) { return r.responsable; }))
+    .filter(function (q, i, a) { return q && a.indexOf(q) === i; });
+  var h = '<span class="close" onclick="r5RouteFermer()">✕</span><h2>🗺️ Feuille de route de la mission · ' + esc(c.company || "") + '</h2>'
+    + '<div class="msub">Née du devis ' + esc(d.ref || "") + ', accepté le ' + frDate(d.accepteLe) + '. ' + (debut ? 'Mois 1 = le ' + frDate(debut) + ', démarrage de la mission.' : 'Démarrage prévu le <input type="date" id="rr-debut" value="' + esc(r5RouteDebut(d)) + '" onchange="r5RouteMaj()" style="width:auto;display:inline-block;padding:2px 6px;margin:0"> en attendant la signature du contrat.')
+    + ' Ce qui porte 👁 est partagé avec le client ; jamais tes jours 🔒 ni tes notes internes. ' + (d.route.publieLe ? 'Publiée dans l’espace dirigeant le ' + frDate(d.route.publieLe) + '.' : 'Pas encore publiée dans l’espace dirigeant.') + '</div>'
+    + r5RouteCss() + '<div class="rr-root"><div class="rr-wrap"><div class="rr-left"><div id="rr-kpis-box">' + r5RouteKpisHtml(V) + '</div><div style="overflow-x:auto"><div id="rr-gantt-box" style="min-width:760px">' + r5RouteGanttHtml(V, { sel: S.sel }) + '</div></div>' + r5RoutePanneauHtml(V, S) + '</div>'
+    + '<div class="rr-side"><div class="rr-cap">Ce que voit le client · espace dirigeant</div><div class="rr-phone"><div class="rr-ph-top"><div class="b">Espace dirigeant</div><div class="n">' + esc(c.company || "") + '</div></div><div class="rr-ph-body" id="rr-ph-box">' + B.mission + B.etapes + B.attend + B.actions + '</div></div>'
+    + '<div class="hint" style="margin:8px 4px 0">Le même contenu part dans la version PDF et dans le rapport mensuel ; l’espace dirigeant le reçoit à la publication.</div></div></div></div>'
+    + '<datalist id="rr-qui">' + qui.map(function (q) { return '<option value="' + esc(q) + '">'; }).join("") + '</datalist>'
+    + '<div class="modal-actions"><button class="cta ghost" onclick="r5RoutePdf()">🖨 Version PDF</button><button class="cta ghost" onclick="r5RouteLien()">🔗 Lien du client</button><button class="cta" onclick="r5RoutePublier()">📤 Publier dans l’espace dirigeant</button><button class="cta ghost" onclick="r5RouteFermer()">Fermer</button></div>';
+  window.__routeDessin = true;   // un champ encore ouvert qui disparaît envoie son « change » : il est déjà lu, on ne relit pas l'ancienne fenêtre
+  try { openModal(h, "sheet"); } finally { window.__routeDessin = false; }
+  mc = document.getElementById("modal-content"); if (mc) mc.scrollTop = haut;
+}
+function r5RouteMoisSelect(V, id, v) {
+  var s = '<select id="' + id + '" onchange="r5RouteMaj()" style="width:auto;display:inline-block">';
+  for (var m = 1; m <= V.du; m++) s += '<option value="' + m + '"' + (m === +v ? " selected" : "") + '>' + esc(r5RouteMoisNom(V.d, m)) + (V.du > 12 ? " " + r5RouteMoisIso(V.d, m).slice(2, 4) : "") + '</option>';
+  return s + '</select>';
+}
+function r5RoutePanneauTete(x) {
+  var nbT = x.L.filter(function (l) { return l.type === "tache"; }).length, nbA = x.L.filter(function (l) { return l.auto; }).length, nbR = x.recos.length, cote = x.L.filter(function (l) { return l.type === "tache" && !r5RouteCoteBsm(l.qui); }).length;
+  var etat = x.pct >= 100 ? '<span class="rr-st rr-s-f">faite</span>' : x.pct > 0 ? '<span class="rr-st rr-s-c">en cours · ' + x.pct + ' %</span>' : '<span class="rr-st rr-s-a">à venir</span>';
+  var compte = [nbT ? nbT + " tâche" + (nbT > 1 ? "s" : "") + (cote ? " (dont " + cote + " côté client)" : "") : "", nbA ? nbA + " ligne" + (nbA > 1 ? "s automatiques" : " automatique") : "", nbR ? nbR + " recommandation" + (nbR > 1 ? "s" : "") : ""].filter(Boolean).join(" · ");
+  return '<span style="color:#B8913A;font-weight:700">' + x.n + '.</span><b>' + esc(x.e.nom) + '</b>' + etat + '<span class="muet" style="font-size:12px">' + esc(compte || "aucune tâche pour l’instant") + '</span>';
+}
+function r5RoutePanneauHtml(V, S) {
+  var d = V.d, sel = S.sel || "";
+  if (/^rev:/.test(sel)) return r5RoutePanneauRevHtml(V, sel.slice(4));
+  var x = V.E.find(function (y) { return "e:" + y.e.id === sel; }); if (!x) return "";
+  var e = x.e; S.eid = e.id;
+  var h = '<div class="rr-dt"><div class="hd"><span id="rr-dt-tete" style="display:contents">' + r5RoutePanneauTete(x) + '</span><span class="muet" style="margin-left:auto;font-size:12px">ligne ouverte</span></div>'
+    + '<div class="ed">Étape <input id="rr-e-nom" value="' + esc(e.nom) + '" onchange="r5RouteMaj()" style="width:220px;display:inline-block"> de ' + r5RouteMoisSelect(V, "rr-e-de", e.de) + ' à ' + r5RouteMoisSelect(V, "rr-e-a", e.a)
+    + ' <select id="rr-e-etat" onchange="r5RouteMaj()" style="width:auto;display:inline-block" title="Calculé : d’après ses tâches, sinon le temps écoulé"><option value=""' + (!e.etat ? " selected" : "") + '>avancement calculé</option><option value="en_cours"' + (e.etat === "en_cours" ? " selected" : "") + '>en cours</option><option value="fait"' + (e.etat === "fait" ? " selected" : "") + '>faite</option></select>'
+    + '<span style="margin-left:auto;display:flex;gap:4px"><button type="button" class="rr-mini" title="Monter l’étape" onclick="r5RouteEtape(\'haut\')">↑</button><button type="button" class="rr-mini" title="Descendre l’étape" onclick="r5RouteEtape(\'bas\')">↓</button><button type="button" class="rr-mini" title="Supprimer l’étape" onclick="r5RouteEtape(\'suppr\')">🗑</button><button type="button" class="rr-mini" onclick="r5RouteEtape(\'ajout\')">+ Étape</button></span></div>';
+  var rows = "";
+  x.L.forEach(function (l) {
+    if (l.type === "tache" || l.type === "note") {
+      var j = l.j, t = l.t, note = l.type === "note";
+      rows += '<tr><td style="width:26px;white-space:nowrap"><button type="button" class="rr-mini" style="padding:0 4px" title="Monter" onclick="r5RouteTache(\'haut\',' + j + ')">↑</button></td>'
+        + '<td style="min-width:230px"><input id="rr-t-nom-' + j + '" value="' + esc(t.nom || "") + '" placeholder="' + (note ? "Note pour toi seul" : "La tâche") + '" onchange="r5RouteMaj()" title="' + esc(t.nom || "") + '"' + (note ? ' style="color:#5E6B79"' : '') + '>' + (note ? '<span class="rr-tag rr-t-int" style="margin:3px 0 0">note interne</span>' : '') + '</td>'
+        + '<td style="white-space:nowrap">' + r5RouteMoisSelect(V, "rr-t-de-" + j, l.de) + '–' + r5RouteMoisSelect(V, "rr-t-a-" + j, l.a) + '</td>'
+        + '<td style="width:150px"><input id="rr-t-qui-' + j + '" list="rr-qui" value="' + esc(t.qui || "BSM") + '" onchange="r5RouteMaj()" style="width:150px"></td>'
+        + '<td style="white-space:nowrap"><select id="rr-t-st-' + j + '" onchange="r5RouteMaj()" style="width:auto;display:inline-block">' + R5_ROUTE_STATUTS.map(function (s) { return '<option value="' + s[0] + '"' + ((t.statut || "a_faire") === s[0] ? " selected" : "") + '>' + s[1] + '</option>'; }).join("") + '</select>'
+        + ' <span id="rr-t-pctw-' + j + '"' + (t.statut === "en_cours" ? '' : ' style="display:none"') + '><input type="number" id="rr-t-pct-' + j + '" min="1" max="99" value="' + (+t.pct || 50) + '" onchange="r5RouteMaj()" style="width:54px;display:inline-block" title="Avancement, en %">%</span></td>'
+        + '<td style="text-align:center"><input type="checkbox" id="rr-t-vu-' + j + '" style="width:auto;margin:0"' + (!note && t.partage !== false ? " checked" : "") + (note ? " disabled" : "") + ' onchange="r5RouteMaj()" title="' + (note ? "Une note interne n’est jamais partagée" : "Partagée avec le client") + '"></td>'
+        + '<td style="white-space:nowrap">' + (note ? '<span class="lk2">—</span>' : '<input type="number" id="rr-t-jf-' + j + '" min="0" step="0.5" value="' + (+t.joursFaits || 0) + '" onchange="r5RouteMaj()" style="width:50px;display:inline-block" title="🔒 Jours passés"> / <input type="number" id="rr-t-jp-' + j + '" min="0" step="0.5" value="' + (+t.jours || 0) + '" onchange="r5RouteMaj()" style="width:50px;display:inline-block" title="🔒 Jours prévus">') + '</td>'
+        + '<td style="white-space:nowrap;width:56px"><button type="button" class="rr-mini" style="padding:0 4px" title="Descendre" onclick="r5RouteTache(\'bas\',' + j + ')">↓</button> <button type="button" class="iconbtn del" title="Retirer la tâche" onclick="r5RouteTache(\'suppr\',' + j + ')">✕</button></td></tr>';
+    } else {
+      var tag = { revue: "revue cliente", formation: "formation" }[l.type] || "";
+      rows += '<tr class="rr-auto"><td></td><td><b style="font-weight:600">' + esc(l.nom) + '</b><span class="rr-tag rr-t-auto">' + tag + '</span></td><td style="white-space:nowrap">' + esc(r5RouteJour(l.date, true)) + '</td><td>' + esc(l.qui) + '</td><td>' + r5RouteStatutHtml(l.statut, l.pct) + '</td><td style="text-align:center">👁</td><td class="lk2">—</td><td></td></tr>';
+    }
+  });
+  if (x.suivi) {
+    var S2 = x.suivi, nf = S2.rapports.filter(function (p) { return p.fait; }).length;
+    rows += '<tr class="rr-auto"><td></td><td><b style="font-weight:600">Rapports ' + (d.rythme === "trimestriel" ? "trimestriels" : "mensuels") + '</b><span class="rr-tag rr-t-auto">automatique</span></td><td>' + esc(r5RouteQuand(d, 1, V.du)) + '</td><td>BSM</td><td><span class="rr-st ' + (nf ? "rr-s-c" : "rr-s-a") + '">' + nf + ' envoyé' + (nf > 1 ? "s" : "") + ' sur ' + S2.rapports.length + '</span></td><td style="text-align:center">👁</td><td class="lk2">—</td><td></td></tr>';
+    S2.comites.concat(S2.bilans).sort(function (a, b) { return a.m - b.m; }).forEach(function (p) {
+      var nom = p.fin != null ? (p.fin ? "Bilan de fin de mission" : "Bilan à mi-parcours") : "Comité de suivi";
+      rows += '<tr class="rr-auto"><td></td><td><b style="font-weight:600">' + nom + '</b><span class="rr-tag rr-t-auto">' + (p.fin != null ? "bilan" : "comité") + '</span></td><td style="white-space:nowrap">' + esc(p.date ? r5RouteJour(p.date, true) : r5RouteMoisNom(d, p.m, true)) + '</td><td>BSM · direction</td><td>' + r5RouteStatutHtml(p.fait ? "fait" : "a_faire", 0) + '</td><td style="text-align:center">👁</td><td class="lk2">—</td><td></td></tr>';
+    });
+  }
+  x.recos.forEach(function (l) {
+    rows += '<tr class="rr-auto"><td></td><td><b style="font-weight:600">' + esc(l.nom) + '</b><span class="rr-tag ' + (l.type === "reco" ? "rr-t-auto" : "rr-t-dec") + '">' + (l.type === "reco" ? "recommandation validée" : "à décider") + '</span></td><td style="white-space:nowrap">' + (l.a ? esc(r5RouteMoisNom(d, l.a, true)) : "—") + '</td><td>' + esc(l.qui) + '</td><td>' + r5RouteStatutHtml(l.statut, l.pct) + '</td><td style="text-align:center">👁</td><td class="lk2">—</td><td></td></tr>';
+  });
+  h += '<div style="overflow-x:auto"><table style="min-width:880px"><thead><tr><th></th><th>Tâche</th><th>Quand</th><th>Qui</th><th>Statut</th><th style="text-align:center">👁 Client</th><th>🔒 Jours</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="8" class="muet" style="padding:10px 12px">Rien encore : ajoute une tâche, ou laisse les revues, formations et recommandations s’y inscrire.</td></tr>') + '</tbody></table></div>'
+    + '<button type="button" class="rr-gbtn" onclick="r5RouteTache(\'ajout\')">+ Ajouter une tâche</button><button type="button" class="rr-gbtn" onclick="r5RouteTache(\'note\')">+ Note interne</button>'
+    + (r5DevisAuJour(d) ? '<button type="button" class="rr-gbtn" onclick="r5RouteOption()" title="Une tâche en plus de la mission : une révision du devis, au prix de la grille des forfaits">+ Tâche en option (révision du devis)</button>' : '')
+    + (x === V.yA ? '<div class="hint" style="margin:0 12px 10px">Les recommandations suivent les décisions du client et l’avancement déclaré par ses responsables : elles se changent depuis Recommandations.</div>' : '') + '</div>';
+  return h;
+}
+function r5RoutePanneauRevHtml(V, revId) {
+  var x = V.RV.find(function (y) { return y.r.id === revId; }); if (!x) return "";
+  var d = V.d, r = x.r, a = "'" + esc(d.id) + "','" + esc(r.id) + "'";
+  var rows = x.T.map(function (t) {
+    return '<tr><td><b style="font-weight:600">' + esc(t.nom) + '</b>' + (t.detail ? '<div class="muet" style="font-size:11.5px">' + esc(t.detail) + '</div>' : '') + '</td><td style="white-space:nowrap">' + esc(r5RouteMoisNom(d, t.de, true)) + '</td><td>BSM</td><td>' + (t.remise ? '<span class="rr-st rr-s-f">remise le ' + frDate(t.remise) + '</span>' : r5RouteStatutHtml(t.statut, 0)) + '</td><td style="text-align:center">👁</td><td class="lk2">' + r5JourNbJ(t.jours) + '</td>'
+      + '<td style="white-space:nowrap">' + (x.signe && !t.remise ? '<button type="button" class="cta sm" onclick="r5RouteRemise(' + a + ',\'' + esc(t.id) + '\')" title="La tâche est remise au client : son solde part en facture">✓ Remise</button>' : '') + '</td></tr>';
+  }).join("");
+  return '<div class="rr-dt"><div class="hd"><span style="color:#1F6B57;font-weight:700">+</span><b>Révision ' + x.n + ' du devis</b>' + (x.signe ? '<span class="rr-st rr-s-f">signée le ' + frDate(r.signeLe) + '</span>' : '<span class="rr-st rr-s-w">à signer</span>') + '<span class="muet" style="font-size:12px">' + esc(typeof r5RevisionResume === "function" ? r5RevisionResume(d, r) : "") + '</span></div>'
+    + '<div style="overflow-x:auto"><table style="min-width:760px"><thead><tr><th>Tâche ajoutée</th><th>Quand</th><th>Qui</th><th>Statut</th><th style="text-align:center">👁 Client</th><th>🔒 Jours</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+    + '<div class="hint" style="margin:8px 12px 10px">' + (x.signe ? "Signée : chaque tâche se coche à sa remise, et son solde part en facture." : "Pas encore signée : le client ne la voit pas. Le mois de chaque tâche se change dans la révision.") + '</div>'
+    + (x.signe ? '' : '<button type="button" class="rr-gbtn" onclick="r5RevisionOuvrir(' + a + ')">✎ Ouvrir la révision</button>') + '</div>';
+}
+/* ---------- les gestes : tout s'enregistre au fil de la saisie ---------- */
+function r5RouteLire() {
+  var S = window.__route, d = S && r5DevisParId(S.devisId); if (!d || !d.route) return null;
+  var R = d.route, du = r5RouteDu(d), g = function (id) { return document.getElementById(id); }, n = function (id, v) { var e = g(id); return e ? Math.max(0, +String(e.value).replace(",", ".") || 0) : v; };
+  var deb = g("rr-debut"); if (deb && /^\d{4}-\d{2}-\d{2}$/.test(deb.value)) R.debutPrevu = deb.value;
+  var e = R.etapes.find(function (x) { return x.id === S.eid; });
+  if (e && g("rr-e-nom")) {
+    var nom = String(g("rr-e-nom").value || "").trim(); if (nom) e.nom = nom;
+    e.de = Math.max(1, Math.min(du, +g("rr-e-de").value || e.de)); e.a = Math.max(e.de, Math.min(du, +g("rr-e-a").value || e.a)); e.etat = g("rr-e-etat").value || "";
+    (e.taches || []).forEach(function (t, j) {
+      if (!g("rr-t-nom-" + j)) return;
+      t.nom = String(g("rr-t-nom-" + j).value || ""); t.de = Math.max(1, Math.min(du, +g("rr-t-de-" + j).value || e.de)); t.a = Math.max(t.de, Math.min(du, +g("rr-t-a-" + j).value || t.de));
+      t.qui = String(g("rr-t-qui-" + j).value || "").trim(); t.statut = g("rr-t-st-" + j).value || "a_faire";
+      if (t.statut === "en_cours" && g("rr-t-pct-" + j)) t.pct = Math.max(1, Math.min(99, n("rr-t-pct-" + j, t.pct) || 50));
+      if (!t.interne && g("rr-t-vu-" + j)) t.partage = !!g("rr-t-vu-" + j).checked;
+      if (g("rr-t-jf-" + j)) { t.joursFaits = n("rr-t-jf-" + j, t.joursFaits); t.jours = n("rr-t-jp-" + j, t.jours); }
+    });
+  }
+  return R;
+}
+function r5RouteGarder() { var S = window.__route, d = S && r5DevisParId(S.devisId); if (d && d.route) { d.route.majLe = new Date().toISOString(); save(); } return d; }
+function r5RouteMaj() { if (window.__routeDessin) return; if (r5RouteLire()) { r5RouteGarder(); r5RouteRafraichir(); } }
+function r5RouteRafraichir() {   // après une saisie : le diagramme, les chiffres et la vue du client suivent ; les champs restent, le curseur aussi
+  var S = window.__route, d = S && r5DevisParId(S.devisId); if (!d) return;
+  if (!document.getElementById("rr-gantt-box")) return;   // la fenêtre est fermée ou remplacée : la saisie est enregistrée, rien à redessiner
+  var V = r5RouteVue(d), B = r5RouteClientBlocs(r5RouteVue(d, { client: true }), { max: 4 }), g = function (id) { return document.getElementById(id); }, set = function (id, h) { var e = g(id); if (e) e.innerHTML = h; };
+  set("rr-kpis-box", r5RouteKpisHtml(V)); set("rr-gantt-box", r5RouteGanttHtml(V, { sel: S.sel })); set("rr-ph-box", B.mission + B.etapes + B.attend + B.actions);
+  var x = V.E.find(function (y) { return y.e.id === S.eid; }); if (!x) return;
+  set("rr-dt-tete", r5RoutePanneauTete(x));
+  if (g("rr-e-a") && +g("rr-e-a").value !== x.e.a) g("rr-e-a").value = String(x.e.a);
+  (x.e.taches || []).forEach(function (t, j) {
+    var w = g("rr-t-pctw-" + j), a = g("rr-t-a-" + j); if (w) w.style.display = t.statut === "en_cours" ? "" : "none";
+    if (a && +a.value !== +t.a) a.value = String(t.a);
+  });
+}
+function r5RouteChoisir(cle) { r5RouteLire(); r5RouteGarder(); window.__route.sel = cle; r5RouteDessiner(); }
+function r5RouteEtapeOuverte() { var S = window.__route, d = S && r5DevisParId(S.devisId); return d && d.route ? d.route.etapes.find(function (x) { return x.id === S.eid; }) || null : null; }
+function r5RouteTache(op, j) {
+  r5RouteLire(); var S = window.__route, d = r5DevisParId(S.devisId), e = r5RouteEtapeOuverte(); if (!d || !e) return;
+  var T = e.taches = e.taches || [], du = r5RouteDu(d), mn = Math.floor(r5RouteMoisDe(d, todayISO()) || 0), m = Math.max(e.de, Math.min(e.a, mn || e.de));
+  if (op === "ajout" || op === "note") T.push({ id: "rt-" + uid(), nom: "", de: m, a: m, qui: "BSM", statut: "a_faire", pct: 0, partage: op === "ajout", interne: op === "note", jours: 0, joursFaits: 0 });
+  else if (op === "haut" && j > 0) T.splice(j - 1, 0, T.splice(j, 1)[0]);
+  else if (op === "bas" && j < T.length - 1) T.splice(j + 1, 0, T.splice(j, 1)[0]);
+  else if (op === "suppr" && T[j]) { var snap = String(T[j].nom || "").trim() ? JSON.stringify(DB) : null; T.splice(j, 1); if (snap && typeof armUndo === "function") armUndo("Tâche retirée", snap); }
+  r5RouteGarder(); r5RouteDessiner();
+  if (op === "ajout" || op === "note") { var f = document.getElementById("rr-t-nom-" + (T.length - 1)); if (f) f.focus(); }
+}
+function r5RouteEtape(op) {
+  r5RouteLire(); var S = window.__route, d = r5DevisParId(S.devisId), e = r5RouteEtapeOuverte(); if (!d || !e) return;
+  var E = d.route.etapes, i = E.indexOf(e), du = r5RouteDu(d);
+  if (op === "haut" && i > 0) E.splice(i - 1, 0, E.splice(i, 1)[0]);
+  else if (op === "bas" && i < E.length - 1) E.splice(i + 1, 0, E.splice(i, 1)[0]);
+  else if (op === "ajout") { var mn = Math.max(1, Math.min(du, Math.floor(r5RouteMoisDe(d, todayISO()) || 1))), x = { id: "re-" + uid(), nom: "Nouvelle étape", de: mn, a: Math.min(du, mn + 1), etat: "", taches: [] }; E.splice(i + 1, 0, x); S.sel = "e:" + x.id; }
+  else if (op === "suppr") {
+    if (E.length < 2) { toast("La feuille de route garde au moins une étape."); return; }
+    confirmModal("Supprimer l’étape « " + esc(e.nom) + " » ?", ((e.taches || []).length ? (e.taches || []).length + " tâche(s) écrite(s) à la main partent avec elle. " : "") + "Les lignes qui se remplissent seules (revues, formations, recommandations) se rangent dans une autre étape.", function () {
+      d.route.etapes = d.route.etapes.filter(function (x) { return x !== e; }); S.sel = ""; r5RouteGarder(); closeModal(); r5RouteDessiner();
+    });
+    return;
+  }
+  r5RouteGarder(); r5RouteDessiner();
+}
+function r5RouteOption() { r5RouteLire(); var d = r5RouteGarder(); if (d) r5RevisionOuvrir(d.id); }
+function r5RouteRemise(devisId, revId, tacheId) {
+  var d = r5DevisParId(devisId), r = d && r5RevisionParId(d, revId), t = r && (r.taches || []).find(function (x) { return x.id === tacheId; }); if (!t) { toast("Tâche introuvable."); return; }
+  var tx = (DB.transactions || []).find(function (x) { return x.revisionId === r.id && x.ligneId === tacheId && x.attend === "tache"; });
+  confirmModal("« " + esc(t.nom) + " » est remise au client ?", (tx ? "Le solde, " + esc(fmt(tx.amount, tx.currency)) + " HT, part en facture." : "Aucun solde n’attend cette tâche.") + " La feuille de route la marque faite.", function () {
+    closeModal(); Promise.resolve(r5RevisionRemiseFaire(devisId, revId, tacheId)).then(function () { r5RouteDessiner(); }, function () { r5RouteDessiner(); });
+  });
+}
+function r5RouteFermer() { r5RouteLire(); r5RouteGarder(); closeModal(); if (typeof refreshAll === "function") refreshAll(); }
+function r5RoutePdf(cid) {   // depuis la fenêtre, ou depuis la carte de la fiche (cid)
+  var d = cid ? r5RouteDevis(cid) : (r5RouteLire(), r5RouteGarder()); if (!d) { toast("Pas de feuille de route : le devis d’accompagnement n’est pas accepté."); return; }
+  if (cid && !(d.route && Array.isArray(d.route.etapes))) { r5Route(d); save(); }
+  openPrintable(pieceSeule(function () { return r5RouteDoc(d); }), { titre: "Feuille de route — " + (r5JourClient(d).company || "") });
+}
+function r5RouteLien() {
+  r5RouteLire(); r5RouteGarder(); var S = window.__route, c = (DB.clients || []).find(function (x) { return x.id === S.cid; }) || {}, url = typeof lienDirection === "function" ? lienDirection(S.cid) : "";
+  if (!url) { toast("Récepteur non configuré (⚙ Paramètres) : pas encore de lien vers l’espace dirigeant."); return; }
+  var fin = c.routeAccess ? "." : " · l’espace du dirigeant est encore fermé : il s’ouvre à l’acceptation du devis.";
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { toast("🔗 Lien de l’espace dirigeant de " + (c.company || "") + " copié" + fin); }, function () { toast("Lien de l’espace dirigeant : " + url); });
+  else toast("Lien de l’espace dirigeant : " + url);
+}
+/* L'onglet « MISSION » du récepteur : une ligne par élément partagé, pour chaque client dont le devis d'accompagnement est accepté.
+   Jamais les jours, les notes internes, les lignes sans 👁 ni une révision pas encore signée. */
+function r5RouteMissionLignes() {
+  var rows = [["Client", "ClientId", "Type", "Ordre", "Libellé", "Du", "Au", "Quand", "Qui", "Statut", "Avancement", "Détail", "Mis à jour"]], maj = frDate(todayISO());
+  var lib = function (st) { return { fait: "fait", en_cours: "en cours", a_faire: "à venir", decision: "décision attendue" }[st] || st || ""; };
+  (DB.clients || []).filter(function (c) { return typeof estClientSuivi !== "function" || estClientSuivi(c); }).forEach(function (c) {
+    var d = r5RouteDevis(c.id); if (!d) return;
+    var V = r5RouteVue(d, { client: true }), d1 = r5RouteDebut(d), co = c.company || "", ym = function (m) { return m ? r5RouteMoisIso(d, m).slice(0, 7) : ""; }, B = [];
+    if (V.yS && V.yS.suivi) V.yS.suivi.bilans.forEach(function (b) { if (b.fait) B.push((b.fin ? "Bilan de fin de mission" : "Bilan à mi-parcours") + " fait le " + frDate(b.date)); });
+    if (V.rdv) B.push("Prochain rendez-vous : " + V.rdv.lib + ", " + V.rdv.long);
+    rows.push([co, c.id, "mission", 0, V.statut === "en_cours" ? "Mois " + V.mn + " sur " + V.du : V.statut === "a_venir" ? "Démarre le " + frDate(d1) : "Terminée", d1, isoPlus(d1, 30 * V.du), r5RouteQuand(d, 1, V.du), "BSM", { en_cours: "en cours", a_venir: "à venir", terminee: "terminée" }[V.statut], V.pct + " %", B.join(" · "), maj]);
+    V.E.forEach(function (x, i) {
+      if (x.sorte === "suivi") return;
+      rows.push([co, c.id, "etape", i + 1, x.e.nom, ym(x.e.de), ym(x.e.a), r5RouteQuand(d, x.e.de, x.e.a), "BSM", x.pct >= 100 ? "fait" : x.pct > 0 ? "en cours" : "à venir", x.pct + " %", "", maj]);
+      x.L.forEach(function (l) { if (l.type === "tache" && l.vu && r5RouteCoteBsm(l.qui)) rows.push([co, c.id, "tache", i + 1, l.nom, ym(l.de), ym(l.a), r5RouteQuand(d, l.de, l.a), l.qui, lib(l.statut), l.pct + " %", x.e.nom, maj]); });
+    });
+    V.RV.forEach(function (x) { if (x.signe) x.T.forEach(function (t) { rows.push([co, c.id, "ajout", x.n, t.nom, ym(t.de), ym(t.a), r5RouteQuand(d, t.de, t.a), "BSM", t.remise ? "fait" : lib(t.statut), t.pct + " %", t.detail, maj]); }); });
+    V.attend.forEach(function (l) { rows.push([co, c.id, "attend", 0, l.nom, ym(l.de), ym(l.a), r5RouteQuand(d, l.de, l.a), l.qui, lib(l.statut), l.pct + " %", "", maj]); });
+    (V.yA ? V.yA.recos : []).forEach(function (l) { if (l.type === "reco") rows.push([co, c.id, "action", 0, l.nom, ym(l.de), ym(l.a), l.date ? frDate(l.date) : "", l.qui, lib(l.statut), l.pct + " %", "", maj]); });
+    if (V.A.decider) rows.push([co, c.id, "decider", 0, V.A.decider > 1 ? V.A.decider + " recommandations attendent votre décision" : "1 recommandation attend votre décision", "", "", "", "Direction générale", "décision attendue", "", "", maj]);
+  });
+  return rows;
+}
+async function r5RoutePublierOnglet() {
+  if (window.__routeOngletFait) return 0;
+  var rows = r5RouteMissionLignes();
+  await googleCall("sheetOps", { ops: [{ a: "write", name: "MISSION", rows: rows }, { a: "color", name: "MISSION", hex: "#102A43" }] });
+  return rows.length - 1;
+}
+async function r5RoutePublier() {
+  r5RouteLire(); var d = r5RouteGarder(); if (!d) return; var c = r5JourClient(d);
+  if (typeof isDirection === "function" && !isDirection()) { toast("🔒 La publication est réservée à la direction."); return; }
+  if (typeof serverEnabled !== "undefined" && !serverEnabled) { toast("Publication : ouvre le Cockpit local (pont Google requis)."); return; }
+  try { await r5RoutePublierOnglet(); } catch (e) { toast("Publication de la feuille de route : " + ((e && e.message) || e)); return; }
+  d.route.publieLe = todayISO(); save();
+  window.__routeOngletFait = true;
+  try { if (typeof pushFeuilleDeRoute === "function") await pushFeuilleDeRoute(true); } catch (e) { } finally { window.__routeOngletFait = false; }
+  toast("📤 Feuille de route de la mission publiée pour " + (c.company || "le client") + (c.routeAccess ? "." : " · son espace dirigeant est encore fermé."));
+  if (document.querySelector("#modal-content .rr-root")) r5RouteDessiner();
+}
+/* ---------- sur la fiche du client ---------- */
+function r5RouteCardHtml(cid) {
+  var d = r5RouteDevis(cid); if (!d) return "";
+  var V = r5RouteVue(d), id = esc(cid);
+  var resume = [V.statut === "en_cours" ? "mois " + V.mn + " sur " + V.du : V.statut === "a_venir" ? "démarrage le " + frDate(r5RouteDebut(d)) : "mission terminée", V.pct + " % de la feuille de route",
+    V.A.validees + " recommandation" + (V.A.validees > 1 ? "s" : "") + " validée" + (V.A.validees > 1 ? "s" : "") + (V.A.decider ? ", " + V.A.decider + " à décider" : ""), V.rdv ? "prochain rendez-vous : " + V.rdv.lib + " · " + V.rdv.court : ""].filter(Boolean).join(" · ");
+  return '<div class="card" style="border-left:3px solid #102A43"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">🗺️ Feuille de route de la mission</h2><div class="msub" style="margin:2px 0 0">' + esc(resume) + (d.route && d.route.publieLe ? " · publiée le " + frDate(d.route.publieLe) : "") + '</div></div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="cta sm" onclick="r5RouteOuvrir(\'' + id + '\')">Ouvrir</button><button class="cta ghost sm" onclick="r5RoutePdf(\'' + id + '\')" title="La version du client : sans tes jours, sans tes notes internes">🖨 PDF client</button></div></div>'
+    + r5RouteCss() + '<div style="margin-top:10px;overflow-x:auto"><div style="min-width:620px">' + r5RouteGanttHtml(V, { lab: 200, statique: true }) + '</div></div></div>';
+}
 /* ===== DEVIS DÉPASSÉ : REFAIRE LE DEVIS (patch 247, 14/12/2026) =========================================================
    Demande de JB du 14/12/2026, planche 7 validée le même jour (maquettes/reste_a_valider/7_devis_depasse.png). Trois familles,
    un seul geste : le devis du Programme de parc (DB.a1offers), celui de la gouvernance des risques (DB.r5devis), celui d'une
@@ -33704,7 +34205,7 @@ function ficheCircuitHtml(c) {
   var sansG = typeof clientSansGouvernance === "function" && clientSansGouvernance(c);   /* patch 230 : un client dit « pas en gouvernance » garde sur cet onglet la carte qui le dit, avec le geste pour revenir */
   if (!progs.length) return circuitDemarrerCardHtml(c) + (sansG ? clientSansGouvernanceCardHtml(c) : "");
   if (progs.indexOf("parc") >= 0) out += circuitRailHtml(c, "parc") + ((typeof a1OfferCard === "function") ? a1OfferCard(c.id, (typeof ficheProduitParc === "function") ? ficheProduitParc(c) : "flotte") : "") + ((typeof clientMiseEnRouteCard === "function") ? clientMiseEnRouteCard(c.id) : "");
-  if (progs.indexOf("r5") >= 0) out += circuitRailHtml(c, "r5") + ((typeof r5DevisCardHtml === "function") ? r5DevisCardHtml(c.id) : "") + ((typeof r5LancementCardHtml === "function") ? r5LancementCardHtml(c.id) : "");
+  if (progs.indexOf("r5") >= 0) out += circuitRailHtml(c, "r5") + ((typeof r5DevisCardHtml === "function") ? r5DevisCardHtml(c.id) : "") + ((typeof r5LancementCardHtml === "function") ? r5LancementCardHtml(c.id) : "") + ((typeof r5RouteCardHtml === "function") ? r5RouteCardHtml(c.id) : "");   /* la feuille de route de la mission, née du devis accepté (19/12/2026) */
   if (sansG) out += clientSansGouvernanceCardHtml(c);
   if (typeof clientDocumentsCardHtml === "function") out += clientDocumentsCardHtml(c);
   return out;
@@ -49028,6 +49529,7 @@ async function pushFeuilleDeRoute(silent){
       {a:"write",name:"FEUILLE DE ROUTE",rows:rows},{a:"color",name:"FEUILLE DE ROUTE",hex:"#0B1B3A"},
       {a:"write",name:"RESPONSABLES",rows:gens}]});
     await pushAccessTab();   // la direction et les jetons doivent suivre, sinon pas d'escalade possible
+    if(typeof r5RoutePublierOnglet==="function"){ try{ await r5RoutePublierOnglet(); }catch(_e){} }   // 19/12/2026 : la feuille de route de la mission (onglet MISSION) suit, sans jamais bloquer la publication
     DB.meta.routePublishedAt=new Date().toISOString(); save();
     const aDecider=lignes.filter(l=>l[10]==="à décider").length;
     const validees=lignes.length-aDecider;
