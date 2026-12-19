@@ -32399,14 +32399,412 @@ function r5DevisCardHtml(cid) {
   var k = r5DevisCalc(d), cur = d.devise || "EUR";
   return '<div class="card" style="border-left:3px solid ' + (d.accepteLe ? "var(--green)" : "var(--gold)") + '"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">'
     + '<div><h2 style="margin:0">🛡️ Gouvernance des risques — devis</h2><div class="msub" style="margin:2px 0 0">' + esc(c.company || "") + ' · ' + esc(d.ref || "") + (d.emailedAt ? " · ✉️ envoyé le " + frDate(d.emailedAt) : " · pas encore envoyé") + devisValiditeMention(devisValiditeR5(d)) + (d.accepteLe ? " · ✓ accepté le " + frDate(d.accepteLe) + (d.contratRef ? " — contrat " + esc(d.contratRef) : "") : "") + '</div></div>'
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (devisDepasse("r5", d) ? "" : '<button class="cta ghost sm" onclick="openR5Devis(\'' + esc(cid) + '\',\'' + esc(d.id) + '\')">✎ Modifier</button>') + '<button class="cta ghost sm" onclick="printR5Devis(\'' + esc(d.id) + '\')">🖨 PDF</button><button class="cta ghost sm" onclick="openCgpsDoc(\'r5\')" title="Les conditions générales de la Gouvernance des risques, dans leur propre PDF">📄 CG</button><button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Le NDA part avec le contrat (Annexe 3). Un NDA seul, seulement si le prospect le demande">🔏 NDA' + (typeof r5NdaEtatCourt === "function" ? (r5NdaEtatCourt(cid) || " sur demande") : "") + '</button>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (devisDepasse("r5", d) ? "" : '<button class="cta ghost sm" onclick="openR5Devis(\'' + esc(cid) + '\',\'' + esc(d.id) + '\')">✎ Modifier</button>') + (d.accepteLe && r5DevisAuJour(d) ? '<button class="cta sm" onclick="r5RevisionOuvrir(\'' + esc(d.id) + '\')" title="Des tâches ajoutées, ou les jours ajustés au bilan : une révision du devis, même référence, à faire signer">✎ Réviser</button>' : '') + '<button class="cta ghost sm" onclick="printR5Devis(\'' + esc(d.id) + '\')">🖨 PDF</button><button class="cta ghost sm" onclick="openCgpsDoc(\'r5\')" title="Les conditions générales de la Gouvernance des risques, dans leur propre PDF">📄 CG</button><button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Le NDA part avec le contrat (Annexe 3). Un NDA seul, seulement si le prospect le demande">🔏 NDA' + (typeof r5NdaEtatCourt === "function" ? (r5NdaEtatCourt(cid) || " sur demande") : "") + '</button>'
     + (d.accepteLe ? "" : devisDepasse("r5", d) ? devisDepasseBoutonsHtml("r5", d) : '<button class="cta sm" onclick="mailR5Devis(\'' + esc(d.id) + '\')">✉️ Envoyer</button>' + (d.emailedAt ? '<button class="cta sm" onclick="ficheFaireAccepter(\'' + esc(cid) + '\',\'r5\')" title="Le dossier de signature part au client avec son espace ; à la signature, mission, facturation et démarrage suivent seuls">✓ Le client accepte</button>' : ""))
     + (d.accepteLe ? "" : '<button class="cta ghost sm" onclick="r5DevisSupprimer(\'' + esc(d.id) + '\')">🗑 Supprimer</button>') + '</div></div>'
-    + (r5DevisAuJour(d) ? r5DevisJourCardLignes(d) + '</div>' : '<div class="mini-list" style="margin-top:8px"><div class="li"><span>Formule</span><b>' + esc(r5DevisTypeLibelle(d)) + (d.type === "diag" ? " — l’accompagnement proposé en suite" : "") + '</b></div>'
+    + (r5DevisAuJour(d) ? r5DevisJourCardLignes(d) + r5RevisionsCardHtml(d) + '</div>' : '<div class="mini-list" style="margin-top:8px"><div class="li"><span>Formule</span><b>' + esc(r5DevisTypeLibelle(d)) + (d.type === "diag" ? " — l’accompagnement proposé en suite" : "") + '</b></div>'
     + '<div class="li"><span>Périmètre</span><b>' + (+d.sites || 1) + ' site(s), ' + (+d.branches || 1) + ' branche(s)' + (d.crise ? ', ligne de crise' : '') + '</b></div>'
     + (d.type === "diag" ? '<div class="li"><span>Diagnostic 360°</span><b>' + esc(fmt(+d.diagPrix || 0, cur)) + ' HT</b></div>' : '')
     + '<div class="li"><span>Accompagnement R5</span><b>' + esc(fmt(+d.accMois || 0, cur)) + ' HT par mois × ' + (+d.dureeMois || 12) + ' mois' + (d.type === "acc" ? ' — acompte ' + esc(fmt(k.ac, cur)) : '') + '</b></div>'
     + (k.ded ? '<div class="li"><span>Diagnostic déduit</span><b style="color:var(--green)">− ' + esc(fmt(k.ded, cur)) + '</b></div>' : '') + '</div></div>');
+}
+/* ===== LA RÉVISION DU DEVIS AU TARIF JOUR (JB, 19/12/2026) ================================================================
+   JB, 19/12/2026 : « si des rajouts de taches sont prevues par le client […] ou d'une révision du devis plutôt ? » ; « on ne peut
+   pas jouer sur le taux journalier » ; « une revue à la baisse (réduction de jours) au bilan semestriel, en fonction de l'avancée
+   chez le client ». Maquette 8_Options_sur_le_devis_et_revision (à droite), validée à 8 h 33 (« ok je valide tout »).
+   Une révision est une nouvelle version du MÊME devis (même référence, « révision 1, 2… »), sur une page, à faire signer :
+   1. Ce qui change : des tâches ajoutées (du devis à prix fermes, de la grille des forfaits, ou hors grille), au prix jours
+      estimés × tarif jour du devis, jamais les jours à l'écrit ; et/ou les jours d'intervention par mois, à compter d'un mois
+      de la mission, les honoraires suivant en proportion.
+   2. Ce qui ne change pas : les honoraires (si les jours ne bougent pas), le paiement, la durée, le bilan, la province, les
+      conditions générales.
+   3. Signée : 30 % des tâches partent en facture, le solde de chaque tâche part à sa remise ; les échéances pas encore
+      facturées suivent les nouveaux honoraires ; les tâches entrent dans la feuille de route de la mission avec leur mois.
+   Les révisions vivent sur le devis (d.revisions) : { id, n, creeLe, date, taches: [{ id, forfaitId, nom, quoi, unite, jours,
+   qte, detail, mois }], jours: { de, a, aPartirDu } | null, intro, introAuto, validite, emailedAt, emailedTo, signeLe,
+   acompteTxId, remises: { idTache: date } }. Les factures : t.revisionId, et pour le solde t.ligneId + t.attend = "tache". */
+function r5Revisions(d) { if (!d) return []; if (!Array.isArray(d.revisions)) d.revisions = []; return d.revisions; }
+function r5RevisionParId(d, id) { return r5Revisions(d).find(function (r) { return r.id === id; }) || null; }
+function r5RevisionCle(d, r) { return "r5revision:" + d.id + ":" + r.id; }
+function r5RevisionNombre(n) { return ["zéro", "une", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix"][n] || String(n); }
+function r5RevisionListe(a) { a = (a || []).filter(Boolean); return a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " et " + a[a.length - 1]; }
+function r5RevisionMoisLib(ym) {   // « 2027-07 » → « juillet 2027 »
+  var m = /^(\d{4})-(\d{2})/.exec(String(ym || "")); if (!m) return "";
+  try { return new Date(Date.UTC(+m[1], +m[2] - 1, 1)).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }); } catch (e) { return m[2] + "/" + m[1]; }
+}
+function r5RevisionMission(d) {   // le démarrage et la mission nés du devis
+  var m = (DB.a1miseEnRoute || []).filter(function (x) { return x.programme === "r5" && x.devisId === d.id; }).sort(function (a, b) { return String(b.lanceLe || "").localeCompare(String(a.lanceLe || "")); })[0] || null;
+  var mission = m && m.missionId ? ((DB.missions || []).find(function (x) { return x.id === m.missionId; }) || null) : null;
+  return { m: m, mission: mission };
+}
+function r5RevisionDebut(d) { var M = r5RevisionMission(d); return (M.mission && M.mission.startDate) || (M.m && M.m.contratSigneLe ? String(M.m.contratSigneLe).slice(0, 10) : ""); }
+function r5RevisionMoisMission(d, jour) {   // le mois de la mission où l'on est (1 au départ), compté par trente jours comme l'échéancier
+  var s = r5RevisionDebut(d); if (!s) return 1;
+  return Math.max(1, Math.floor(devisJoursEntre(s, String(jour || todayISO()).slice(0, 10)) / 30) + 1);
+}
+function r5RevisionMoisCal(d, n) { var s = r5RevisionDebut(d); return s ? r5RevisionMoisLib(isoPlus(s, 30 * (Math.max(1, +n || 1) - 1)).slice(0, 7)) : ""; }
+function r5RevisionDevisDate(d) { return String(d.emailedAt || d.createdAt || "").slice(0, 10); }
+function r5RevisionJoursAvant(d, r) {   // les jours par mois en vigueur avant cette révision : ceux du devis, ou de la dernière révision signée qui les a changés
+  var jm = +d.joursMois || 0;
+  r5Revisions(d).filter(function (x) { return x.signeLe && x.jours && +x.jours.a > 0 && (!r || (x.id !== r.id && +x.n < +r.n)); })
+    .sort(function (a, b) { return a.n - b.n; }).forEach(function (x) { jm = +x.jours.a; });
+  return jm;
+}
+function r5RevisionParMois(d, jm) { return r5DevisEnDevise(Math.round((+jm || 0) * (+d.tarifJour || 0)), d); }
+function r5RevisionCalc(d, r) {
+  var du = Math.max(1, +d.dureeMois || 12), O = Array.isArray(d.options) ? d.options : [];
+  var L = (r.taches || []).filter(function (t) { return t && String(t.nom || "").trim() && +t.jours > 0; }).map(function (t) {
+    var q = Math.max(1, Math.round(+t.qte || 1)), unit = r5ForfaitPrix(t.jours, d), tot = unit * q, ac = r5DevisArrondi(tot * 0.3, d);
+    var o = t.forfaitId ? O.find(function (x) { return x.id === t.forfaitId; }) : null;
+    return Object.assign({}, t, { qte: q, unit: unit, total: tot, totalEur: r5ForfaitPrixEur(t.jours, d) * q, acompte: ac, solde: tot - ac, fermes: !!o && d.optFermes !== false && +o.jours === +t.jours });
+  });
+  var somme = function (k) { return L.reduce(function (s, t) { return s + (+t[k] || 0); }, 0); };
+  var jd = r5RevisionJoursAvant(d, r), J = null;
+  if (r.jours && +r.jours.a > 0 && +r.jours.a !== jd) {
+    var a = +r.jours.a, apd = Math.max(2, Math.min(du, Math.round(+r.jours.aPartirDu || 2)));
+    J = { de: jd, a: a, aPartirDu: apd, avant: r5RevisionParMois(d, jd), apres: r5RevisionParMois(d, a), apresEur: Math.round(a * (+d.tarifJour || 0)), baisse: a < jd };
+  }
+  return { lignes: L, total: somme("total"), totalEur: somme("totalEur"), acompte: somme("acompte"), nbTaches: somme("qte"), joursTaches: L.reduce(function (s, t) { return s + t.jours * t.qte; }, 0),
+    jours: J, joursMois: jd, parMois: r5RevisionParMois(d, jd), fermes: L.length > 0 && L.every(function (t) { return t.fermes; }), annuel: d.reglement === "annuel", h: d.reglement === "annuel" ? Math.ceil(du / 2) : 1, dureeMois: du };
+}
+function r5RevisionIntroModele(d, r) {
+  var C = r5RevisionCalc(d, r), n = C.nbTaches, a = [], apresBilan = r5JourBilan(d) && r5RevisionMoisMission(d, r.date) > r5JourMi(d);
+  if (n) a.push("À votre demande" + (apresBilan ? ", après le bilan à mi-parcours" : "") + ", " + (n === 1 ? "une tâche est ajoutée" : r5RevisionNombre(n) + " tâches sont ajoutées") + " à la mission. " + (n === 1 ? "Elle entre" : "Elles entrent") + " dans la feuille de route avec " + (n === 1 ? "sa date." : "leurs dates."));
+  if (C.jours) a.push((n ? "D’un commun accord" : (C.jours.baisse ? "Au vu de l’avancement constaté chez vous, et d’un commun accord" : "D’un commun accord")) + ", le nombre de jours d’intervention passe de " + r5JourNbJ(C.jours.de) + " à " + r5JourNbJ(C.jours.a) + " par mois à compter du " + r5JourOrd(C.jours.aPartirDu) + " mois de la mission. Les honoraires mensuels " + (C.jours.baisse ? "baissent" : "suivent") + " en proportion.");
+  return a.join(" ");
+}
+function r5RevisionIntroTexte(d, r) { return (r.introAuto !== false || !String(r.intro || "").trim()) ? r5RevisionIntroModele(d, r) : String(r.intro).trim(); }
+function r5RevisionResume(d, r) {
+  var C = r5RevisionCalc(d, r), cur = d.devise || "EUR", a = [];
+  if (C.lignes.length) a.push(C.nbTaches + " tâche" + (C.nbTaches > 1 ? "s ajoutées" : " ajoutée") + ", " + fmt(C.total, cur) + " HT");
+  if (C.jours) a.push("jours d’intervention " + r5JourNbJ(C.jours.de) + " → " + r5JourNbJ(C.jours.a) + " par mois à compter du " + r5JourOrd(C.jours.aPartirDu) + " mois (" + fmt(C.jours.apres, cur) + " HT par mois)");
+  return a.join(" ; ") || "rien ne change encore";
+}
+/* ---------- le document : une page, même référence que le devis ---------- */
+function r5RevisionBody(d, r) {
+  var C = r5RevisionCalc(d, r), cur = d.devise || "EUR", du = C.dureeMois, KEEP = "break-inside:avoid;page-break-inside:avoid;", B = "border-bottom:1px solid #E9E5DA;";
+  var label = function (t, c) { return '<div style="font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:' + (c || "#B8913A") + '">' + t + '</div>'; };
+  var nuit = function (titre, mt, sous) { return '<div style="flex:1;padding:11px 18px;background:#102A43;display:flex;flex-direction:column;justify-content:center">' + label(titre, "#D9B968") + '<div style="font-size:23px;font-weight:700;color:#fff;line-height:1.2;margin-top:3px">' + mt + ' <span style="font-size:12px;font-weight:600">HT</span></div><div style="font-size:10.5px;color:rgba(255,255,255,.78);margin-top:3px;line-height:1.45">' + sous + '</div></div>'; };
+  var intro = String(r.intro || "").trim() || r5RevisionIntroModele(d, r), dv = r5RevisionDevisDate(d), ref = esc(d.ref || "");
+  var body = '<h2 class="docsec" style="margin-top:2px">Ce qui change</h2>';
+  body += '<p style="margin:4px 0 6px">' + r5JourGras(intro) + '</p>';
+  if (C.lignes.length) {
+    var lig = function (t) {
+      var sous = [r5JourTypo(String(t.detail || "").trim()), r5RevisionMoisLib(t.mois)].filter(Boolean).map(esc).join(" · ");
+      return '<tr><td style="padding:5px 8px 5px 0;' + B + 'vertical-align:top;width:34px;color:#B8913A;font-weight:700">' + t.qte + ' ×</td><td style="padding:5px 8px 5px 0;' + B + 'vertical-align:top"><b style="color:#102A43">' + esc(r5JourTypo(t.nom)) + '</b>' + (sous ? '<div style="color:#6B7280;font-size:10.5px">' + sous + '</div>' : '') + '</td><td style="padding:5px 0;' + B + 'text-align:right;white-space:nowrap;font-weight:600;color:#102A43;vertical-align:top">' + r5JourMt(t.total, cur) + ' HT</td></tr>';
+    };
+    body += '<div style="display:flex;border:1px solid #E9E5DA;border-radius:8px;overflow:hidden;margin:6px 0 8px;' + KEEP + '">'
+      + '<div style="flex:1.45;padding:11px 16px;background:#FCFBF7;font-size:11.5px;color:#374151;line-height:1.4">' + label('Tâches ajoutées') + '<table style="width:100%;border-collapse:collapse;margin-top:4px">' + C.lignes.map(lig).join('') + '</table></div>'
+      + nuit('Montant des tâches ajoutées', r5JourMt(C.total, cur), (cur !== "EUR" ? 'soit ' + r5JourMt(C.totalEur, "EUR") + ' HT<br>' : '') + 'en plus des honoraires mensuels') + '</div>';
+  }
+  if (C.jours) {
+    var cal = r5RevisionMoisCal(d, C.jours.aPartirDu);
+    body += '<div style="display:flex;border:1px solid #E9E5DA;border-radius:8px;overflow:hidden;margin:6px 0 8px;' + KEEP + '">'
+      + '<div style="flex:1.45;padding:11px 16px;background:#FCFBF7;font-size:11.5px;color:#374151;line-height:1.45">' + label('Jours d’intervention')
+      + '<div style="font-size:15px;font-weight:700;color:#102A43;margin-top:5px">' + r5JourNbJ(C.jours.de) + ' → ' + r5JourNbJ(C.jours.a) + ' jours par mois</div>'
+      + '<div style="margin-top:3px">à compter du ' + r5JourOrd(C.jours.aPartirDu) + ' mois de la mission' + (cal ? ' (' + esc(cal) + ')' : '') + ' ; les mois précédents restent au tarif en vigueur.</div></div>'
+      + nuit('Honoraires mensuels', r5JourMt(C.jours.apres, cur), (cur !== "EUR" ? 'soit ' + r5JourMt(C.jours.apresEur, "EUR") + ' HT par mois<br>' : '') + 'au lieu de ' + r5JourMt(C.jours.avant, cur) + ' HT') + '</div>';
+  }
+  var petit = function (l, v) { return '<tr><td style="padding:2px 8px 2px 0;color:#6B7280;width:24%;vertical-align:top">' + l + '</td><td style="padding:2px 0;color:#374151">' + v + '</td></tr>'; }, rows = '';
+  if (C.lignes.length) {
+    rows += petit('Règlement', '30 % à la commande, le solde à la remise de chaque tâche.');
+    rows += petit('Prix', C.fermes ? 'ceux de la grille des tâches en option du devis, fermes pendant ' + du + ' mois.' : 'forfaits fermes, établis au tarif du devis.');
+  }
+  if (C.jours && C.annuel) rows += petit('Honoraires', 'le règlement ' + (du - C.h === 6 ? 'du 2ᵉ semestre' : 'des mois ' + (C.h + 1) + ' à ' + du) + ' suit les nouveaux honoraires' + (C.jours.aPartirDu <= C.h ? ', et reprend la différence sur les mois déjà réglés' : '') + '.');
+  if (rows) body += '<table style="width:100%;border-collapse:collapse;font-size:10.5px;line-height:1.45">' + rows + '</table>';
+  var mois = r5RevisionMoisMission(d, r.date), bilan = r5JourBilan(d) ? (mois > r5JourMi(d) ? 'le bilan du ' + r5JourOrd(du) + ' mois' : 'le bilan à mi-parcours') : '';
+  var p1 = C.jours ? 'Le paiement reste ' + (C.annuel ? 'annuel, en deux fois' : 'mensuel, un mois d’avance') + '. '
+    : 'Les <b>honoraires mensuels</b> restent de ' + r5JourMt(C.parMois, cur) + ' HT, ' + (C.annuel ? 'paiement annuel, en deux fois' : 'paiement mensuel, un mois d’avance') + '. ';
+  var p2 = r5RevisionListe(['la durée', bilan, r5DevisProv(d) ? 'les déplacements en province' : '', 'les conditions générales']);
+  body += '<h2 class="docsec" style="margin-top:14px">Ce qui ne change pas</h2>';
+  body += '<p style="margin:4px 0">' + p1 + p2.charAt(0).toUpperCase() + p2.slice(1) + ' restent ceux du devis ' + ref + (dv ? ' du ' + frLong(dv) : '') + '.</p>';
+  var cond = 'Prix hors taxes' + (cur === "MGA" ? ', en ariary, au taux du devis (1 € = ' + r5JourNb(r5DevisTaux(d).toLocaleString("fr-FR")) + ' Ar)' : cur === "USD" ? ', en dollars, au taux du devis' : ', en euros') + '. Révision valable ' + (+r.validite || 30) + ' jours. Elle complète le devis ' + ref + ' sans le remplacer ; l’acceptation de la révision vaut ' + r5RevisionListe([C.lignes.length ? 'commande des tâches ajoutées' : '', C.jours ? 'accord sur les nouveaux honoraires mensuels' : '']) + '.';
+  body += '<p style="font-size:10px;color:#6B7280;line-height:1.5;margin:10px 0 0"><b>Conditions.</b> ' + cond + '</p>';
+  return body;
+}
+function r5RevisionDoc(d, r) {
+  var c = r5JourClient(d), dv = r5RevisionDevisDate(d);
+  return docChrome(r5RevisionBody(d, r), { title: "Devis — révision " + r.n + " — " + (c.company || ""), famille: "r5", typeLabel: "Devis · révision " + r.n, ref: d.ref || "", date: frLong(r.date || todayISO()), validite: (+r.validite || 30) + " jours", clientName: c.company || "",
+    clientContact: (typeof docClientSignataire === "function") ? docClientSignataire(c) : (c.contactName || ""), clientEmail: c.contactEmail || "", objet: "Révision " + r.n + " du devis " + (d.ref || "") + (dv ? " du " + frLong(dv) : "") + " — Accompagnement R5", signature: "compacte", marges: "10mm 16mm", piedCourt: true, serre: true });
+}
+/* ---------- la fenêtre : les tâches ajoutées, les jours, le texte d'en-tête ---------- */
+function r5RevisionNeuve(d) {
+  var n = r5Revisions(d).reduce(function (m, x) { return Math.max(m, +x.n || 0); }, 0) + 1;
+  return { id: "rv-" + uid(), n: n, creeLe: new Date().toISOString(), date: todayISO(), taches: [], jours: null, intro: "", introAuto: true, validite: 30, remises: {} };
+}
+function r5RevisionOuvrir(devisId, revId) {
+  var d = r5DevisParId(devisId); if (!d) { toast("Devis introuvable."); return; }
+  if (!d.accepteLe) { toast("Ce devis n’est pas encore accepté : il se modifie encore, sans révision."); return; }
+  if (!r5DevisAuJour(d)) { toast("La révision se fait sur un devis au tarif jour."); return; }
+  var r = revId ? r5RevisionParId(d, revId) : r5Revisions(d).find(function (x) { return !x.signeLe; });
+  if (r && r.signeLe) { toast("Cette révision est signée : elle ne se modifie plus. « ✎ Réviser » en ajoute une nouvelle."); return; }
+  r = r ? JSON.parse(JSON.stringify(r)) : r5RevisionNeuve(d);   // une copie : rien ne change avant « Enregistrer »
+  r.date = todayISO(); window.__r5rev = { devisId: d.id, r: r };
+  r5RevisionDessiner();
+}
+function r5RevisionDessiner() { var S = window.__r5rev, d = S && r5DevisParId(S.devisId); if (!d) return; openModal(r5RevisionFormHtml(d, S.r), "sheet"); }
+function r5RevisionJoursDefaut(d, r) {   // ce que la fenêtre propose quand JB coche « Ajuster les jours »
+  var jd = r5RevisionJoursAvant(d, r), du = Math.max(1, +d.dureeMois || 12), h = d.reglement === "annuel" ? Math.ceil(du / 2) : 1, mm = r5RevisionMoisMission(d, r.date), J = r.jours = r.jours || {};
+  J.de = jd;
+  if (!(+J.a > 0)) { var pl = +d.plancher || 0; J.a = jd - 5 >= Math.max(pl, 0.5) ? jd - 5 : Math.max(pl, jd - 1); if (!(J.a > 0)) J.a = jd; }
+  if (!(+J.aPartirDu >= 2)) J.aPartirDu = Math.max(2, mm + 1, h > 1 ? h + 1 : 2);
+  J.aPartirDu = Math.min(du, Math.max(2, Math.round(+J.aPartirDu)));
+  return J;
+}
+function r5RevisionFormHtml(d, r) {
+  var c = r5JourClient(d), cur = d.devise || "EUR", C = r5RevisionCalc(d, r), du = C.dureeMois, tj = +d.tarifJour || 0, jd = C.joursMois, mm = r5RevisionMoisMission(d, r.date);
+  var OPT = "display:flex;gap:8px;align-items:flex-start;margin:7px 0;font-weight:400;font-size:12.5px;color:var(--ink);line-height:1.45";
+  var O = r5JourOptions(d), F = r5Forfaits().filter(function (f) { return f.actif !== false && String(f.nom || "").trim() && +f.jours > 0 && !O.some(function (o) { return o.id === f.id; }); });
+  var T = r.taches || [], intro = r5RevisionIntroTexte(d, r); r.__introVu = intro;
+  var lignes = T.map(function (t, i) {
+    var q = Math.max(1, Math.round(+t.qte || 1)), tot = r5ForfaitPrix(t.jours, d) * q, o = t.forfaitId ? O.find(function (x) { return x.id === t.forfaitId; }) : null;
+    return '<tr><td style="width:18px;vertical-align:top;padding:9px 4px 0 0;color:var(--muted);font-size:12px">' + (i + 1) + '.</td>'
+      + '<td style="vertical-align:top;padding:3px 4px 0 0"><input id="rv-nom-' + i + '" value="' + esc(t.nom || "") + '" placeholder="Nom de la tâche"></td>'
+      + '<td style="width:50px;vertical-align:top;padding:3px 4px 0 0"><input type="number" id="rv-qte-' + i + '" min="1" step="1" value="' + q + '" title="Quantité" onchange="r5RevisionRafraichir()"></td>'
+      + '<td style="width:56px;vertical-align:top;padding:3px 4px 0 0"><input type="number" id="rv-j-' + i + '" min="0.5" step="0.5" value="' + (+t.jours || 0) + '" title="🔒 Jours estimés par unité, pour toi seulement : jamais écrits sur la révision" onchange="r5RevisionRafraichir()"></td>'
+      + '<td style="width:100px;vertical-align:top;padding:9px 4px 0 0;text-align:right;white-space:nowrap;font-weight:700">' + esc(fmt(tot, cur)) + '</td>'
+      + '<td style="width:30px;vertical-align:top;padding:4px 0 0"><button type="button" class="iconbtn del" title="Retirer la tâche" onclick="r5RevisionLigne(\'retirer\',' + i + ')">✕</button></td></tr>'
+      + '<tr><td></td><td colspan="3" style="padding:3px 4px 7px 0;border-bottom:1px solid var(--line)"><input id="rv-det-' + i + '" value="' + esc(t.detail || "") + '" placeholder="Où, quoi : nouveau dépôt de Tamatave"></td>'
+      + '<td colspan="2" style="padding:3px 0 7px;border-bottom:1px solid var(--line)"><input type="month" id="rv-mois-' + i + '" value="' + esc(t.mois || "") + '" title="Le mois prévu, repris dans la feuille de route"></td></tr>'
+      + (o && +o.jours !== +t.jours ? '<tr><td></td><td colspan="5" class="hint" style="padding:2px 0 6px">Sur le devis, prix ferme de ' + esc(fmt(r5ForfaitPrix(o.jours, d), cur)) + ' : les jours retouchés changent ce prix.</td></tr>' : '');
+  }).join("");
+  var ajout = '<select id="rv-ajout" onchange="r5RevisionLigne(\'ajout\', this.value)"><option value="">+ Ajouter une tâche…</option>'
+    + (O.length ? '<optgroup label="Du devis, à prix fermes">' + O.map(function (o) { return '<option value="devis:' + esc(o.id) + '">' + esc(o.nom) + ' · ' + esc(fmt(o.prix, cur)) + '</option>'; }).join("") + '</optgroup>' : '')
+    + (F.length ? '<optgroup label="De la grille des forfaits">' + F.map(function (f) { return '<option value="grille:' + esc(f.id) + '">' + esc(f.nom) + ' · ' + esc(fmt(r5ForfaitPrix(f.jours, d), cur)) + '</option>'; }).join("") + '</optgroup>' : '')
+    + '<option value="hors:">Tâche hors grille : nom et jours à écrire</option></select>';
+  var gauche = '<div class="field"><label>Tâches ajoutées <span style="font-weight:400;color:var(--muted);font-size:11.5px">· prix = jours estimés × tarif jour du devis (' + esc(fmt(tj, "EUR")) + ') ; le client ne voit que le prix</span></label>'
+    + (T.length ? '<table style="width:100%;border-collapse:collapse"><tr class="muet" style="font-size:11px"><td></td><td>Tâche</td><td>Qté</td><td title="Jours estimés par unité, pour toi seulement">🔒 j</td><td style="text-align:right;padding-right:4px">Prix HT</td><td></td></tr>' + lignes + '</table>' : '<div class="hint">Aucune tâche ajoutée.</div>')
+    + '<div style="margin-top:8px">' + ajout + '</div></div>';
+  var JJ = r.jours ? r5RevisionJoursDefaut(d, r) : null, apd = JJ ? JJ.aPartirDu : 0;
+  gauche += '<div class="field"><label>Jours d’intervention</label>'
+    + '<label style="' + OPT + ';cursor:pointer"><input type="checkbox" id="rv-jchg" style="width:auto;margin:3px 0 0;flex:none"' + (r.jours ? " checked" : "") + ' onchange="r5RevisionRafraichir()"><span><b style="font-weight:600">Ajuster les jours d’intervention</b> <span class="muet">(aujourd’hui ' + r5JourNbJ(jd) + ' j par mois, ' + esc(fmt(C.parMois, cur)) + ' HT)</span><span class="hint" style="display:block;margin:1px 0 0">au bilan semestriel, d’un commun accord ; les honoraires suivent en proportion à compter du mois choisi</span></span></label>'
+    + (JJ ? '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 0 24px;font-size:12.5px;color:var(--ink)">de <b>' + r5JourNbJ(jd) + '</b> → <input type="number" id="rv-ja" min="0.5" max="31" step="0.5" style="width:64px;display:inline-block;padding:3px 6px" value="' + (+JJ.a || 0) + '" onchange="r5RevisionRafraichir()"> jours par mois, à partir du mois <input type="number" id="rv-jdu" min="2" max="' + du + '" style="width:54px;display:inline-block;padding:3px 6px" value="' + apd + '" onchange="r5RevisionRafraichir()"> de la mission' + (r5RevisionMoisCal(d, apd) ? ' <span class="muet">(' + esc(r5RevisionMoisCal(d, apd)) + ')</span>' : '') + '</div>'
+      + '<div class="hint" style="margin-left:24px">' + (C.jours ? 'Honoraires mensuels : <b>' + esc(fmt(C.jours.apres, cur)) + ' HT</b> au lieu de ' + esc(fmt(C.jours.avant, cur)) + ' HT.' : 'Indique un nombre de jours différent de ' + r5JourNbJ(jd) + '.')
+      + (C.jours && C.jours.a < (+d.plancher || 0) ? ' <b style="color:var(--red)">Sous le plancher de ' + r5JourNbJ(d.plancher) + ' jours écrit au devis.</b>' : '')
+      + (C.jours && C.annuel && C.jours.aPartirDu <= C.h ? ' Paiement annuel : la différence sur les mois déjà réglés est reprise sur le 2ᵉ règlement.' : '')
+      + (mm > 1 ? ' <span class="muet">La mission est dans son ' + r5JourOrd(mm) + ' mois.</span>' : '') + '</div>' : '')
+    + '</div>';
+  var droite = '<div class="field"><label>Ce qui change, en tête de la révision <span style="font-weight:400;color:var(--muted);font-size:11.5px">· suit tes choix tant que tu ne le retouches pas</span></label><textarea id="rv-intro" rows="4">' + esc(intro) + '</textarea>'
+    + '<button type="button" class="cta ghost sm" style="margin-top:6px" onclick="r5RevisionLigne(\'intro\')">↺ Texte du modèle</button></div>'
+    + '<div class="field row2"><label>Validité de la révision (jours), et date</label><input type="number" id="rv-validite" min="7" max="120" value="' + (+r.validite || 30) + '"><input value="' + esc(frDate(r.date || todayISO())) + '" disabled title="La date du jour, à l’enregistrement"></div>'
+    + r5RevisionApercuHtml(d, r, C);
+  return '<span class="close" onclick="closeModal()">✕</span><h2>✎ Révision ' + r.n + ' du devis ' + esc(d.ref || "") + ' — ' + esc(c.company || "") + '</h2>'
+    + '<div class="msub">Des tâches ajoutées à la mission, ou les jours d’intervention ajustés au bilan : une page, même référence que le devis, à faire signer. Le tarif jour ne change pas.</div>'
+    + '<div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;align-items:start" class="rd-jour-grid"><div>' + gauche + '</div><div>' + droite + '</div></div>'
+    + '<style>@media(max-width:760px){.rd-jour-grid{grid-template-columns:1fr!important}}</style>'
+    + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta ghost" onclick="r5RevisionApercu()">🖨 Aperçu de la révision</button><button class="cta" onclick="r5RevisionEnregistrer()">Enregistrer la révision</button></div>';
+}
+function r5RevisionApercuHtml(d, r, C) {
+  var cur = d.devise || "EUR", grand = function (titre, mt, sous) { return '<div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);font-weight:700;margin-top:8px">' + titre + '</div><div style="font-size:24px;font-weight:700;line-height:1.2">' + esc(fmt(mt, cur)) + ' HT</div>' + (sous ? '<div style="margin-top:2px">' + sous + '</div>' : ''); };
+  var h = '<div class="card" style="background:#FCFBF7;border-left:3px solid var(--gold);margin-top:6px"><b>Ce que dira la révision</b>';
+  if (C.lignes.length) h += grand("Montant des tâches ajoutées", C.total, C.nbTaches + " tâche" + (C.nbTaches > 1 ? "s" : "") + " en plus des honoraires ; 30 % à la commande (" + esc(fmt(C.acompte, cur)) + "), le solde à la remise.");
+  if (C.jours) h += grand("Honoraires mensuels, à compter du " + r5JourOrd(C.jours.aPartirDu) + " mois", C.jours.apres, "au lieu de " + esc(fmt(C.jours.avant, cur)) + " HT ; " + r5JourNbJ(C.jours.de) + " → " + r5JourNbJ(C.jours.a) + " jours par mois.");
+  if (!C.lignes.length && !C.jours) h += '<div class="hint" style="margin-top:6px">Ajoute une tâche, ou ajuste les jours d’intervention.</div>';
+  h += '<div class="hint" style="margin-top:6px">Ce qui ne change pas : ' + (C.jours ? 'le paiement' : 'les honoraires mensuels (' + esc(fmt(C.parMois, cur)) + ' HT)') + ', la durée, le bilan' + (r5DevisProv(d) ? ', la province' : '') + ', les conditions générales.</div>'
+    + '<div class="hint">Même référence que le devis (' + esc(d.ref || "") + '), « révision ' + r.n + ' », sur une page, à faire signer. Signée : ' + (C.lignes.length ? 'les 30 % partent en facture, les tâches entrent dans la feuille de route' : 'les échéances pas encore facturées suivent les nouveaux honoraires') + '.</div>'
+    + (C.lignes.length ? '<div class="hint" style="border-top:1px solid var(--line);padding-top:6px;margin-top:6px">Pour toi seulement : ' + r5JourNbJ(C.joursTaches) + ' jour' + (C.joursTaches > 1 ? 's' : '') + ' BSM estimé' + (C.joursTaches > 1 ? 's' : '') + ', au tarif du devis (' + esc(fmt(+d.tarifJour || 0, "EUR")) + ' par jour).</div>' : '');
+  return h + '</div>';
+}
+function r5RevisionLire() {   // les champs de la fenêtre, dans la révision en cours de saisie
+  var S = window.__r5rev, d = S && r5DevisParId(S.devisId); if (!d) return null;
+  var r = S.r, g = function (id) { var el = document.getElementById(id); return el ? el.value : undefined; }, T = r.taches = Array.isArray(r.taches) ? r.taches : [];
+  for (var i = 0; i < T.length && g("rv-nom-" + i) !== undefined; i++) {
+    T[i].nom = String(g("rv-nom-" + i) || "").trim(); T[i].qte = Math.max(1, Math.round(+g("rv-qte-" + i) || 1)); T[i].jours = Math.max(0, +g("rv-j-" + i) || 0);
+    T[i].detail = String(g("rv-det-" + i) || "").trim(); var mo = String(g("rv-mois-" + i) || ""); T[i].mois = /^\d{4}-\d{2}$/.test(mo) ? mo : "";
+  }
+  var chg = document.getElementById("rv-jchg");
+  if (chg) {
+    if (!chg.checked) r.jours = null;
+    else { r.jours = r.jours || {}; var ja = +g("rv-ja"), jdu = +g("rv-jdu"); if (ja > 0) r.jours.a = Math.max(0.5, Math.min(31, ja)); if (jdu > 0) r.jours.aPartirDu = Math.round(jdu); r5RevisionJoursDefaut(d, r); }
+  }
+  var it = document.getElementById("rv-intro");
+  if (it) { var v = String(it.value || "").trim(); if (!v) { r.introAuto = true; r.intro = ""; } else if (v !== String(r.__introVu || "").trim()) { r.introAuto = false; r.intro = v; } }
+  if (g("rv-validite") !== undefined) r.validite = Math.max(1, Math.min(120, Math.round(+g("rv-validite") || 30)));
+  return d;
+}
+function r5RevisionRafraichir() { if (r5RevisionLire()) r5RevisionDessiner(); }
+function r5RevisionLigne(op, x) {
+  var d = r5RevisionLire(); if (!d) return;
+  var r = window.__r5rev.r, T = r.taches = r.taches || [];
+  if (op === "retirer") T.splice(x, 1);
+  else if (op === "intro") { r.introAuto = true; r.intro = ""; }
+  else if (op === "ajout" && x) {
+    var p = String(x).split(":"), f = null, src = null;
+    if (p[0] === "devis") src = (d.options || []).find(function (o) { return o.id === p[1]; });
+    else if (p[0] === "grille") src = r5Forfaits().find(function (o) { return o.id === p[1]; });
+    if (src) f = { forfaitId: src.id, nom: src.nom, quoi: src.quoi || "", unite: src.unite || "", jours: +src.jours || 0 };
+    else if (p[0] === "hors") f = { forfaitId: "", nom: "", quoi: "", unite: "par tâche", jours: 1 };
+    if (f) T.push(Object.assign({ id: "rt-" + uid(), qte: 1, detail: "", mois: "" }, f));
+  }
+  r5RevisionDessiner();
+}
+function r5RevisionApercu() {
+  var d = r5RevisionLire(); if (!d) return;
+  var r = JSON.parse(JSON.stringify(window.__r5rev.r)); delete r.__introVu;
+  r.taches = (r.taches || []).filter(function (t) { return String(t.nom || "").trim() && +t.jours > 0; }); r.date = todayISO(); r.intro = r5RevisionIntroTexte(d, r);
+  openPrintable(pieceSeule(function () { return r5RevisionDoc(d, r); }), { titre: "Aperçu — révision " + r.n + " du devis " + (d.ref || "") });
+}
+function r5RevisionEnregistrer() {
+  var d = r5RevisionLire(); if (!d) return null;
+  var r = window.__r5rev.r;
+  r.taches = (r.taches || []).filter(function (t) { return String(t.nom || "").trim() || +t.jours > 0; });
+  if (r.taches.some(function (t) { return !String(t.nom || "").trim() || !(+t.jours > 0); })) { toast("Chaque tâche a un nom et ses jours estimés."); return null; }
+  if (r.jours) r5RevisionJoursDefaut(d, r);
+  var C = r5RevisionCalc(d, r);
+  if (r.jours && !C.jours) r.jours = null;   // les mêmes jours : rien ne change
+  if (!C.lignes.length && !C.jours) { toast("Ajoute au moins une tâche, ou change les jours d’intervention."); return null; }
+  var R = r5Revisions(d), i = R.findIndex(function (x) { return x.id === r.id; });
+  if (i >= 0 && R[i].signeLe) { toast("Cette révision est signée : elle ne se modifie plus."); return null; }
+  r.date = todayISO(); r.intro = r5RevisionIntroTexte(d, r); delete r.__introVu;
+  if (i >= 0) R[i] = r; else R.push(r);
+  if (typeof docRetoucheOublier === "function") docRetoucheOublier(r5RevisionCle(d, r));
+  save(); window.__r5rev = null; if (typeof closeModal === "function") closeModal();
+  if (typeof logEvent === "function") logEvent("action", "✎ Révision " + r.n + " du devis " + (d.ref || "") + " — " + clientName(d.clientId) + " : " + r5RevisionResume(d, r), true);
+  if (typeof refreshAll === "function") refreshAll();
+  toast("Révision " + r.n + " du devis " + (d.ref || "") + " enregistrée : 🖨 pour la relire, ✉️ pour l’envoyer à signer."); return r;
+}
+/* ---------- ce qui se fait sur la carte du devis : imprimer, envoyer, signée, remise, supprimer ---------- */
+function r5RevisionImprimer(devisId, revId) {
+  var d = r5DevisParId(devisId), r = d && r5RevisionParId(d, revId); if (!r) { toast("Révision introuvable."); return; }
+  openPrintable(pieceSeule(function () { return r5RevisionDoc(d, r); }), { cle: r5RevisionCle(d, r), titre: "Devis " + (d.ref || "") + " — révision " + r.n });
+}
+function r5RevisionEnvoyer(devisId, revId) {
+  var d = r5DevisParId(devisId), r = d && r5RevisionParId(d, revId); if (!r) { toast("Révision introuvable."); return; }
+  var c = r5JourClient(d), to = String(c.contactEmail || "").trim(); if (!to) { toast("Renseigne l’e-mail du client dans sa fiche."); return; }
+  var C = r5RevisionCalc(d, r);
+  confirmModal("Envoyer la révision " + r.n + " par mail ?", "Destinataire : " + esc(to) + " — " + esc(r5RevisionResume(d, r)), async function () {
+    closeModal();
+    var ret = (typeof docRetouche === "function") ? docRetouche(r5RevisionCle(d, r)) : null, html = ret && ret.html ? ret.html : pieceSeule(function () { return r5RevisionDoc(d, r); });
+    var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
+    var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Suite à notre échange, veuillez trouver ci-joint la <b>révision ' + r.n + '</b> du devis <b>' + esc(d.ref || "") + '</b> : ' + esc(r5RevisionResume(d, r)) + '. Elle complète le devis sans le remplacer et reste valable ' + (+r.validite || 30) + ' jours.</p>'
+      + '<p>Il suffit de nous la retourner signée' + (C.lignes.length ? ' : les tâches ajoutées entrent alors dans la feuille de route de la mission, avec leurs dates' : '') + '.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+    try {
+      await bsmClientMail({ to: to, subject: "[BSM] Révision " + r.n + " du devis " + (d.ref || "") + " — " + (c.company || ""), html: corps, pdfHtml: html, pdfName: String(d.ref || "devis") + "_revision_" + r.n, client: c.company || "", clientId: d.clientId, categorie: "r5-devis" });
+      r.emailedAt = todayISO(); r.emailedTo = to; save(); if (typeof refreshAll === "function") refreshAll(); toast("Révision " + r.n + " envoyée à " + to + " ✅");
+    } catch (e) { toast("Échec envoi : " + ((e && e.message) || e)); }
+  });
+}
+function r5RevisionTxMois(t, du, h) {   // les mois de la mission qu'une échéance couvre
+  if (+t.moisDe > 0) return { de: +t.moisDe, a: +t.moisA || +t.moisDe };
+  var s = String(t.label || ""), m;
+  if ((m = /· mois (\d+)\/(\d+)/.exec(s))) return { de: +m[1], a: +m[1] };
+  if ((m = /· mois (\d+) à (\d+)/.exec(s))) return { de: +m[1], a: +m[2] };
+  if (/· 1ᵉʳ semestre/.test(s)) return { de: 1, a: h };
+  if (/· 2ᵉ semestre/.test(s)) return { de: h + 1, a: du };
+  return null;
+}
+function r5RevisionSignee(devisId, revId) {
+  var d = r5DevisParId(devisId), r = d && r5RevisionParId(d, revId); if (!r) { toast("Révision introuvable."); return; }
+  if (r.signeLe) { toast("Révision déjà signée le " + frDate(r.signeLe) + "."); return; }
+  var M = r5RevisionMission(d); if (!M.mission) { toast("Le contrat n’est pas encore signé : la révision se signe une fois la mission lancée."); return; }
+  var C = r5RevisionCalc(d, r), cur = d.devise || "EUR", t = [];
+  if (!C.lignes.length && !C.jours) { toast("Cette révision ne change rien : ajoute une tâche, ou change les jours."); return; }
+  if (C.lignes.length) t.push(C.nbTaches + " tâche" + (C.nbTaches > 1 ? "s" : "") + ", " + esc(fmt(C.total, cur)) + " HT : 30 % (" + esc(fmt(C.acompte, cur)) + ") partent en facture maintenant, le solde de chaque tâche à sa remise ; les tâches entrent dans la feuille de route.");
+  if (C.jours) t.push("Honoraires mensuels : " + esc(fmt(C.jours.apres, cur)) + " HT à compter du " + r5JourOrd(C.jours.aPartirDu) + " mois, au lieu de " + esc(fmt(C.jours.avant, cur)) + " HT ; les échéances pas encore facturées suivent.");
+  confirmModal("Le client a signé la révision " + r.n + " ?", t.join("<br><br>"), function () { closeModal(); r5RevisionAppliquer(d.id, r.id); });
+}
+function r5RevisionJoursAppliquer(d, r, C, M) {   // les échéances pas encore facturées suivent les nouveaux honoraires ; les mois déjà facturés sont repris sur la suivante
+  var J = C.jours, delta = J.apres - J.avant, du = C.dureeMois, n = 0, deja = 0, suivantes = [], reste = 0, t1 = null;
+  var facturee = function (t) { return typeof txFacturee === "function" ? txFacturee(t) : !!(t.invoiceNo || t.emailedAt); };
+  (DB.transactions || []).forEach(function (t) {
+    if (!M.mission || t.missionId !== M.mission.id || t.sens !== "entrant" || t.revisionId) return;
+    var p = r5RevisionTxMois(t, du, C.h); if (!p) return;
+    var k = Math.max(0, p.a - Math.max(p.de, J.aPartirDu) + 1); if (!k) return;
+    if (t.status === "prevu" && !facturee(t)) { t.amount = Math.max(0, (+t.amount || 0) + delta * k); t.revisionJoursId = r.id; n++; suivantes.push(t); }
+    else deja += k;
+  });
+  if (deja) {
+    t1 = suivantes.sort(function (a, b) { return String(a.date || "").localeCompare(String(b.date || "")); })[0];
+    if (t1) { var v = (+t1.amount || 0) + delta * deja; t1.amount = Math.max(0, v); reste = v < 0 ? -v : 0; t1.label = String(t1.label || "") + " (dont reprise de " + deja + " mois déjà facturé" + (deja > 1 ? "s" : "") + " au tarif précédent)"; t1.repriseRevisionId = r.id; }
+    else reste = Math.abs(delta * deja);
+  }
+  M.mission.montantHT = Math.max(0, (+M.mission.montantHT || 0) + delta * Math.max(0, du - J.aPartirDu + 1));
+  r.joursApplique = { echeances: n, moisRepris: t1 ? deja : 0, resteARegulariser: reste };
+  return n + " échéance" + (n > 1 ? "s" : "") + " au nouveau tarif" + (deja ? (reste ? " · " + fmt(reste, d.devise || "EUR") + " à régulariser à la main" : " · " + deja + " mois déjà facturé" + (deja > 1 ? "s" : "") + " repris sur la suivante") : "");
+}
+async function r5RevisionAppliquer(devisId, revId) {
+  var d = r5DevisParId(devisId), r = d && r5RevisionParId(d, revId); if (!r || r.signeLe) return null;
+  var M = r5RevisionMission(d); if (!M.mission) return null;
+  var C = r5RevisionCalc(d, r), c = r5JourClient(d), cur = d.devise || "EUR", jour = todayISO(), pj = +((M.m && M.m.contrat && M.m.contrat.paiementJours) || d.paiementJours) || 15;
+  r.signeLe = jour; r.remises = r.remises || {}; r.taches = C.lignes.map(function (t) { return { id: t.id, forfaitId: t.forfaitId || "", nom: t.nom, quoi: t.quoi || "", unite: t.unite || "", jours: +t.jours, qte: t.qte, detail: t.detail || "", mois: t.mois || "" }; });
+  var base = { sens: "entrant", status: "prevu", currency: cur, clientId: d.clientId, missionId: M.mission.id, entity: "bsmac", category: "Honoraires mission", nature: "client", devisId: d.id, revisionId: r.id };
+  var label = "Accompagnement R5 — " + (c.company || "") + " · révision " + r.n, ac = null, info = [];
+  DB.transactions = Array.isArray(DB.transactions) ? DB.transactions : [];
+  if (C.lignes.length) {
+    var txs = [ac = Object.assign({}, base, { id: uid(), label: label + " : 30 % à la commande des tâches ajoutées", amount: C.acompte, date: jour, dueDate: jour })];
+    C.lignes.forEach(function (t) {
+      var prev = /^\d{4}-\d{2}$/.test(String(t.mois || "")) ? t.mois + "-15" : isoPlus(jour, 30); if (prev < jour) prev = jour;
+      txs.push(Object.assign({}, base, { id: uid(), label: label + " : solde à la remise, " + (t.qte > 1 ? t.qte + " × " : "") + r5JourTypo(t.nom) + (String(t.detail || "").trim() ? " (" + r5JourTypo(String(t.detail).trim()) + ")" : ""), amount: t.solde, attend: "tache", ligneId: t.id, date: prev, dueDate: isoPlus(prev, pj) }));
+    });
+    txs.forEach(function (t) { try { t.fx = txFxSnap(t.currency); } catch (e) { } DB.transactions.push(t); });
+    r.acompteTxId = ac.id; M.mission.montantHT = (+M.mission.montantHT || 0) + C.total;
+  }
+  if (C.jours) info.push(r5RevisionJoursAppliquer(d, r, C, M));
+  save();
+  if (ac) {
+    if (typeof serverEnabled !== "undefined" && serverEnabled && typeof r5FactureEnvoyer === "function") {
+      try { await r5FactureEnvoyer(ac, c, "[BSM] Facture — révision " + r.n + " du devis " + (d.ref || "") + ", 30 % à la commande", "Merci pour votre accord sur la <b>révision " + r.n + "</b> du devis <b>" + esc(d.ref || "") + "</b> : voici la facture de 30 % à la commande des tâches ajoutées. Le solde de chaque tâche vous sera facturé à sa remise.", M.m); info.unshift("facture des 30 % envoyée"); }
+      catch (e) { info.unshift("facture des 30 % non envoyée : " + ((e && e.message) || e) + " ; elle repart seule"); }
+      save();
+    } else info.unshift("facture des 30 % prête, elle part dès que le serveur est joint");
+  }
+  if (typeof logEvent === "function") logEvent("action", "✍ Révision " + r.n + " du devis " + (d.ref || "") + " signée — " + (c.company || "") + " : " + r5RevisionResume(d, r), true);
+  if (typeof notify === "function") notify("client", "✍ Révision " + r.n + " signée — " + (c.company || ""), info.join(" · "), { clientId: d.clientId });
+  if (typeof refreshAll === "function") refreshAll();
+  toast("Révision " + r.n + " signée" + (info.length ? " · " + info.join(" · ") : "") + ".");
+  return r;
+}
+function r5RevisionRemise(devisId, revId, tacheId) {
+  var d = r5DevisParId(devisId), r = d && r5RevisionParId(d, revId), t = r && (r.taches || []).find(function (x) { return x.id === tacheId; }); if (!t || !r.signeLe) { toast("Tâche introuvable."); return; }
+  var tx = (DB.transactions || []).find(function (x) { return x.revisionId === r.id && x.ligneId === tacheId && x.attend === "tache"; });
+  confirmModal("« " + esc(t.nom) + " » est remise au client ?", (tx ? "Le solde, " + esc(fmt(tx.amount, tx.currency)) + " HT, part en facture." : "Aucun solde n’attend cette tâche.") + " La feuille de route la marque faite.", function () { closeModal(); r5RevisionRemiseFaire(d.id, r.id, tacheId); });
+}
+async function r5RevisionRemiseFaire(devisId, revId, tacheId) {
+  var d = r5DevisParId(devisId), r = d && r5RevisionParId(d, revId), t = r && (r.taches || []).find(function (x) { return x.id === tacheId; }); if (!t) return false;
+  var jour = todayISO(), c = r5JourClient(d), M = r5RevisionMission(d), pj = +((M.m && M.m.contrat && M.m.contrat.paiementJours) || d.paiementJours) || 15, envoi = "";
+  var tx = (DB.transactions || []).find(function (x) { return x.revisionId === r.id && x.ligneId === tacheId && x.attend === "tache"; });
+  r.remises = r.remises || {}; r.remises[tacheId] = jour;
+  if (tx) {
+    delete tx.attend; tx.date = jour; tx.dueDate = isoPlus(jour, pj);
+    if (typeof serverEnabled !== "undefined" && serverEnabled && typeof r5FactureEnvoyer === "function") {
+      try { await r5FactureEnvoyer(tx, c, "[BSM] Facture — " + r5JourTypo(t.nom) + ", solde à la remise", "La tâche <b>" + esc(r5JourTypo(t.nom)) + "</b>" + (t.detail ? " (" + esc(r5JourTypo(t.detail)) + ")" : "") + " vous a été remise : voici son solde, prévu à la révision " + r.n + " du devis <b>" + esc(d.ref || "") + "</b>.", M.m); envoi = "solde facturé"; }
+      catch (e) { envoi = "solde non envoyé : " + ((e && e.message) || e) + " ; il repart seul"; }
+    } else envoi = "solde prêt, il part dès que le serveur est joint";
+  }
+  save();
+  if (typeof logEvent === "function") logEvent("action", "✓ Tâche remise — " + (c.company || "") + " : " + t.nom + (envoi ? " · " + envoi : ""), true);
+  if (typeof refreshAll === "function") refreshAll();
+  toast("« " + t.nom + " » remise" + (envoi ? " · " + envoi : "") + ".");
+  return true;
+}
+function r5RevisionSupprimer(devisId, revId) {
+  var d = r5DevisParId(devisId), r = d && r5RevisionParId(d, revId); if (!r) { toast("Révision introuvable."); return; }
+  if (r.signeLe) { toast("Signée, la révision reste : elle complète le contrat."); return; }
+  confirmModal("Supprimer la révision " + r.n + " ?", esc(r5RevisionResume(d, r)), function () {
+    d.revisions = r5Revisions(d).filter(function (x) { return x.id !== revId; });
+    if (typeof docRetoucheOublier === "function") docRetoucheOublier(r5RevisionCle(d, r));
+    save(); closeModal(); if (typeof refreshAll === "function") refreshAll(); toast("Révision supprimée.");
+  });
+}
+function r5RevisionsCardHtml(d) {   // sous la carte du devis : chaque révision, ses gestes, et pour une révision signée ses tâches
+  var R = r5Revisions(d).slice().sort(function (a, b) { return a.n - b.n; }); if (!R.length) return "";
+  var id = esc(d.id), bt = function (lib, f, titre, plein) { return '<button class="cta ' + (plein ? '' : 'ghost ') + 'sm" onclick="' + f + '"' + (titre ? ' title="' + esc(titre) + '"' : '') + '>' + lib + '</button>'; };
+  var h = '<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);font-weight:700">Révisions du devis</div><div class="mini-list" style="margin-top:4px">';
+  R.forEach(function (r) {
+    var rid = esc(r.id), a = "'" + id + "','" + rid + "'", C = r5RevisionCalc(d, r);
+    var etat = r.signeLe ? '<span class="badge b-green">signée le ' + frDate(r.signeLe) + '</span>' : (r.emailedAt ? '<span class="badge b-orange">envoyée le ' + frDate(r.emailedAt) + ', à signer</span>' : '<span class="badge b-grey">pas encore envoyée</span>');
+    var gestes = r.signeLe ? bt("🖨", "r5RevisionImprimer(" + a + ")", "La révision signée, en PDF")
+      : bt("✎", "r5RevisionOuvrir(" + a + ")", "Modifier la révision") + bt("🖨", "r5RevisionImprimer(" + a + ")", "La révision, en PDF") + bt(r.emailedAt ? "✉️ Renvoyer" : "✉️ Envoyer", "r5RevisionEnvoyer(" + a + ")", "La révision part au client, en PDF")
+        + bt("✍ Signée", "r5RevisionSignee(" + a + ")", "Le client a signé : les 30 % des tâches partent en facture, les échéances suivent les nouveaux honoraires", true) + bt("🗑", "r5RevisionSupprimer(" + a + ")", "Supprimer la révision");
+    h += '<div class="li" style="align-items:flex-start;gap:8px"><span><b>Révision ' + r.n + '</b> · ' + esc(r5RevisionResume(d, r)) + '<br>' + etat + '</span><span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">' + gestes + '</span></div>';
+    if (r.signeLe) C.lignes.forEach(function (t) {
+      var fait = r.remises && r.remises[t.id], tx = (DB.transactions || []).find(function (x) { return x.revisionId === r.id && x.ligneId === t.id; });
+      var sous = [t.detail, r5RevisionMoisLib(t.mois)].filter(Boolean).map(function (x) { return ' · ' + esc(x); }).join("");
+      h += '<div class="li" style="padding-left:16px;font-size:12px;gap:8px"><span>' + (t.qte > 1 ? t.qte + ' × ' : '') + esc(t.nom) + '<span class="muet">' + sous + '</span></span><span style="white-space:nowrap">'
+        + (fait ? '<span class="badge b-green">remise le ' + frDate(fait) + '</span>' + (tx && tx.invoiceNo ? ' <span class="muet">solde ' + esc(tx.invoiceNo) + '</span>' : '') : bt("✓ Remise", "r5RevisionRemise(" + a + ",'" + esc(t.id) + "')", "La tâche est remise au client : son solde part en facture")) + '</span></div>';
+    });
+  });
+  return h + '</div></div>';
 }
 /* ===== DEVIS DÉPASSÉ : REFAIRE LE DEVIS (patch 247, 14/12/2026) =========================================================
    Demande de JB du 14/12/2026, planche 7 validée le même jour (maquettes/reste_a_valider/7_devis_depasse.png). Trois familles,
@@ -32828,10 +33226,10 @@ function r5EcheancierCreer(c, d, o, mid) {
     if (o.paiement === "5050") txs.push(Object.assign({}, base, { id: uid(), label: label + " · solde à la remise du rapport", amount: kk.solde, attend: "rapport", date: todayISO(), dueDate: isoPlus(todayISO(), (+o.delaiJours || 20) + 5) }));
   } else if (kk.phases && kk.phases.jour) {   // JB, 18/12/2026 : au tarif jour, un mois d'avance sans acompte, ou deux règlements dans l'année
     var JJ = kk.phases, du = JJ.dureeMois, pj = +o.paiementJours || 15;
-    txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (JJ.annuel ? (JJ.h === 6 ? "1ᵉʳ semestre" : "mois 1 à " + JJ.h) : "mois 1/" + du + " (un mois d’avance)") + ", à la signature", amount: kk.ac, date: todayISO(), dueDate: todayISO() }));
+    txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (JJ.annuel ? (JJ.h === 6 ? "1ᵉʳ semestre" : "mois 1 à " + JJ.h) : "mois 1/" + du + " (un mois d’avance)") + ", à la signature", amount: kk.ac, date: todayISO(), dueDate: todayISO(), moisDe: 1, moisA: JJ.annuel ? JJ.h : 1 }));
     kk.echeances.forEach(function (e) {
       var j = 30 * (e.mois - 1);
-      txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (JJ.annuel ? (du - JJ.h === 6 ? "2ᵉ semestre" : "mois " + e.mois + " à " + du) + (o.jour && o.jour.bilan ? ", après le bilan à mi-parcours" : "") : "mois " + e.mois + "/" + du), amount: e.montant, date: isoPlus(todayISO(), j - pj), dueDate: isoPlus(todayISO(), j) }));
+      txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (JJ.annuel ? (du - JJ.h === 6 ? "2ᵉ semestre" : "mois " + e.mois + " à " + du) + (o.jour && o.jour.bilan ? ", après le bilan à mi-parcours" : "") : "mois " + e.mois + "/" + du), amount: e.montant, date: isoPlus(todayISO(), j - pj), dueDate: isoPlus(todayISO(), j), moisDe: e.mois, moisA: JJ.annuel ? du : e.mois }));
     });
   } else if (kk.phases) {   // v6.100.68 : l'acompte sur la phase 1, puis chaque mois au prix de sa phase
     txs.push(Object.assign({}, base, { id: uid(), label: label + " · acompte " + kk.phases.pct + " % de la phase 1", amount: kk.ac, date: todayISO(), dueDate: todayISO() }));
