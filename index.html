@@ -869,7 +869,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.82";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.83";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -3023,6 +3023,41 @@ async function googleCall(action, payload){
 }
 /* Tout e-mail CLIENT part aussi en copie sur la boîte professionnelle BSM (DB.meta.mailCopyTo, réglable dans ⚙ Paramètres) :
    la preuve d'envoi vit dans la boîte pro. Copie = 2e envoi séparé (invisible pour le client, compatible avec le pont Google déjà déployé). */
+/* ===== UN MÊME COURRIEL NE PART PAS DEUX FOIS (patch 262, JB, 20/12/2026) ===================================================
+   Constat : un devis reçu en double. Deux envois complets, lancés à moins de deux secondes d'écart, chacun avec son identifiant
+   d'envoi : la confirmation avait joué deux fois, et rien ne retenait le second pendant que le premier était en route.
+   Ici, la porte unique des courriels aux clients (bsmClientMail) compare le message prêt à partir, tel que le destinataire le
+   recevrait : adresses, expéditeur, objet, texte avec sa signature et ses pieds, pièces. Le même message ne part pas une seconde fois
+   pendant que le premier est en route, ni pendant MAIL_DOUBLON_MS après un envoi réussi : l'appelant reçoit la réponse du
+   premier. Un envoi en échec ne retient rien. Un message retouché, ou un réglage changé qui le modifie, part normalement. */
+var MAIL_DOUBLON_MS = 120000, _mailEnvois = [];
+function mailDoublonDelai() { return (typeof window !== "undefined" && window.__mailDoublonMs != null) ? +window.__mailDoublonMs : MAIL_DOUBLON_MS; }
+function mailEmpreinte(p) {   // tout ce que le destinataire recevrait : deux messages de même empreinte sont le même message
+  p = p || {};
+  var adr = function (v) { return String(v || "").trim().toLowerCase(); };
+  var s = JSON.stringify([adr(p.to), adr(p.cc), adr(p.from), adr(p.replyTo), String(p.name || ""), String(p.subject || ""), String(p.html || ""), String(p.pdfName || ""), String(p.pdfHtml || ""), String(p.htmlName || ""), String(p.htmlAttach || ""), String(p.reportUrl || ""), (p.pdfs || []).map(function (x) { return [String((x && x.name) || ""), String((x && x.html) || "")]; })]);
+  var h1 = 5381, h2 = 52711;
+  for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); h1 = (((h1 << 5) + h1) + c) | 0; h2 = (((h2 << 5) + h2) ^ c) | 0; }
+  return (h1 >>> 0).toString(36) + "." + (h2 >>> 0).toString(36) + "." + s.length.toString(36);
+}
+function mailDejaParti(cle) {   // le même message, encore en route ou réussi depuis moins de MAIL_DOUBLON_MS ; sinon null
+  var t = Date.now(), delai = mailDoublonDelai();
+  _mailEnvois = _mailEnvois.filter(function (e) { return e.enRoute || Math.abs(t - e.quand) < delai; });   // Math.abs : une horloge du poste qui recule ne retient rien au-delà du délai
+  for (var i = 0; i < _mailEnvois.length; i++) if (_mailEnvois[i].cle === cle) return _mailEnvois[i];
+  return null;
+}
+async function mailSansDoublon(payload, partir) {   // payload : le message prêt à partir ; partir : l'envoi lui-même
+  var cle = mailEmpreinte(payload), deja = mailDejaParti(cle);
+  if (deja) {
+    var a = String((payload && payload.to) || ""), dit = deja.enRoute ? "Envoi déjà en cours vers " + a + " : un seul message part." : "Ce message est déjà parti à " + a + " il y a moins de deux minutes : pas de second envoi.";
+    try { if (deja.enRoute) toast(dit); else setTimeout(function () { try { toast(dit); } catch (_t) {} }, 2600); } catch (_t) {}   // différé : le message de réussite de l'appelant l'écraserait
+    return deja.promesse;
+  }
+  var e = { cle: cle, enRoute: true, quand: Date.now(), promesse: null };
+  e.promesse = partir(payload); _mailEnvois.push(e);
+  try { var res = await e.promesse; e.enRoute = false; e.quand = Date.now(); return res; }
+  catch (err) { _mailEnvois = _mailEnvois.filter(function (x) { return x !== e; }); throw err; }
+}
 /* patch 190 : l'associé en copie visible des devis, contrats, avenants et factures (⚙ Paramètres, « Copie visible … »). Un envoi qui
    précise cc lui-même (fenêtre du devis) garde son choix, vide compris ; jamais si l'adresse est le destinataire ; la copie boîte BSM n'en remet pas. */
 function copieAssocieAdresse(){ return String((DB.meta&&DB.meta.copieAssocie)||"").trim(); }
@@ -3044,7 +3079,12 @@ async function bsmClientMail(payload){ try{ payload=mailRolePoser(payload); }cat
   }catch(_e){}
   if(typeof mailAvecBandeau==="function") payload=mailAvecBandeau(payload);   // patch 110 : la famille du courriel en tête, l'expéditeur nommé par famille
   if(payload.cc===undefined){ const _cca=copieAssocieAdresse(); if(_cca && copieAssocieFamille(payload.categorie) && _cca.toLowerCase()!==String(payload.to||"").trim().toLowerCase()) payload=Object.assign({}, payload, { cc:_cca }); }   /* patch 190 : l'associé en copie visible */
-  payload=Object.assign({}, payload, { subject:pictosTexteSobre(payload.subject), html:pictosEpurerHtml(payload.html), pdfHtml:payload.pdfHtml?pictosEpurerHtml(payload.pdfHtml):payload.pdfHtml, htmlAttach:payload.htmlAttach?pictosEpurerHtml(payload.htmlAttach):payload.htmlAttach }); const _sid=uid(), _pxc=String(payload.clientId||((DB.clients.find(function(x){ return payload.client&&norm(x.company||"")===norm(payload.client); })||{}).id||"")), _pl=Object.assign({}, payload, { html:String(payload.html||"")+envoiPixelHtml(_sid,_pxc) });   /* patch 82 : l'image de suivi, sur l'envoi au client seulement */ let res; try{ res=await googleCall("mail", _pl); }catch(_e){ res=await mailRetrouver(_pl, _e); if(!res){ courrierJournaliser(courrierEntreeSortante(payload, "echec", (_e&&_e.message)||String(_e))); throw _e; } } const _ce=courrierEntreeSortante(payload, "ok", ""); _ce.id=_sid; if(res&&res.verifie) _ce.detail=String(res.note||""); if(payload.relanceDe) _ce.relanceDe=String(payload.relanceDe); if(payload.auto) _ce.auto=true; if(payload.demandeId) _ce.demandeId=String(payload.demandeId); if(payload.miseEnRouteId) _ce.miseEnRouteId=String(payload.miseEnRouteId); if(payload.gpsId) _ce.gpsId=String(payload.gpsId); if(res){ _ce.mailId=String(res.messageId||""); _ce.threadId=String(res.threadId||""); _ce.reportUrl=String(res.reportUrl||""); } courrierJournaliser(_ce);   // patch 80 : la trace « ouvrir dans Gmail »
+  payload=Object.assign({}, payload, { subject:pictosTexteSobre(payload.subject), html:pictosEpurerHtml(payload.html), pdfHtml:payload.pdfHtml?pictosEpurerHtml(payload.pdfHtml):payload.pdfHtml, htmlAttach:payload.htmlAttach?pictosEpurerHtml(payload.htmlAttach):payload.htmlAttach });   /* patch 262 : ici le message est prêt, tel que le destinataire le recevrait (rôle, signature, pieds, bandeau, copie) ; il ne lui manque que l'image de suivi */
+  return mailSansDoublon(payload, bsmClientMailPartir);   /* patch 262 : le même message, déjà en route ou tout juste parti, ne repart pas */
+}
+/* L'envoi lui-même d'un message prêt : image de suivi, appel du pont, journal du courrier, copie à la boîte du cabinet. Appelé par la garde seulement (patch 262). */
+async function bsmClientMailPartir(payload){
+  const _sid=uid(), _pxc=String(payload.clientId||((DB.clients.find(function(x){ return payload.client&&norm(x.company||"")===norm(payload.client); })||{}).id||"")), _pl=Object.assign({}, payload, { html:String(payload.html||"")+envoiPixelHtml(_sid,_pxc) });   /* patch 82 : l'image de suivi, sur l'envoi au client seulement */ let res; try{ res=await googleCall("mail", _pl); }catch(_e){ res=await mailRetrouver(_pl, _e); if(!res){ courrierJournaliser(courrierEntreeSortante(payload, "echec", (_e&&_e.message)||String(_e))); throw _e; } } const _ce=courrierEntreeSortante(payload, "ok", ""); _ce.id=_sid; if(res&&res.verifie) _ce.detail=String(res.note||""); if(payload.relanceDe) _ce.relanceDe=String(payload.relanceDe); if(payload.auto) _ce.auto=true; if(payload.demandeId) _ce.demandeId=String(payload.demandeId); if(payload.miseEnRouteId) _ce.miseEnRouteId=String(payload.miseEnRouteId); if(payload.gpsId) _ce.gpsId=String(payload.gpsId); if(res){ _ce.mailId=String(res.messageId||""); _ce.threadId=String(res.threadId||""); _ce.reportUrl=String(res.reportUrl||""); } courrierJournaliser(_ce);   // patch 80 : la trace « ouvrir dans Gmail »
   // Version interactive demandée mais ni hébergée ni jointe → l'ancien google_bridge.gs est encore déployé.
   // Toast DIFFÉRÉ : sinon le toast de succès de l'envoi l'écrase immédiatement et l'alerte passe inaperçue.
   if(payload.htmlAttach && res && res.ok && !res.reportUrl && !res.attachedHtml) setTimeout(function(){ toast("⚠️ Mail parti avec le PDF SEUL (sans le rapport interactif) — redéployez le pont Google : projet COCKPIT_BSM → Déployer → Gérer les déploiements → ✎ → Nouvelle version."); }, 2600);
@@ -21548,6 +21588,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.83", le: "2026-12-20", quoi: "Un même courriel ne part plus deux fois : un second envoi identique, lancé pendant le premier ou dans les deux minutes, est retenu.", ou: "Tous les courriels aux clients : devis, contrats, factures, rapports, relances", verif: "Envoyer un devis et relancer aussitôt le même envoi : un seul courriel arrive ; le Cockpit dit « Envoi déjà en cours » ou « déjà parti ».", aller: "clients" },
   { v: "6.100.82", le: "2026-12-20", quoi: "Modes de règlement écrits sur devis, contrat R5 et facture : virement, chèque ou espèces. Une étape de mission sans tâche ne passe plus « faite » seule.", ou: "Fiche client · Circuit · devis, contrat et feuille de route de la mission ; Trésorerie · facture ; Revues de risques · devis", verif: "Devis R5 : ses conditions écrivent « Règlement par virement, chèque ou espèces ». Feuille de route : une étape sans tâche plafonne à 95 %, sauf marquée faite.", aller: "clients" },
   { v: "6.100.81", le: "2026-12-20", quoi: "Devis R5 au tarif jour : 50 % du premier mois à la signature, puis à la fin de chaque mois de mission ; « jours × tarif jour » écrit. Conditions générales 2.2.", ou: "Fiche client · Circuit · devis de la gouvernance des risques ; Documents · Conditions générales R5 et Programme de parc", verif: "Devis au tarif jour, mensuel : il écrit l’acompte, le solde du premier mois et « jours × tarif jour » ; le contrat dit « à la fin de chaque mois de mission ».", aller: "clients" },
   { v: "6.100.80", le: "2026-12-20", quoi: "Devis R5 au tarif jour : jours BSM par mois, un an renouvelable, bilan à mi-parcours, forfaits en option ; il se révise sous la même référence.", ou: "Devis R5 · « Formule de prix » · « Au tarif jour » ; « Grille des forfaits » ; conditions générales 2.1 ; circuit de signature", verif: "Devis au tarif jour accepté : « Ouvrir la révision » ajoute des tâches ou ajuste les jours, sur une page à faire signer.", aller: "clients" },
