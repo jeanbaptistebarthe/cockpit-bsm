@@ -31722,7 +31722,8 @@ function r5DevisEnPhases(d) { return !!d && d.type === "acc" && d.formule === "p
 function r5DevisTaux(d) { return +(d && d.tauxEurMga) || +(DB.meta && DB.meta.rateEurMga) || 5000; }
 function r5DevisTauxLe(d) {
   if (d && d.tauxLe) return d.tauxLe;
-  var h = (DB.meta && DB.meta.rateHistory) || []; return h.length ? h[h.length - 1].date : "";
+  var h = (DB.meta && DB.meta.rateHistory) || [], le = h.length ? String(h[h.length - 1].date || "") : "", v = String((DB.meta && DB.meta.ratesUpdatedAt) || "").slice(0, 10);
+  return v > le ? v : le;   /* 20/12/2026 : le taux contrôlé dans ⚙ Paramètres (rituel du 1ᵉʳ) date le devis, même s'il n'a pas changé ; avant : la date de son dernier changement (« taux BSM du 30/08/2026 » sur un devis de décembre) */
 }
 function r5DevisArrondi(v, d) { var a = (d && d.devise === "MGA") ? Math.max(1, +(d.arrondi) || R5_PHASES_DEFAUT.arrondi) : 1; return Math.round(v / a) * a; }
 function r5DevisEnDevise(eur, d) {   // un montant calculé en euros, écrit dans la devise du devis, au taux du devis
@@ -31904,7 +31905,7 @@ function saveR5Devis(cid, id) {
   var d = (id && r5DevisParId(id)) || (window.__r5devis && window.__r5devis.clientId === cid ? window.__r5devis : null) || r5DevisNeuf(cid);
   r5DevisLireChamps(d);
   if (d.type === "diag" && !(+d.diagPrix > 0)) { toast("Le prix du diagnostic est obligatoire."); return null; }
-  if (d.type === "acc" && !r5DevisEnPhases(d) && !(+d.accMois > 0)) { toast("La mensualité de l’accompagnement est obligatoire."); return null; }
+  if (d.type === "acc" && !r5DevisEnPhases(d) && !r5DevisAuJour(d) && !(+d.accMois > 0)) { toast("La mensualité de l’accompagnement est obligatoire."); return null; }   /* 20/12/2026 : au tarif jour, la mensualité se calcule plus bas (jours × tarif jour) ; un devis par phases passé au tarif jour ne s'enregistrait pas */
   if (r5DevisEnPhases(d) && !(+d.tarifJour > 0)) { toast("Indique le tarif jour."); return null; }
   if (r5DevisEnPhases(d) && !r5DevisPhasesCalc(d).phases.length) { toast("Donne au moins une phase, avec ses mois et ses jours par mois."); return null; }
   if (r5DevisAuJour(d)) {   // JB, 18 et 19/12/2026 : le devis d'un an au tarif jour
@@ -32161,7 +32162,7 @@ function r5DevisJourFormHtml(d, c, opt) {
     + '<input type="number" id="rd-duree" min="1" max="36" style="width:70px" value="' + du + '" onchange="r5DevisRafraichir()"><span>mois, renouvelable</span>'
     + '<select id="rd-devise" style="width:auto" onchange="r5DevisRafraichir()">' + opt([["MGA", "Ariary"], ["EUR", "Euro"], ["USD", "Dollar US"]], cur) + '</select></div>'
     + '<div class="hint">' + esc(tauxTxt) + ' → <b style="background:#F1EEE6;border-radius:6px;padding:2px 8px">' + esc(fmt(J.parMois, cur)) + ' HT par mois</b>' + (cur !== "EUR" && !d.tauxEurMga ? ' · mets d’abord à jour le taux du mois dans ⚙ Paramètres si besoin' : '') + '</div></div>'
-    + '<div class="field"><label>Périmètre, écrit sur le devis</label><input id="rd-perim" value="' + esc(d.perimTexte || "") + '" placeholder="l’ensemble du groupe : bureaux, magasins et chantiers d’Antananarivo, sites de province"></div>'
+    + '<div class="field"><label>Périmètre, écrit sur le devis</label><input id="rd-perim" value="' + esc(d.perimTexte || "") + '" onchange="r5DevisRafraichir()" placeholder="l’ensemble du groupe : bureaux, magasins et chantiers d’Antananarivo, sites de province"></div>'
     + '<div class="field"><label>Paiement</label>'
     + '<label style="' + OPT + ';margin:4px 0;cursor:pointer"><input type="radio" name="rd-regl" value="mensuel" style="width:auto;margin:3px 0 0;flex:none"' + (J.annuel ? "" : " checked") + ' onchange="r5DevisRafraichir()"><span><b>Mensuel</b>, un mois d’avance : le 1ᵉʳ mois à la signature, puis chaque mois en début de mois. <span class="muet">Pas d’acompte.</span></span></label>'
     + '<label style="' + OPT + ';margin:4px 0;cursor:pointer"><input type="radio" name="rd-regl" value="annuel" style="width:auto;margin:3px 0 0;flex:none"' + (J.annuel ? " checked" : "") + ' onchange="r5DevisRafraichir()"><span><b>Annuel</b> : le 1ᵉʳ semestre à la signature, le 2ᵉ après le bilan à mi-parcours <span class="muet">(2 × ' + esc(fmt(semestre, cur)) + ')</span></span></label></div>'
