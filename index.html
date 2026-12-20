@@ -3039,7 +3039,7 @@ async function bsmClientMail(payload){ try{ payload=mailRolePoser(payload); }cat
     const durl=(pc&&purl&&clientParcAccesOuvert(pc)&&typeof lienDirection==="function"&&String(payload.to||"").trim().toLowerCase()===String(pc.contactEmail||"").trim().toLowerCase())?lienDirection(pc.id):"";   // patch 113 : au dirigeant seul, ses deux espaces
     if(durl) foot+='<div style="max-width:820px;margin:16px auto 0;padding:10px 14px;border-top:1px solid #E5E7EB;font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center">🖥 <b>Votre espace dirigeant</b> — rapports, plan d\'entretien, suivi des maintenances, ce que votre équipe a noté : <a href="'+durl+'" style="color:#0D1F45;font-weight:bold">Ouvrir mon espace</a><br>👥 <b>Le portail de vos équipes</b> — compteur et pleins du mois, contrôle du mois, entretiens, dépôts de documents : <a href="'+purl+'" style="color:#0D1F45;font-weight:bold">Ouvrir le portail</a> — ce lien est à transmettre à vos équipes.</div>';
     else if(purl) foot+=mailPiedEquipeHtml(purl, pc);   /* patch 256, puis 258 : à qui n'est pas le dirigeant, le lien de l'espace de l'équipe ; il ne dit que ce qui est ouvert */
-    if(iurl && mailSignalementVoulu(pc) /* patch 252 : ni un prospect, ni un demandeur, tant que rien n'est signé */) foot+='<div style="max-width:820px;margin:'+(purl?'6px':'16px')+' auto 0;padding:10px 14px;'+(purl?'':'border-top:1px solid #E5E7EB;')+'font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center">🚨 Un événement s\'est produit (vol, panne, accident, constat…) ? <a href="'+iurl+'" style="color:#C0392B;font-weight:bold">Signalez-le à BSM en 2 minutes</a> — nous sommes alertés immédiatement et corrigeons pour la suite.</div>';
+    if(iurl && mailSignalementVoulu(pc) /* patch 252 : ni un prospect, ni un demandeur, tant que rien n'est signé */) foot+='<div style="max-width:820px;margin:'+(purl?'6px':'16px')+' auto 0;padding:10px 14px;'+(purl?'':'border-top:1px solid #E5E7EB;')+'font-family:Arial,sans-serif;font-size:11.5px;color:#6B7280;text-align:center">🚨 Un événement s\'est produit (vol, panne, accident, constat…) ? <a href="'+iurl+'" style="color:#C0392B;font-weight:bold">Signalez-le à BSM en 2 minutes</a>. Nous sommes alertés immédiatement et corrigeons pour la suite.</div>';
     if(foot && payload.html) payload=Object.assign({}, payload, { html: payload.html+foot });
   }catch(_e){}
   if(typeof mailAvecBandeau==="function") payload=mailAvecBandeau(payload);   // patch 110 : la famille du courriel en tête, l'expéditeur nommé par famille
@@ -12873,7 +12873,7 @@ async function envoyerRappelReglementFaire(txId){   /* patch 173 : l'envoi direc
   var c = (DB.clients || []).find(function(x){ return x.id === t.clientId; }) || {};
   var r = relanceRecipient(t, c); if(!r.to){ toast("Aucune adresse de facturation ni de contact sur la fiche de " + (c.company || "ce client") + "."); return false; }
   try{
-    await bsmClientMail({ to: r.to, subject: (r.n >= 3 ? "Relance n°" + r.n + " — " : "Rappel d'échéance — ") + (t.invoiceNo ? ("facture " + t.invoiceNo) : (t.label || "")), html: relanceMailHtml(t, c, "", r.n), pdfHtml: invoiceDocRetouche(t, invoiceData(t)), pdfName: (t.invoiceNo || "facture") + "-relance", client: c.company || "", clientId: c.id || "", categorie: "facture-relance" });
+    await bsmClientMail({ to: r.to, subject: (r.n >= 3 ? "Relance n°" + r.n + " : " : "Rappel d'échéance : ") + (t.invoiceNo ? ("facture " + t.invoiceNo) : (t.label || "")), html: relanceMailHtml(t, c, "", r.n), pdfHtml: invoiceDocRetouche(t, invoiceData(t)), pdfName: (t.invoiceNo || "facture") + "-relance", client: c.company || "", clientId: c.id || "", categorie: "facture-relance" });
     t.lastRelanceAt = todayISO(); t.relanceCount = r.n; save();
     toast("📨 Rappel envoyé à " + r.to + (r.n >= 3 ? " (relance n°" + r.n + ")" : "") + " — tracé au Courrier.");
     if(typeof refreshAll === "function") refreshAll(); return true;
@@ -13349,7 +13349,7 @@ async function runRelanceBatch(){
     const t=DB.transactions.find(x=>x.id===cbs[i].dataset.tx); if(!t){ ko++; continue; }
     const c=DB.clients.find(x=>x.id===t.clientId)||{}; const r=relanceRecipient(t,c); if(!r.to){ ko++; continue; }
     try{
-      await bsmClientMail({ to:r.to, subject:(r.n>=3?"Relance n°"+r.n+" — ":"Rappel d'échéance — ")+(t.invoiceNo?("facture "+t.invoiceNo):(t.label||"")), html:relanceMailHtml(t,c,msg,r.n), pdfHtml:invoiceDocRetouche(t, invoiceData(t)), pdfName:(t.invoiceNo||"facture")+"-relance" });
+      await bsmClientMail({ to:r.to, subject:(r.n>=3?"Relance n°"+r.n+" : ":"Rappel d'échéance : ")+(t.invoiceNo?("facture "+t.invoiceNo):(t.label||"")), html:relanceMailHtml(t,c,msg,r.n), pdfHtml:invoiceDocRetouche(t, invoiceData(t)), pdfName:(t.invoiceNo||"facture")+"-relance" });
       t.lastRelanceAt=todayISO(); t.relanceCount=r.n; ok++;
     }catch(e){ ko++; }
   }
@@ -13397,7 +13397,7 @@ async function autoRelanceTick(){
       if((await serveurJetonVoir("relance-"+t.id+"-"+day)).deja){ t.lastRelanceAt=day; continue; }   /* patch 194 : une autre fenêtre l'a déjà relancée aujourd'hui */
       try{
         await bsmClientMail({ to:r.to,
-          subject:(r.n>=3?"Relance n°"+r.n+" — ":"Rappel d'échéance — ")+(t.invoiceNo?("facture "+t.invoiceNo):(t.label||"")),
+          subject:(r.n>=3?"Relance n°"+r.n+" : ":"Rappel d'échéance : ")+(t.invoiceNo?("facture "+t.invoiceNo):(t.label||"")),
           html:relanceMailHtml(t, c, "", r.n), pdfHtml:invoiceDocRetouche(t, invoiceData(t)), pdfName:(t.invoiceNo||"facture")+"-relance" });
         try { await serveurJetonPrendre("relance-"+t.id+"-"+day); } catch(_e){} t.lastRelanceAt=day; t.relanceCount=r.n; ok++;
         names.push((c.company||"?")+" ("+fmt(t.amount,t.currency)+(r.escalated?", ⬆ dirigeant":"")+")");
@@ -13872,7 +13872,7 @@ async function r5ReportSendGo(clientId){
     }
     try{
       let pxR5=null; try{ pxR5=(typeof r5PremiumExperience==="function")?r5PremiumExperience(d, html):premiumClientExperience(clientId, "Rapport d'audit R5 — "+(c.company||""), "Audit R5 · "+(d.ref||""), html); /* patch 154 */ }catch(e){ pxR5=null; }
-      const resMail=await bsmClientMail({ to, subject:"[BSM] Rapport d'audit R5 — "+(c.company||""), html:mailHtml, pdfSiPasHeberge:true, pdfHtml:html, pdfName:d.ref, htmlAttach:pxR5||interactiveDocHtml(injectAfterBody(html, clientVisualDashHtml(clientId))), htmlName:d.ref, client:(c&&c.company)||"", remplaceUrl:d.interactiveUrl||"" });
+      const resMail=await bsmClientMail({ to, subject:"[BSM] Rapport d'audit R5"+(c.company?" pour "+c.company:""), html:mailHtml, pdfSiPasHeberge:true, pdfHtml:html, pdfName:d.ref, htmlAttach:pxR5||interactiveDocHtml(injectAfterBody(html, clientVisualDashHtml(clientId))), htmlName:d.ref, client:(c&&c.company)||"", remplaceUrl:d.interactiveUrl||"" });
       if(resMail&&resMail.reportUrl) d.interactiveUrl=resMail.reportUrl;
       d.status="envoye"; d.sentAt=todayISO(); d.sentTo=to; if(typeof r5DiagnosticRemis==="function"){ try{ await r5DiagnosticRemis(d.clientId, { source:"rapport", ref:d.ref }); }catch(e){} }   /* patch 169 */ save(); refreshAll(); if(c&&c.routeAccess&&typeof pushFeuilleDeRoute==="function"){ try{ await pushFeuilleDeRoute(true); }catch(e){} } /* patch 154 : le dirigeant voit « À décider » dès l'envoi */
       toast("📑 Rapport "+d.ref+" envoyé à "+to+" ✅ — archivé dans le dossier du client.");
@@ -17246,8 +17246,8 @@ function a1ContratMiseEnRouteHtml(o) {   // patch 132 : o.merJours > 0 → au te
    Numéros d'annexes fixes dans tous les contrats : 1 conditions générales du programme · 2 charte · 3 NDA · 4 accès en ligne ·
    5 protection des données (DPA) · 6 liste des machines (parc seulement). Aucun prestataire technique n'est nommé : leur rôle
    seulement ; la liste nominative reste au registre interne et se communique sur demande. */
-var CGPS_VERSION = "2.0";
-var CGPS_DATE = "12 décembre 2026";
+var CGPS_VERSION = "2.1";   /* 20/12/2026 : v2.1, validée par JB : le premier règlement peut être le premier mois (paiement mensuel), articles 1, 3 et 14 */
+var CGPS_DATE = "20 décembre 2026";
 var CHARTE_VERSION = "1.5";
 var NDA_VERSION = "2.0";
 var DPA_VERSION = "1.1";
@@ -17258,13 +17258,13 @@ var CG_PROGRAMMES = {
 };
 function cgProg(prog) { return CG_PROGRAMMES[prog] || CG_PROGRAMMES.r5; }
 
-/* --- Conditions générales v2.0 : le socle ------------------------------------------------------------------------- */
+/* --- Conditions générales v2.1 : le socle ------------------------------------------------------------------------- */
 function cgpsArticlesHtml(I, prog) {
   I = I || bsmIdent(); var P = cgProg(prog);
   return `
-  <h2>1 · Parties et champ</h2><p>« BSM » désigne <b>${esc(I.legal)}</b>, ${esc(I.forme)}, NIF ${esc(I.nif)}, STAT ${esc(I.stat)}, siège ${esc(I.adr)}, exerçant sous le nom commercial « ${esc(I.cab)} ». Les présentes s'appliquent aux missions de BSM au titre du programme « ${esc(P.nom)} ». Elles sont remises au Client avec chaque devis. L'acceptation écrite du devis, ou le versement de l'acompte, vaut acceptation des présentes.</p>
+  <h2>1 · Parties et champ</h2><p>« BSM » désigne <b>${esc(I.legal)}</b>, ${esc(I.forme)}, NIF ${esc(I.nif)}, STAT ${esc(I.stat)}, siège ${esc(I.adr)}, exerçant sous le nom commercial « ${esc(I.cab)} ». Les présentes s'appliquent aux missions de BSM au titre du programme « ${esc(P.nom)} ». Elles sont remises au Client avec chaque devis. L'acceptation écrite du devis, ou le versement du premier règlement (acompte, ou premier mois en paiement mensuel), vaut acceptation des présentes.</p>
   <h2>2 · Documents contractuels et ordre de priorité</h2><p>Le contrat se compose, par ordre de priorité décroissant : (1) les conditions particulières signées (contrat, avenants) ; (2) l'accord de protection des données (Annexe 5), pour tout ce qui touche aux données personnelles ; (3) les conditions particulières du programme (article 15) ; (4) les présentes conditions générales ; (5) l'accord de confidentialité (Annexe 3) ; (6) la charte de sécurité (Annexe 2) ; (7) le devis accepté. Les conditions générales d'achat du Client ne s'appliquent pas, sauf acceptation écrite de BSM.</p>
-  <h2>3 · Commande et lancement</h2><p>Toute mission fait l'objet d'un devis écrit, valable pendant la durée qu'il indique. La mission démarre après l'acceptation écrite du devis et l'encaissement de l'acompte prévu. Les délais courent à partir de cet encaissement et de la remise par le Client des informations nécessaires.</p>
+  <h2>3 · Commande et lancement</h2><p>Toute mission fait l'objet d'un devis écrit, valable pendant la durée qu'il indique. La mission démarre après l'acceptation écrite du devis et l'encaissement du premier règlement prévu (acompte, ou premier mois en paiement mensuel). Les délais courent à partir de cet encaissement et de la remise par le Client des informations nécessaires.</p>
   <h2>4 · Prix et paiement</h2><p>Les prix sont hors taxes ; les taxes applicables s'y ajoutent au taux en vigueur. Les devis, contrats et factures sont émis par ${esc(I.legal)} ${esc(I.forme)}, et les règlements se font à son ordre, par virement. La devise est celle du devis. Pour une devise étrangère, les montants sont fixés au taux de référence de BSM au 1ᵉʳ du mois de la commande ; si le taux varie de plus de 5 %, les échéances restantes sont révisées. Sauf délai différent dans les conditions particulières, les factures sont payables à 15 jours. En cas de retard, et après une mise en demeure restée sans effet pendant 8 jours : pénalités de 1 % par mois de retard, suspension des accès en ligne et des travaux, et exigibilité immédiate du solde.</p>
   <h2>5 · Nature des obligations</h2><p>BSM est tenue d'une <b>obligation de moyens</b>. <b>« BSM propose, le Client décide »</b> : les recommandations sont des avis, et leur mise en œuvre comme ses conséquences relèvent du Client. Un refus ou un report de recommandation, tracé au dossier, décharge BSM des conséquences de ce choix. Les analyses reposent sur les informations fournies par le Client, dont il garantit l'exactitude.</p>
   <h2>6 · Obligations du Client</h2><p>Le Client fournit des informations exactes et à jour. Il désigne un interlocuteur qui décide, rend ses décisions dans un délai raisonnable, protège les accès qui lui sont remis et paie aux échéances.</p>
@@ -17278,8 +17278,8 @@ function cgpsArticlesHtml(I, prog) {
   <h2>14 · Durée, résiliation, force majeure et dispositions finales</h2><ul>
   <li><b>Durée</b> : celle des conditions particulières.</li>
   <li><b>Résiliation pour manquement</b> : possible lorsqu'un manquement grave n'est pas réparé 30 jours après mise en demeure.</li>
-  <li><b>Fin anticipée à l'initiative du Client</b> : hors manquement de BSM, l'acompte reste acquis, les prestations exécutées sont dues, et les conditions particulières fixent ce qui reste dû.</li>
-  <li><b>Force majeure</b> : un événement extérieur, imprévisible et irrésistible (dont cyclones, coupures majeures d'énergie ou de télécommunications, troubles civils) qui rend l'exécution réellement impossible, et non seulement plus difficile ou plus coûteuse. La partie empêchée prévient l'autre par écrit sans délai. Les délais d'exécution sont suspendus pendant l'empêchement. <b>Les obligations de paiement ne sont jamais suspendues</b>, ni pour les sommes échues, ni pour les prestations exécutées. Si l'empêchement dure plus de <b>90 jours consécutifs</b>, chaque partie peut résilier par écrit, sans indemnité ; l'acompte reste acquis et les prestations exécutées restent dues.</li>
+  <li><b>Fin anticipée à l'initiative du Client</b> : hors manquement de BSM, l'acompte, ou le mois réglé d'avance, reste acquis, les prestations exécutées sont dues, et les conditions particulières fixent ce qui reste dû.</li>
+  <li><b>Force majeure</b> : un événement extérieur, imprévisible et irrésistible (dont cyclones, coupures majeures d'énergie ou de télécommunications, troubles civils) qui rend l'exécution réellement impossible, et non seulement plus difficile ou plus coûteuse. La partie empêchée prévient l'autre par écrit sans délai. Les délais d'exécution sont suspendus pendant l'empêchement. <b>Les obligations de paiement ne sont jamais suspendues</b>, ni pour les sommes échues, ni pour les prestations exécutées. Si l'empêchement dure plus de <b>90 jours consécutifs</b>, chaque partie peut résilier par écrit, sans indemnité ; l'acompte, ou le mois réglé d'avance, reste acquis et les prestations exécutées restent dues.</li>
   <li><b>Non-sollicitation</b> : aucune partie ne débauche un salarié de l'autre pendant le contrat et 12 mois après.</li>
   <li><b>Références</b> : BSM ne cite jamais le Client comme référence sans son accord écrit.</li>
   <li><b>Cession</b> : le contrat ne peut être cédé sans l'accord écrit de l'autre partie.</li>
@@ -17289,7 +17289,7 @@ function cgpsArticlesHtml(I, prog) {
   ${cgpsParticulieresHtml(prog)}
   <h2>16 · Droit applicable et litiges</h2><p>Le contrat est soumis au droit malgache. En cas de litige, les parties recherchent d'abord un règlement amiable pendant 30 jours ; à défaut, les juridictions compétentes d'Antananarivo sont saisies.</p>
 `; }
-/* --- Conditions générales v2.0 : l'article 15, les conditions particulières d'un seul programme ------------------------ */
+/* --- Conditions générales v2.1 : l'article 15, les conditions particulières d'un seul programme ------------------------ */
 function cgpsParticulieresHtml(prog) {
   var B = function (t, s) { return '<p><b>' + t + '.</b> ' + s + '</p>'; };
   if (prog === "parc") return '<h2>15 · Conditions particulières — Programme de parc</h2>'
@@ -21186,7 +21186,7 @@ function mailFamille(categorie, subject) {
   return { nom: f.nom, col: f.col, action: f.action, cle: c };
 }
 function mailBandeauHtml(f) {
-  return '<div style="font-family:Arial,sans-serif;background:' + f.col + ';color:#fff;padding:9px 14px;border-radius:6px;margin:0 0 14px;font-size:13px;line-height:1.5"><b style="letter-spacing:.04em">BSM · ' + esc(f.nom) + '</b>' + (f.action ? '<span style="opacity:.92"> — ' + esc(f.action) + '</span>' : '') + '</div>';
+  return '<div style="font-family:Arial,sans-serif;background:' + f.col + ';color:#fff;padding:9px 14px;border-radius:6px;margin:0 0 14px;font-size:13px;line-height:1.5"><b style="letter-spacing:.04em">BSM · ' + esc(f.nom) + '</b>' + (f.action ? '<span style="opacity:.92"> · ' + esc(f.action) + '</span>' : '')   /* 20/12/2026 : plus de tiret long (JB) */ + '</div>';
 }
 /* Appliqué à chaque courriel client avant l'envoi : le bandeau en tête, l'expéditeur nommé par famille. */
 function mailAvecBandeau(payload) {
@@ -30740,7 +30740,7 @@ async function rmEnvoyer(cid, mois) {
   var doc = rmDocHtml(cid, mois), px = rmPremium(cid, mois), A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
   var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Voici le rapport mensuel de <b>' + esc(provMoisLabel(mois)) + '</b> : ' + esc(rmPhraseMois(D)) + '</p><p>Le rapport interactif s’ouvre depuis ce message ; vos décisions s’y donnent en un clic, et « Imprimer / PDF » en garde la copie.</p><p>Bien cordialement,<br>' + esc(DB.meta.cabinetName || "BSM Advisory & Consulting") + '</p></div>';
   try {
-    var res = await bsmClientMail({ to: to, subject: "[BSM] Rapport mensuel " + provMoisLabel(mois) + " — " + (c.company || ""), html: corps, pdfSiPasHeberge: true, pdfHtml: doc, pdfName: "Rapport-mensuel-" + mois, htmlAttach: px, htmlName: "Rapport-mensuel-" + mois, client: c.company || "", clientId: cid, categorie: "rapport", remplaceUrl: R.lien || "" });
+    var res = await bsmClientMail({ to: to, subject: "[BSM] Rapport mensuel " + provMoisLabel(mois) + (c.company ? " pour " + c.company : ""), html: corps, pdfSiPasHeberge: true, pdfHtml: doc, pdfName: "Rapport-mensuel-" + mois, htmlAttach: px, htmlName: "Rapport-mensuel-" + mois, client: c.company || "", clientId: cid, categorie: "rapport", remplaceUrl: R.lien || "" });
     R.envoyeLe = todayISO(); R.envoyeA = to; if (res && res.reportUrl) R.lien = res.reportUrl; save(); toast("📅 Rapport mensuel envoyé à " + to + ".");
   } catch (e) { toast("⚠ Envoi impossible (" + ((e && e.message) || e) + ") : le serveur local est requis pour le courriel."); }
 }
@@ -31765,14 +31765,15 @@ function r5DevisChangeTexte(d) {
   return "Montants en " + (cur === "MGA" ? "ariary" : "dollars") + ", établis au taux de 1 € = " + r5DevisTaux(d).toLocaleString("fr-FR") + " Ar" + (le ? " (taux BSM du " + frDate(le) + ")" : "")
     + ", équivalent en euros donné à titre indicatif. Si, à une échéance, le taux de référence du mois s’écarte de plus de 5 % de ce taux, les échéances restantes sont réajustées au prorata de la variation ; le taux appliqué figure sur chaque facture.";
 }
-function r5DevisResume(d) {
-  if (!d) return "";
-  if (r5DevisAuJour(d)) { var JR = r5JourCalc(d); return "Accompagnement R5 au tarif jour — " + fmt(JR.parMois, d.devise) + " HT par mois, " + JR.dureeMois + " mois renouvelable, " + (JR.annuel ? "paiement annuel en deux fois" : "paiement mensuel d’avance"); }
-  if (r5DevisEnPhases(d)) { var P = r5DevisPhasesCalc(d); return "Accompagnement R5 par phases — " + P.phases.map(function (p, i) { return "phase " + (i + 1) + " : " + p.mois + " mois à " + fmt(p.parMois, d.devise) + " HT par mois"; }).join(", ") + ""; }
+function r5DevisResumeParts(d) {   // 20/12/2026 (JB : « enlever les tirets, que ce soit propre ») : objet (la fiche), quoi (la phrase des courriels), prix ; aucun tiret long
+  if (!d) return { objet: "", quoi: "", prix: "" };
+  if (r5DevisAuJour(d)) { var JR = r5JourCalc(d); return { objet: "Accompagnement R5 au tarif jour", quoi: "l’accompagnement R5", prix: fmt(JR.parMois, d.devise) + " HT par mois, " + JR.dureeMois + " mois renouvelable, " + (JR.annuel ? "paiement annuel en deux fois" : "paiement mensuel d’avance") }; }
+  if (r5DevisEnPhases(d)) { var P = r5DevisPhasesCalc(d); return { objet: "Accompagnement R5 par phases", quoi: "l’accompagnement R5 par phases", prix: P.phases.map(function (p) { return p.mois + " mois à " + fmt(p.parMois, d.devise) + " HT par mois"; }).join(", puis ") }; }
   var k = r5DevisCalc(d);
-  return d.type === "acc" ? "Accompagnement R5 — " + fmt(+d.accMois || 0, d.devise) + " HT par mois, " + (+d.dureeMois || 12) + " mois" + (k.ded ? ", diagnostic déduit " + fmt(k.ded, d.devise) : "")
-    : "Diagnostic 360° — " + fmt(+d.diagPrix || 0, d.devise) + " HT, " + (d.paiement === "5050" ? "50 % à la commande" : "intégral à la commande") + " ; accompagnement ensuite à " + fmt(+d.accMois || 0, d.devise) + " HT par mois";
+  return d.type === "acc" ? { objet: "Accompagnement R5", quoi: "l’accompagnement R5", prix: fmt(+d.accMois || 0, d.devise) + " HT par mois, " + (+d.dureeMois || 12) + " mois" + (k.ded ? ", diagnostic déduit " + fmt(k.ded, d.devise) : "") }
+    : { objet: "Diagnostic 360°", quoi: "le diagnostic 360°", prix: fmt(+d.diagPrix || 0, d.devise) + " HT, " + (d.paiement === "5050" ? "50 % à la commande" : "intégral à la commande") + " ; accompagnement ensuite à " + fmt(+d.accMois || 0, d.devise) + " HT par mois" };
 }
+function r5DevisResume(d) { if (!d) return ""; var P = r5DevisResumeParts(d); return P.objet + " : " + P.prix; }
 function openR5Devis(cid, id, brouillon) {   // brouillon : le devis en cours de saisie, repris tel quel quand la fenêtre se redessine
   cid = cid || (typeof focusClient !== "undefined" ? focusClient : "") || "";
   var c = (DB.clients || []).find(function (x) { return x.id === cid; });
@@ -32453,9 +32454,9 @@ function mailR5Devis(id) {
   confirmModal("Envoyer le devis par mail ?", "Destinataire : " + esc(to) + " — " + esc(r5DevisResume(d)), async function () {
     closeModal();
     var pcs = devisPieces("r5devis:" + d.id, function () { return r5DevisDoc(d); }, cgPiece("r5")) /* patch 249 : le devis et ses conditions générales, chacun dans son PDF */, A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
-    var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Suite à notre échange, veuillez trouver ci-joint notre devis <b>' + esc(d.ref || "") + '</b> : ' + esc(r5DevisResume(d)) + '. Les conditions générales l’accompagnent.</p><p>Il reste valable ' + (+d.validite || 30) + ' jours. Un mot de votre part suffit pour lancer la suite : le contrat vous parvient alors avec l’accès à votre espace.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+    var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Suite à notre échange, veuillez trouver ci-joint notre devis <b>' + esc(d.ref || "") + '</b> pour ' + esc(r5DevisResumeParts(d).quoi) + ' : ' + esc(r5DevisResumeParts(d).prix) + '. Les conditions générales l’accompagnent.</p><p>Il reste valable ' + (+d.validite || 30) + ' jours. Un mot de votre part suffit pour lancer la suite : le contrat vous parvient alors avec l’accès à votre espace.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
     try {
-      await mailAvecPieces({ to: to, subject: "[BSM] Devis — Gouvernance des risques — " + (c.company || ""), html: corps, pdfHtml: pcs.seul, pdfName: d.ref || "devis-R5", client: c.company || "", clientId: d.clientId, categorie: "r5-devis" }, pcs.entier, pcs.pieces);
+      await mailAvecPieces({ to: to, subject: "[BSM] Devis de gouvernance des risques" + (c.company ? " pour " + c.company : ""), html: corps, pdfHtml: pcs.seul, pdfName: d.ref || "devis-R5", client: c.company || "", clientId: d.clientId, categorie: "r5-devis" }, pcs.entier, pcs.pieces);
       d.emailedAt = todayISO(); d.emailedTo = to; save(); if (typeof refreshAll === "function") refreshAll(); toast("Devis envoyé à " + to + " ✅");
     } catch (e) { toast("Échec envoi : " + ((e && e.message) || e)); }
   });
@@ -32545,7 +32546,7 @@ function r5RevisionIntroTexte(d, r) { return (r.introAuto !== false || !String(r
 function r5RevisionResume(d, r) {
   var C = r5RevisionCalc(d, r), cur = d.devise || "EUR", a = [];
   if (C.lignes.length) a.push(C.nbTaches + " tâche" + (C.nbTaches > 1 ? "s ajoutées" : " ajoutée") + ", " + fmt(C.total, cur) + " HT");
-  if (C.jours) a.push("jours d’intervention " + r5JourNbJ(C.jours.de) + " → " + r5JourNbJ(C.jours.a) + " par mois à compter du " + r5JourOrd(C.jours.aPartirDu) + " mois (" + fmt(C.jours.apres, cur) + " HT par mois)");
+  if (C.jours) a.push("jours d’intervention passés de " + r5JourNbJ(C.jours.de) + " à " + r5JourNbJ(C.jours.a) + " par mois à compter du " + r5JourOrd(C.jours.aPartirDu) + " mois (" + fmt(C.jours.apres, cur) + " HT par mois)");
   return a.join(" ; ") || "rien ne change encore";
 }
 /* ---------- le document : une page, même référence que le devis ---------- */
@@ -32747,7 +32748,7 @@ function r5RevisionEnvoyer(devisId, revId) {
     var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Suite à notre échange, veuillez trouver ci-joint la <b>révision ' + r.n + '</b> du devis <b>' + esc(d.ref || "") + '</b> : ' + esc(r5RevisionResume(d, r)) + '. Elle complète le devis sans le remplacer et reste valable ' + (+r.validite || 30) + ' jours.</p>'
       + '<p>Il suffit de nous la retourner signée' + (C.lignes.length ? ' : les tâches ajoutées entrent alors dans la feuille de route de la mission, avec leurs dates' : '') + '.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
     try {
-      await bsmClientMail({ to: to, subject: "[BSM] Révision " + r.n + " du devis " + (d.ref || "") + " — " + (c.company || ""), html: corps, pdfHtml: html, pdfName: String(d.ref || "devis") + "_revision_" + r.n, client: c.company || "", clientId: d.clientId, categorie: "r5-devis" });
+      await bsmClientMail({ to: to, subject: "[BSM] Révision " + r.n + " du devis " + (d.ref || "") + (c.company ? " pour " + c.company : ""), html: corps, pdfHtml: html, pdfName: String(d.ref || "devis") + "_revision_" + r.n, client: c.company || "", clientId: d.clientId, categorie: "r5-devis" });
       r.emailedAt = todayISO(); r.emailedTo = to; save(); if (typeof refreshAll === "function") refreshAll(); toast("Révision " + r.n + " envoyée à " + to + " ✅");
     } catch (e) { toast("Échec envoi : " + ((e && e.message) || e)); }
   });
@@ -33870,7 +33871,7 @@ function r5LancementDe(cid) { return (DB.a1miseEnRoute || []).filter(function (m
 function miseEnRouteDe(cid) { return (DB.a1miseEnRoute || []).filter(function (m) { return m.clientId === cid && (m.programme || "parc") === "parc"; }).sort(function (a, b) { return String(b.lanceLe).localeCompare(String(a.lanceLe)); })[0] || null; }
 function r5ContratMailHtml(c, lien, d) {
   var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
-  return '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Merci pour votre accord sur le devis <b>' + esc(d.ref || "") + '</b>. Veuillez trouver ci-joint votre <b>dossier de signature</b> : livret d’accueil et contrat pré-rempli (' + esc(r5DevisResume(d)) + '). Ses annexes l’accompagnent : conditions générales, charte de sécurité, accord de confidentialité, protection des données.</p>'
+  return '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Merci pour votre accord sur le devis <b>' + esc(d.ref || "") + '</b>. Veuillez trouver ci-joint votre <b>dossier de signature</b> : livret d’accueil et contrat pré-rempli pour ' + esc(r5DevisResumeParts(d).quoi) + ' (' + esc(r5DevisResumeParts(d).prix) + '). Ses annexes l’accompagnent : conditions générales, charte de sécurité, accord de confidentialité, protection des données.</p>'
     + '<p>Pour démarrer, un seul geste : signer le contrat et le déposer dans votre espace (une photo ou un scan suffit), ou répondre à ce message avec le contrat signé.</p>'
     + (lien ? '<p style="margin:14px 0"><a href="' + esc(lien) + '" style="display:inline-block;background:#0D1F45;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold">Ouvrir mon espace</a></p>' : '')
     + '<p>Dès le contrat signé reçu, ' + r5PremiereFacture(d) + ', votre espace et le démarrage suivent ; vous n’avez rien d’autre à faire.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
@@ -33890,7 +33891,7 @@ async function r5AccepterLancer(cid, opt) {
   try { if (typeof clientAccesRepousser === "function") await clientAccesRepousser("accord de " + (c.company || "")); } catch (e) { }
   if (opt && opt.sansEnvoi) { m.statut = "contrat-prepare"; save(); if (typeof refreshAll === "function") refreshAll(); openPrintable(doc, { cle: "contrat:" + k.id, titre: "Contrat " + o.ref }); toast("Dossier de signature " + o.ref + " produit et archivé, à relire : « ✉️ Envoyer » sur la carte Démarrage quand il est prêt."); return m; }   /* patch 167 */ var lien = (typeof lienDirection === "function") ? lienDirection(cid) : "", to = String(c.contactEmail || "").trim();
   try {
-    var pcs = contratPieces("", function () { return doc; }, o.type === "a1" ? "parc" : "r5");   /* patch 250 : le dossier et chacune de ses annexes communes dans son PDF */ await mailAvecPieces({ to: to, subject: "[BSM] Votre dossier de signature — " + (c.company || ""), html: r5ContratMailHtml(c, lien, d), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature_" + String(c.company || "client").replace(/[^A-Za-z0-9._-]+/g, "_"), client: c.company || "", clientId: cid, categorie: "r5-dossier", miseEnRouteId: m.id }, pcs.entier, pcs.pieces);
+    var pcs = contratPieces("", function () { return doc; }, o.type === "a1" ? "parc" : "r5");   /* patch 250 : le dossier et chacune de ses annexes communes dans son PDF */ await mailAvecPieces({ to: to, subject: "[BSM] Votre dossier de signature" + (c.company ? " pour " + c.company : ""), html: r5ContratMailHtml(c, lien, d), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature_" + String(c.company || "client").replace(/[^A-Za-z0-9._-]+/g, "_"), client: c.company || "", clientId: cid, categorie: "r5-dossier", miseEnRouteId: m.id }, pcs.entier, pcs.pieces);
     var der = (DB.courrier || [])[DB.courrier.length - 1]; m.contratEnvoyeLe = new Date().toISOString(); m.contratEnvoyeA = to; m.contratCourrierId = der && der.miseEnRouteId === m.id ? der.id : "";
     c.onboardingSentAt = m.contratEnvoyeLe; c.onboardingTo = to;
   } catch (e) { m.erreur = "dossier non envoyé : " + ((e && e.message) || e); m.statut = "erreur"; }
@@ -33902,7 +33903,7 @@ async function r5AccepterLancer(cid, opt) {
 async function r5RenvoyerContrat(id) {
   var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }), c = m && (DB.clients || []).find(function (x) { return x.id === m.clientId; }); if (!m || !c) return;
   var d = r5DevisParId(m.devisId) || r5DevisDe(m.clientId), pcs = contratPieces("contrat:" + m.contratId, function () { return dossierSignatureHtml(m.contrat || r5DevisOnb(d)); }, (m.contrat || {}).type === "a1" ? "parc" : "r5");   /* patch 250 */
-  try { await mailAvecPieces({ to: String(c.contactEmail || "").trim(), subject: "[BSM] Votre dossier de signature — " + (c.company || ""), html: r5ContratMailHtml(c, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "", d || {}), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature", client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id }, pcs.entier, pcs.pieces); m.contratEnvoyeLe = new Date().toISOString(); m.erreur = ""; if (m.statut === "erreur" || m.statut === "contrat-prepare") m.statut = "contrat-envoye"; toast("Dossier renvoyé."); }
+  try { await mailAvecPieces({ to: String(c.contactEmail || "").trim(), subject: "[BSM] Votre dossier de signature" + (c.company ? " pour " + c.company : ""), html: r5ContratMailHtml(c, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "", d || {}), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature", client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id }, pcs.entier, pcs.pieces); m.contratEnvoyeLe = new Date().toISOString(); m.erreur = ""; if (m.statut === "erreur" || m.statut === "contrat-prepare") m.statut = "contrat-envoye"; toast("Dossier renvoyé."); }
   catch (e) { m.erreur = "dossier non envoyé : " + ((e && e.message) || e); toast("Échec : " + m.erreur); }
   save(); if (typeof refreshAll === "function") refreshAll();
 }
@@ -33939,7 +33940,7 @@ async function r5Facturer(m, t, c) {
   var dd = invoiceData(t), html = invoiceDocRetouche(t, dd), to = String(c.billingEmail || c.contactEmail || "").trim();
   if (!to) throw new Error("adresse de facturation manquante");
   var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue dans la gouvernance des risques</b>.</p><p>Veuillez trouver ci-joint la facture <b>' + esc(t.invoiceNo) + '</b> (' + esc(fmt(t.amount, t.currency)) + ' HT, payable à réception), qui ouvre le démarrage.</p>' + r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "") + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
-  await bsmClientMail({ to: to, subject: "[BSM] Facture " + t.invoiceNo + " — démarrage de la gouvernance des risques", html: corps, pdfHtml: html, pdfName: t.invoiceNo, client: c.company || "", clientId: m.clientId, categorie: "facture", miseEnRouteId: m.id });
+  await bsmClientMail({ to: to, subject: "[BSM] Facture " + t.invoiceNo + " pour le démarrage de la gouvernance des risques", html: corps, pdfHtml: html, pdfName: t.invoiceNo, client: c.company || "", clientId: m.clientId, categorie: "facture", miseEnRouteId: m.id });
   t.emailedAt = todayISO(); t.emailedTo = to; m.factureTxId = t.id; m.factureNo = t.invoiceNo; m.factureEnvoyeeLe = new Date().toISOString();
 }
 function r5SuiteHtml(m, lien) {
@@ -33950,7 +33951,7 @@ function r5SuiteHtml(m, lien) {
 async function r5Bienvenue(m, c) {
   var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7', to = String(c.contactEmail || "").trim(); if (!to) throw new Error("adresse manquante");
   var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue dans la gouvernance des risques</b>.</p>' + r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "") + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
-  await bsmClientMail({ to: to, subject: "[BSM] Contrat signé — votre démarrage", html: corps, client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id });
+  await bsmClientMail({ to: to, subject: "[BSM] Contrat signé : votre démarrage", html: corps, client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id });
   m.bienvenueEnvoyeeLe = new Date().toISOString();
 }
 async function r5Signature(cid, contratId, source, ts) {
@@ -34225,7 +34226,7 @@ function r5NdaEnvoyer(kid) {
     var doc = docAvecRetouche("nda:" + k.id, r5NdaDoc(k.clientId, k.ref)), A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
     var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Comme vous nous l’avez demandé, veuillez trouver ci-joint notre <b>accord de confidentialité réciproque</b> (' + esc(k.ref || "") + ') : il couvre tout ce que nous échangerons, dès maintenant et pendant cinq ans après la fin de notre relation. Si nous travaillons ensemble, le contrat le reprendra tel quel.</p><p>Un exemplaire signé en retour suffit, en réponse à ce message ou déposé dans votre espace.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
     try {
-      await bsmClientMail({ to: to, subject: "[BSM] Accord de confidentialité — " + (c.company || ""), html: corps, pdfHtml: doc, pdfName: k.ref || "NDA", client: c.company || "", clientId: k.clientId, categorie: "r5-nda", contratId: k.id });
+      await bsmClientMail({ to: to, subject: "[BSM] Accord de confidentialité" + (c.company ? " avec " + c.company : ""), html: corps, pdfHtml: doc, pdfName: k.ref || "NDA", client: c.company || "", clientId: k.clientId, categorie: "r5-nda", contratId: k.id });
       k.envoyeLe = new Date().toISOString(); k.envoyeA = to; save(); if (typeof refreshAll === "function") refreshAll(); toast("NDA envoyé à " + to + " ✅");
     } catch (e) { toast("Échec envoi : " + ((e && e.message) || e)); }
   });
