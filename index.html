@@ -869,7 +869,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.81";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.82";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -7053,7 +7053,7 @@ function revuesDevisCorps(r) {
      (conditions générales des revues, « Report, annulation, force majeure ») ; il vient en déduction de ce qui reste dû. */
   var retrait = G ? " Ce devis couvre " + revuesPluriel(p.sites.length, "site", "sites") + ". Le retrait d’un site avant sa visite ne remet pas en cause l’accord pour les autres : ses honoraires sortent du total, et l’acompte versé, qui reste acquis, vient en déduction des soldes des sites maintenus." : "";
   var cond = '<p style="font-size:11px;color:#4B5563;line-height:1.55;margin:8px 0 0"><b>Conditions.</b> ' + T("Honoraires hors taxes" + (cur === "MGA" ? "" : ", en " + (cur === "USD" ? "dollars" : "euros")) + ". " + (String(d.fiscal || "").trim() ? String(d.fiscal).trim().replace(/[.\s]+$/, "") + ". " : "")
-    + (pj > 0 ? "Factures payables à " + pj + " jours" : "Factures payables à réception") + ", par virement. Devis valable " + (+d.validite || REVUES_DEVIS.validite) + " jours. "
+    + (pj > 0 ? "Factures payables à " + pj + " jours" : "Factures payables à réception") + ", " + BSM_MODES_REGLEMENT + ". Devis valable " + (+d.validite || REVUES_DEVIS.validite) + " jours. "
     + "Le devis signé, avec la mention « Bon pour accord », vaut commande ; " + lance + "." + retrait + " Conditions générales des revues de risques de BSM, " + REVUES_CG.ref + " version " + REVUES_CG.version + ", jointes à ce devis.") + "</p>";   /* revue du 12/12/2026 : toujours jointes */
   var part = String(d.conditions || "").trim() ? '<p style="font-size:11px;color:#4B5563;line-height:1.55;margin:6px 0 0"><b>Conditions particulières de la mission.</b> ' + T(String(d.conditions).trim()) + "</p>" : "";
   /* le bon pour accord ne part jamais seul sur une page : il reste avec le dernier paragraphe des conditions */
@@ -21548,6 +21548,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.82", le: "2026-12-20", quoi: "Modes de règlement écrits sur devis, contrat R5 et facture : virement, chèque ou espèces. Une étape de mission sans tâche ne passe plus « faite » seule.", ou: "Fiche client · Circuit · devis, contrat et feuille de route de la mission ; Trésorerie · facture ; Revues de risques · devis", verif: "Devis R5 : ses conditions écrivent « Règlement par virement, chèque ou espèces ». Feuille de route : une étape sans tâche plafonne à 95 %, sauf marquée faite.", aller: "clients" },
   { v: "6.100.81", le: "2026-12-20", quoi: "Devis R5 au tarif jour : 50 % du premier mois à la signature, puis à la fin de chaque mois de mission ; « jours × tarif jour » écrit. Conditions générales 2.2.", ou: "Fiche client · Circuit · devis de la gouvernance des risques ; Documents · Conditions générales R5 et Programme de parc", verif: "Devis au tarif jour, mensuel : il écrit l’acompte, le solde du premier mois et « jours × tarif jour » ; le contrat dit « à la fin de chaque mois de mission ».", aller: "clients" },
   { v: "6.100.80", le: "2026-12-20", quoi: "Devis R5 au tarif jour : jours BSM par mois, un an renouvelable, bilan à mi-parcours, forfaits en option ; il se révise sous la même référence.", ou: "Devis R5 · « Formule de prix » · « Au tarif jour » ; « Grille des forfaits » ; conditions générales 2.1 ; circuit de signature", verif: "Devis au tarif jour accepté : « Ouvrir la révision » ajoute des tâches ou ajuste les jours, sur une page à faire signer.", aller: "clients" },
   { v: "6.100.80", le: "2026-12-20", quoi: "Feuille de route de mission : née du devis accepté, reliée aux recommandations, avec sa version PDF pour le client. Une revue cliente se clôt.", ou: "Fiche du client · Gouvernance des risques · « Feuille de route de la mission » ; Visites et revues clientes · « Clôturer »", verif: "Fiche d’un client accompagné : « Ouvrir » la feuille de route, puis « PDF client » : ni tes jours ni tes notes internes n’y sont.", aller: "revuescli" },
@@ -31556,7 +31557,7 @@ function invoiceCorpsHtml(t, d) {
     + (t.currency === "MGA" && typeof factureContreValeurHtml === "function" ? factureContreValeurHtml(amount) : "")
     + (t.dueDate ? '<p style="margin-top:10px;font-size:13px"><b>À régler ' + (t.dueDate <= (d.date || t.invoiceDate || todayISO()) ? "à réception" : (r5JourPayable(t) || "avant le " + frDate(t.dueDate))) + '</b>' + (t.status === "realise" ? ' — <span style="color:#128a45">réglée</span>' : '') + '</p>' : '')
     + bsmRibHtml() + '<p style="margin-top:14px;font-size:13px">Nous vous remercions de votre confiance.</p>'
-    + '<p style="font-size:10.5px;color:#6B7280;margin-top:12px">Montants hors taxes. Facture payable par virement bancaire ; pour toute question sur cette facture : ' + esc(s.email || "") + (s.tel ? ' · ' + esc(s.tel) : '') + '.</p>';
+    + '<p style="font-size:10.5px;color:#6B7280;margin-top:12px">Montants hors taxes. Facture payable ' + (invoiceFamille(t) === "parc" ? "par virement bancaire" : BSM_MODES_REGLEMENT) + ' ; pour toute question sur cette facture : ' + esc(s.email || "") + (s.tel ? ' · ' + esc(s.tel) : '') + '.</p>';
 }
 function invoiceDoc(t, d) {
   var c = DB.clients.find(function (x) { return x.id === t.clientId; }) || {}; d = d || invoiceData(t);
@@ -31970,6 +31971,7 @@ function r5JourSansGroupe(t, groupe) {   // un client qui n'est pas un groupe : 
 /* ---------- patch 260 (20/12/2026) : le règlement mensuel du devis au tarif jour. Remarques reçues sur le devis, accords de JB du 20/12/2026 : 50 % du premier mois à la signature, le solde à la fin du premier mois, puis chaque mois à terme échu. Un mois de mission compte trente jours à partir de la signature, comme l'échéancier et les révisions. Une facture mensuelle se règle à la fin de son mois (payableLe), avec cinq jours ouvrés de tolérance : son échéance (dueDate), celle que suivent les alertes et les rappels, est la fin de cette tolérance. Le paiement annuel en deux fois ne change pas. ---------- */
 var R5_JOUR_TOLERANCE = 5;   // jours ouvrés : samedis et dimanches écartés ; les jours fériés ne sont pas connus du Cockpit
 var R5_ANNEXES_PHRASE = "Les annexes citées (charte de sécurité, accord de confidentialité, accord de protection des données) sont jointes au contrat ; elles sont remises sur simple demande avant la signature.";
+var BSM_MODES_REGLEMENT = "par virement, chèque ou espèces";   /* patch 261 (JB, 20/12/2026) : les modes de règlement, dans l'ordre de l'article 4 des conditions générales ; écrits sur les devis R5, le devis des revues de site, le contrat R5 et la facture. Le Programme de parc garde « par virement » (condition P4). */
 function r5JoursOuvresPlus(iso, n) { var j = new Date(String(iso || todayISO()).slice(0, 10) + "T00:00:00Z"); n = Math.max(0, Math.round(+n || 0)); while (n > 0) { j.setUTCDate(j.getUTCDate() + 1); var w = j.getUTCDay(); if (w !== 0 && w !== 6) n--; } return j.toISOString().slice(0, 10); }
 function r5JourEmission(fin, pj) { var e = isoPlus(fin, -Math.max(0, Math.round(+pj || 0))), auj = todayISO(); return e < auj ? auj : e; }   /* la facture d'un mois part pj jours avant la fin de ce mois, jamais avant aujourd'hui */
 function r5JourPayable(t) { return t && t.payableLe ? "à la fin du mois de mission, le " + frDate(t.payableLe) + ", avec une tolérance de " + R5_JOUR_TOLERANCE + " jours ouvrés" : ""; }   /* ce qu'écrit la facture d'un mois échu */
@@ -32367,7 +32369,7 @@ function r5DevisJourBody(d) {
   if (cur === "MGA") cond += ', en ariary, établis au taux de 1 € = ' + r5JourNb(r5DevisTaux(d).toLocaleString("fr-FR")) + ' Ar' + (le ? ' (taux BSM du ' + frDate(le) + ')' : '') + ', valable six mois ; il est revu chaque semestre, et plus tôt si le taux du mois s’en écarte de plus de 5 % : les mensualités suivantes sont alors réajustées d’autant';
   else if (cur === "USD") cond += ', en dollars, établis aux taux BSM' + (le ? ' du ' + frDate(le) : '') + ', valables six mois ; ils sont revus chaque semestre, et plus tôt si le taux du mois s’en écarte de plus de 5 % : les mensualités suivantes sont alors réajustées d’autant';
   else cond += ', en euros';
-  cond += '. ' + (J.annuel && (+d.paiementJours || 15) !== 15 ? 'Factures payables à ' + (+d.paiementJours) + ' jours. ' : '') + 'Devis valable ' + (+d.validite || 30) + ' jours. Conditions générales R5 (BSM-CGPS-2026-001, version ' + CGPS_VERSION + ') jointes ; l’acceptation du devis vaut acceptation des conditions générales. ' + R5_ANNEXES_PHRASE;
+  cond += '. ' + (J.annuel && (+d.paiementJours || 15) !== 15 ? 'Factures payables à ' + (+d.paiementJours) + ' jours. ' : '') + 'Règlement ' + BSM_MODES_REGLEMENT + '. Devis valable ' + (+d.validite || 30) + ' jours. Conditions générales R5 (BSM-CGPS-2026-001, version ' + CGPS_VERSION + ') jointes ; l’acceptation du devis vaut acceptation des conditions générales. ' + R5_ANNEXES_PHRASE;
   F += '<p style="font-size:10px;color:#6B7280;line-height:1.5;margin:8px 0 0"><b>Conditions.</b> ' + cond + '</p>';
   body += '<div style="' + KEEP + '">' + F + '</div>';
   return body;
@@ -32448,7 +32450,7 @@ function r5DevisBody(d) {
   }
   var PV = r5DevisProv(d);
   if (PV) body += ligne("Déplacements en province", "forfait par jour sur place, hors taxes : " + (PV.avec ? esc(fmt(PV.avec, "MGA")) + " transports compris" : "") + (PV.avec && PV.sans ? " ; " : "") + (PV.sans ? esc(fmt(PV.sans, "MGA")) + " si vous fournissez les transports" : "") + ". Relevés et facturés chaque mois avec la mensualité." + (PV.tana ? " Antananarivo et environs : à notre charge." : ""));
-  body += '</table><p style="font-size:11px;color:#4B5563;line-height:1.55;margin:8px 0 0"><b>Conditions.</b> Prix hors taxes' + (cur === "MGA" ? "" : ", en " + (cur === "USD" ? "dollars" : "euros") + " (politique de change BSM : taux du 1ᵉʳ du mois figés, clause ±5 %)") + '. ' + (cur === "MGA" && (r5DevisEnPhases(d) || d.tauxEurMga) ? esc(r5DevisChangeTexte(d)) + ' ' : '') + ((+d.paiementJours || 15) !== 15 ? 'Factures payables à ' + (+d.paiementJours) + ' jours. ' : '') + ((d.type === "acc" && (+d.preavisJours || 60) !== 60) ? 'Préavis de ' + (+d.preavisJours) + ' jours. ' : '') + 'Devis valable ' + (+d.validite || 30) + ' jours. Conditions générales de la Gouvernance des risques R5, BSM-CGPS-2026-001 version ' + CGPS_VERSION + ' : jointes à ce devis ; l’acceptation du devis vaut acceptation des conditions générales. ' + R5_ANNEXES_PHRASE + '</p>';   /* patch 195 */
+  body += '</table><p style="font-size:11px;color:#4B5563;line-height:1.55;margin:8px 0 0"><b>Conditions.</b> Prix hors taxes' + (cur === "MGA" ? "" : ", en " + (cur === "USD" ? "dollars" : "euros") + " (politique de change BSM : taux du 1ᵉʳ du mois figés, clause ±5 %)") + '. ' + (cur === "MGA" && (r5DevisEnPhases(d) || d.tauxEurMga) ? esc(r5DevisChangeTexte(d)) + ' ' : '') + ((+d.paiementJours || 15) !== 15 ? 'Factures payables à ' + (+d.paiementJours) + ' jours. ' : '') + ((d.type === "acc" && (+d.preavisJours || 60) !== 60) ? 'Préavis de ' + (+d.preavisJours) + ' jours. ' : '') + 'Règlement ' + BSM_MODES_REGLEMENT + '. Devis valable ' + (+d.validite || 30) + ' jours. Conditions générales de la Gouvernance des risques R5, BSM-CGPS-2026-001 version ' + CGPS_VERSION + ' : jointes à ce devis ; l’acceptation du devis vaut acceptation des conditions générales. ' + R5_ANNEXES_PHRASE + '</p>';   /* patch 195 */
   return body;
 }
 function r5DevisDoc(d) {
@@ -33010,10 +33012,10 @@ function r5RouteVue(d, opt) {
     });
     return { r: r, n: r.n, signe: !!r.signeLe, T: T, jours: C.jours };
   }).filter(function (x) { return x.T.length || x.jours; });
-  E.forEach(function (x) {   // l'avancement d'une étape : ses lignes mesurables (sauf les recommandations, qui sont celles du client), sinon le temps écoulé
+  E.forEach(function (x) {   // l'avancement d'une étape : ses lignes mesurables (sauf les recommandations, qui sont celles du client), sinon le temps écoulé, plafonné à 95 % tant que BSM ne marque pas l'étape faite (patch 261)
     var mes = x.L.filter(function (l) { return l.type !== "note"; });
     var p = x.e.etat === "fait" ? 100 : (x.sorte === "suivi" || !mes.length) ? r5RouteTemps(x.e.de, x.e.a, mc) : Math.round(mes.reduce(function (s, l) { return s + l.pct; }, 0) / mes.length);
-    if (x.e.etat === "en_cours") p = Math.min(p, 95);
+    if (x.e.etat === "en_cours" || (x.e.etat !== "fait" && x.sorte !== "suivi" && !mes.length)) p = Math.min(p, 95);   /* patch 261 : le temps écoulé seul ne dit jamais « faite » ; sans ligne mesurable, l'étape plafonne à 95 % tant que BSM ne la marque pas faite (l'espace du dirigeant l'afficherait faite) */
     x.pct = p;
   });
   var poids = 0, somme = 0; E.forEach(function (x) { var w = Math.max(1, x.e.a - x.e.de + 1); poids += w; somme += w * x.pct; });
@@ -33225,7 +33227,7 @@ function r5RoutePanneauHtml(V, S) {
   var e = x.e; S.eid = e.id;
   var h = '<div class="rr-dt"><div class="hd"><span id="rr-dt-tete" style="display:contents">' + r5RoutePanneauTete(x) + '</span><span class="muet" style="margin-left:auto;font-size:12px">ligne ouverte</span></div>'
     + '<div class="ed">Étape <input id="rr-e-nom" value="' + esc(e.nom) + '" onchange="r5RouteMaj()" style="width:220px;display:inline-block"> de ' + r5RouteMoisSelect(V, "rr-e-de", e.de) + ' à ' + r5RouteMoisSelect(V, "rr-e-a", e.a)
-    + ' <select id="rr-e-etat" onchange="r5RouteMaj()" style="width:auto;display:inline-block" title="Calculé : d’après ses tâches, sinon le temps écoulé"><option value=""' + (!e.etat ? " selected" : "") + '>avancement calculé</option><option value="en_cours"' + (e.etat === "en_cours" ? " selected" : "") + '>en cours</option><option value="fait"' + (e.etat === "fait" ? " selected" : "") + '>faite</option></select>'
+    + ' <select id="rr-e-etat" onchange="r5RouteMaj()" style="width:auto;display:inline-block" title="Calculé : d’après ses tâches, sinon le temps écoulé, plafonné à 95 % : une étape sans tâche se marque faite ici"><option value=""' + (!e.etat ? " selected" : "") + '>avancement calculé</option><option value="en_cours"' + (e.etat === "en_cours" ? " selected" : "") + '>en cours</option><option value="fait"' + (e.etat === "fait" ? " selected" : "") + '>faite</option></select>'
     + '<span style="margin-left:auto;display:flex;gap:4px"><button type="button" class="rr-mini" title="Monter l’étape" onclick="r5RouteEtape(\'haut\')">↑</button><button type="button" class="rr-mini" title="Descendre l’étape" onclick="r5RouteEtape(\'bas\')">↓</button><button type="button" class="rr-mini" title="Supprimer l’étape" onclick="r5RouteEtape(\'suppr\')">🗑</button><button type="button" class="rr-mini" onclick="r5RouteEtape(\'ajout\')">+ Étape</button></span></div>';
   var rows = "";
   x.L.forEach(function (l) {
@@ -49960,7 +49962,7 @@ function dossierSignatureHtml(o){
     +(o.prov?`<tr><td>Déplacements en province</td><td>forfait par jour sur place : ${o.prov.avec?fmt(o.prov.avec,"MGA")+" transports compris":""}${o.prov.avec&&o.prov.sans?" ; ":""}${o.prov.sans?fmt(o.prov.sans,"MGA")+" si le Client fournit les transports":""}, relevés et facturés chaque mois${o.prov.tana?" ; Antananarivo et environs à la charge de BSM":""}</td></tr>`:"")):`<tr><td>Montant net de l'accompagnement (${o.dureeMois} mois)</td><td><b>${fmt(k.m,o.devise)} HT</b>, soit une redevance indicative de <b>≈ ${fmt(k.parMois,o.devise)} par mois</b></td></tr>
   <tr><td>Acompte à la signature (30 %), avant lancement</td><td><b>${fmt(k.ac,o.devise)}</b></td></tr>
   <tr><td>Solde en ${k.n} mensualité${k.n>1?"s":""}</td><td><b>≈ ${fmt(k.mens,o.devise)} par mois</b></td></tr>`}
-  <tr><td>Paiement des factures</td><td>${k.phases&&k.phases.jour&&k.phases.pct===50?"à la fin de chaque mois de mission, avec une tolérance de "+R5_JOUR_TOLERANCE+" jours ouvrés":o.paiementJours+" jours"} ; en cas de retard, pénalités selon l'article 4 des conditions générales</td></tr>
+  <tr><td>Paiement des factures</td><td>${k.phases&&k.phases.jour&&k.phases.pct===50?"à la fin de chaque mois de mission, avec une tolérance de "+R5_JOUR_TOLERANCE+" jours ouvrés":o.paiementJours+" jours"} ; en cas de retard, pénalités selon l'article 4 des conditions générales</td></tr><tr><td>Modes de règlement</td><td>${BSM_MODES_REGLEMENT} (conditions générales, article 4)</td></tr>
   ${giftRows}</table>
   <p>Devise : ${esc(o.devise)}${o.change?". "+esc(String(o.change).replace(/\.\s*$/,""))+" (conditions générales, article 4).":" ; montants figés à leur taux d'origine, révision des échéances restantes au-delà de 5 % de variation (conditions générales, article 4)."} La mission est lancée à l'encaissement ${k.phases&&k.phases.jour?(k.phases.annuel?"du premier règlement":(k.phases.pct===50?"de l'acompte":"du premier mois")):"de l'acompte"} (conditions générales, article 3).</p>
   <h2>Article 5 — Durée</h2><p>Durée initiale : <b>${o.dureeMois} mois</b> à compter ${k.phases&&k.phases.jour?"du premier règlement":"de l'encaissement de l'acompte"}, puis reconduction tacite par périodes de 12 mois, sauf dénonciation écrite <b>${o.preavisJours||60} jours</b> avant l'échéance (conditions générales, condition R2). À l'échéance : suspension des accès en ligne, conservation des PDF par le Client, survie des clauses de confidentialité et de propriété intellectuelle.</p>
