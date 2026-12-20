@@ -869,12 +869,12 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.79";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.80";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
                                             //   Remettre à false avant toute publication : build.js REFUSE de publier tant que c'est true.
-const APP_VERSION_DATE = "17 décembre 2026";
+const APP_VERSION_DATE = "20 décembre 2026";
 const STORE_KEY = "bsm_cockpit_v1";
 /* ===================== STOCKAGE COMPRESSÉ (patch 62, 23/09/2026) =====================
    Le navigateur n'accorde qu'environ 5 Mo à l'application ; la base réelle en pesait 2,5 le 23/09/2026, et un
@@ -21548,6 +21548,8 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.80", le: "2026-12-20", quoi: "Devis R5 au tarif jour : jours BSM par mois, un an renouvelable, bilan à mi-parcours, forfaits en option ; il se révise sous la même référence.", ou: "Devis R5 · « Formule de prix » · « Au tarif jour » ; « Grille des forfaits » ; conditions générales 2.1 ; circuit de signature", verif: "Devis au tarif jour accepté : « Ouvrir la révision » ajoute des tâches ou ajuste les jours, sur une page à faire signer.", aller: "clients" },
+  { v: "6.100.80", le: "2026-12-20", quoi: "Feuille de route de mission : née du devis accepté, reliée aux recommandations, avec sa version PDF pour le client. Une revue cliente se clôt.", ou: "Fiche du client · Gouvernance des risques · « Feuille de route de la mission » ; Visites et revues clientes · « Clôturer »", verif: "Fiche d’un client accompagné : « Ouvrir » la feuille de route, puis « PDF client » : ni tes jours ni tes notes internes n’y sont.", aller: "revuescli" },
   { v: "6.100.79", le: "2026-12-17", quoi: "Courriels : hors dirigeant, le pied donne l’espace de l’équipe et ne dit que ce qui est ouvert, sans promettre de fiche réflexe.", ou: "Tout courriel à un client qui ne part pas à son dirigeant : équipe, représentant de branche, adresse hors fiche", verif: "Un courriel à la comptabilité d’un client sans fiche ouverte aux équipes : « L’espace de votre équipe », sans promesse de fiche.", aller: "courrier" },
   { v: "6.100.79", le: "2026-12-17", quoi: "Revues clientes : « Verser au diagnostic R5 » revient dans la liste. Grilles vierges des assureurs : sans les grilles clientes. Menu : « Revues assureurs ».", ou: "Méthode R5 · Visites et revues clientes · Assureurs · Revues assureurs · le menu essentiel et l’aide du menu", verif: "Visites et revues clientes : sous « À verser », le lien « Verser au diagnostic R5 ». Revues assureurs, « Grilles vierges » : cinq grilles.", aller: "revuescli" },
   { v: "6.100.78", le: "2026-12-17", quoi: "Le menu de gauche reste en place quand la page défile : plus besoin de remonter pour changer d’écran.", ou: "PC, tous les écrans", verif: "Descends en bas d’une longue page : le menu de gauche reste visible.", aller: "" },
