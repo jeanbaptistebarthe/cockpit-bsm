@@ -869,7 +869,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.84";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.85";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -3058,6 +3058,16 @@ async function mailSansDoublon(payload, partir) {   // payload : le message prê
   try { var res = await e.promesse; e.enRoute = false; e.quand = Date.now(); return res; }
   catch (err) { _mailEnvois = _mailEnvois.filter(function (x) { return x !== e; }); throw err; }
 }
+/* ===== UN ESSAI D'ENVOI (patch 264, 21/12/2026) =====
+   Un envoi qui porte essaiA est préparé pour son destinataire réel (rôle, signature, pieds, bandeau), puis part à la seule adresse
+   d'essai : ni copie visible, ni copie à la boîte du cabinet, ni image de suivi. Sa trace au journal dit « [Essai] » et n'est
+   rattachée à aucun client : rien ne le relance, rien ne s'écrit dans le fil du dossier. */
+function mailEssaiAdresser(p) { var q = Object.assign({}, p, { to: String(p.essaiA || "").trim(), essai: true, essaiPour: String(p.to || "").trim() }); delete q.cc; delete q.essaiA; return q; }
+function mailEssaiTrace(e, p) {
+  if (!p || !p.essai) return e;
+  var dit = "Essai du message destiné à " + (String(p.client || "") || "un client") + (p.essaiPour ? " (" + p.essaiPour + ")" : "") + " : rien n’est écrit dans son dossier.";
+  return Object.assign(e, { essai: true, categorie: "autre", nature: "info", programme: "tous", clientId: "", client: "", cc: "", copie: "", subject: "[Essai] " + String(e.subject || ""), detail: [String(e.detail || ""), dit].filter(Boolean).join(" ; ") });
+}
 /* patch 190 : l'associé en copie visible des devis, contrats, avenants et factures (⚙ Paramètres, « Copie visible … »). Un envoi qui
    précise cc lui-même (fenêtre du devis) garde son choix, vide compris ; jamais si l'adresse est le destinataire ; la copie boîte BSM n'en remet pas. */
 function copieAssocieAdresse(){ return String((DB.meta&&DB.meta.copieAssocie)||"").trim(); }
@@ -3080,17 +3090,18 @@ async function bsmClientMail(payload){ try{ payload=mailRolePoser(payload); }cat
   if(typeof mailAvecBandeau==="function") payload=mailAvecBandeau(payload);   // patch 110 : la famille du courriel en tête, l'expéditeur nommé par famille
   if(payload.cc===undefined){ const _cca=copieAssocieAdresse(); if(_cca && copieAssocieFamille(payload.categorie) && _cca.toLowerCase()!==String(payload.to||"").trim().toLowerCase()) payload=Object.assign({}, payload, { cc:_cca }); }   /* patch 190 : l'associé en copie visible */
   payload=Object.assign({}, payload, { subject:pictosTexteSobre(payload.subject), html:pictosEpurerHtml(payload.html), pdfHtml:payload.pdfHtml?pictosEpurerHtml(payload.pdfHtml):payload.pdfHtml, htmlAttach:payload.htmlAttach?pictosEpurerHtml(payload.htmlAttach):payload.htmlAttach });   /* patch 262 : ici le message est prêt, tel que le destinataire le recevrait (rôle, signature, pieds, bandeau, copie) ; il ne lui manque que l'image de suivi */
+  if (payload.essaiA) payload = mailEssaiAdresser(payload);   /* patch 264 : un essai, préparé pour le destinataire réel, part à la seule adresse d'essai */
   return mailSansDoublon(payload, bsmClientMailPartir);   /* patch 262 : le même message, déjà en route ou tout juste parti, ne repart pas */
 }
 /* L'envoi lui-même d'un message prêt : image de suivi, appel du pont, journal du courrier, copie à la boîte du cabinet. Appelé par la garde seulement (patch 262). */
 async function bsmClientMailPartir(payload){
-  const _sid=uid(), _pxc=String(payload.clientId||((DB.clients.find(function(x){ return payload.client&&norm(x.company||"")===norm(payload.client); })||{}).id||"")), _pl=Object.assign({}, payload, { html:String(payload.html||"")+envoiPixelHtml(_sid,_pxc) });   /* patch 82 : l'image de suivi, sur l'envoi au client seulement */ let res; try{ res=await googleCall("mail", _pl); }catch(_e){ res=await mailRetrouver(_pl, _e); if(!res){ courrierJournaliser(courrierEntreeSortante(payload, "echec", (_e&&_e.message)||String(_e))); throw _e; } } const _ce=courrierEntreeSortante(payload, "ok", ""); _ce.id=_sid; if(res&&res.verifie) _ce.detail=String(res.note||""); if(payload.relanceDe) _ce.relanceDe=String(payload.relanceDe); if(payload.auto) _ce.auto=true; if(payload.demandeId) _ce.demandeId=String(payload.demandeId); if(payload.miseEnRouteId) _ce.miseEnRouteId=String(payload.miseEnRouteId); if(payload.gpsId) _ce.gpsId=String(payload.gpsId); if(res){ _ce.mailId=String(res.messageId||""); _ce.threadId=String(res.threadId||""); _ce.reportUrl=String(res.reportUrl||""); } courrierJournaliser(_ce);   // patch 80 : la trace « ouvrir dans Gmail »
+  const _sid=uid(), _pxc=String(payload.clientId||((DB.clients.find(function(x){ return payload.client&&norm(x.company||"")===norm(payload.client); })||{}).id||"")), _pl=Object.assign({}, payload, { html:String(payload.html||"")+(payload.essai?"":envoiPixelHtml(_sid,_pxc)) });   /* patch 82 : l'image de suivi, sur l'envoi au client seulement */ let res; try{ res=await googleCall("mail", _pl); }catch(_e){ res=await mailRetrouver(_pl, _e); if(!res){ courrierJournaliser(mailEssaiTrace(courrierEntreeSortante(payload, "echec", (_e&&_e.message)||String(_e)), payload)); throw _e; } } const _ce=mailEssaiTrace(courrierEntreeSortante(payload, "ok", ""), payload); _ce.id=_sid; if(res&&res.verifie) _ce.detail=String(res.note||""); if(payload.relanceDe) _ce.relanceDe=String(payload.relanceDe); if(payload.auto) _ce.auto=true; if(payload.demandeId) _ce.demandeId=String(payload.demandeId); if(payload.miseEnRouteId) _ce.miseEnRouteId=String(payload.miseEnRouteId); if(payload.gpsId) _ce.gpsId=String(payload.gpsId); if(res){ _ce.mailId=String(res.messageId||""); _ce.threadId=String(res.threadId||""); _ce.reportUrl=String(res.reportUrl||""); } courrierJournaliser(_ce);   // patch 80 : la trace « ouvrir dans Gmail »
   // Version interactive demandée mais ni hébergée ni jointe → l'ancien google_bridge.gs est encore déployé.
   // Toast DIFFÉRÉ : sinon le toast de succès de l'envoi l'écrase immédiatement et l'alerte passe inaperçue.
   if(payload.htmlAttach && res && res.ok && !res.reportUrl && !res.attachedHtml) setTimeout(function(){ toast("⚠️ Mail parti avec le PDF SEUL (sans le rapport interactif) — redéployez le pont Google : projet COCKPIT_BSM → Déployer → Gérer les déploiements → ✎ → Nouvelle version."); }, 2600);
   if(payload.remplaceUrl && res && res.ok && res.reportUrl && typeof clientRapportFichierId==="function" && clientRapportFichierId(res.reportUrl)!==clientRapportFichierId(payload.remplaceUrl)) setTimeout(function(){ toast("Le rapport part sous un nouveau lien : l’ancien fichier n’a pas pu être réécrit (pont antérieur à v12, ou fichier absent) et l’ancien lien reste sur l’ancienne version."); }, 2600);   /* patch 183 */
   const copyTo=String(DB.meta.mailCopyTo||"").trim();
-  if(copyTo && copyTo.toLowerCase()!==String(payload.to||"").trim().toLowerCase()){
+  if(copyTo && !payload.essai /* patch 264 */ && copyTo.toLowerCase()!==String(payload.to||"").trim().toLowerCase()){
     // La copie BSM réutilise l'URL du rapport hébergé (même bouton, pas de 2e fichier Drive, payload allégé).
     const cp=Object.assign({}, payload, { to:copyTo, subject:"[Copie client → "+String(payload.to||"")+"] "+(payload.subject||"") }); delete cp.cc; delete cp.from; delete cp.replyTo;   /* patch 190 ; patch 253 */
     if(res && res.reportUrl){ cp.reportUrl=res.reportUrl; delete cp.htmlAttach; }
@@ -21588,6 +21599,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.85", le: "2026-12-21", quoi: "Dossier de signature : « Envoyer un essai » l’envoie complet à une adresse d’essai, comme au client, sans rien écrire dans son dossier.", ou: "Fiche du client : fenêtre « Le client accepte » du devis de gouvernance des risques, bouton « Envoyer un essai »", verif: "Ouvrir « Le client accepte », « Envoyer un essai », écrire une adresse : le message et ses cinq PDF arrivent ; le devis reste à accepter.", aller: "clients" },
   { v: "6.100.84", le: "2026-12-21", quoi: "Devis au tarif jour : la précision sur les étapes se lit sur la ligne de leur titre ; plus de tiret long dans l’objet, le bon pour accord et le pied.", ou: "Devis de gouvernance des risques ; bloc « Bon pour accord » de tous les devis ; ligne légale au pied de tous les documents", verif: "Ouvrir un devis au tarif jour : la précision suit le titre « Les étapes », l’objet s’écrit avec deux-points, le pied avec des points médians.", aller: "clients" },
   { v: "6.100.83", le: "2026-12-20", quoi: "Un même courriel ne part plus deux fois : un second envoi identique, lancé pendant le premier ou dans les deux minutes, est retenu.", ou: "Tous les courriels aux clients : devis, contrats, factures, rapports, relances", verif: "Envoyer un devis et relancer aussitôt le même envoi : un seul courriel arrive ; le Cockpit dit « Envoi déjà en cours » ou « déjà parti ».", aller: "clients" },
   { v: "6.100.82", le: "2026-12-20", quoi: "Modes de règlement écrits sur devis, contrat R5 et facture : virement, chèque ou espèces. Une étape de mission sans tâche ne passe plus « faite » seule.", ou: "Fiche client · Circuit · devis, contrat et feuille de route de la mission ; Trésorerie · facture ; Revues de risques · devis", verif: "Devis R5 : ses conditions écrivent « Règlement par virement, chèque ou espèces ». Feuille de route : une étape sans tâche plafonne à 95 %, sauf marquée faite.", aller: "clients" },
@@ -33954,6 +33966,34 @@ async function r5AccepterLancer(cid, opt) {
   toast(m.erreur ? "⚠ " + m.erreur : "🚀 Contrat " + o.ref + " envoyé à " + to + " avec son espace, copie chez BSM. À la signature, tout suit seul.");
   return m;
 }
+/* ===== ESSAI DU DOSSIER DE SIGNATURE (patch 264, 21/12/2026) : le dossier complet, tel que le client le recevrait, à une adresse
+   d'essai. Les mêmes fonctions que « Le client accepte » ; rien n'est enregistré : ni acceptation, ni contrat, ni accord de
+   confidentialité, ni fiche de démarrage, ni accès. Les numéros affichés sont ceux que prendra la vraie acceptation. */
+function r5DossierEssai(cid) {
+  var pr = r5Prete(cid);
+  if (!pr.ok) { toast("Avant un essai : " + pr.manquants.map(function (x) { return x.lib; }).join(" ; ") + "."); return; }
+  var c = pr.client, der = String((DB.meta && DB.meta.mailEssaiA) || "");
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Essai du dossier de signature</h2><div class="msub">Le dossier complet de <b>' + esc(c.company || "") + '</b> part à l’adresse ci-dessous, tel que le client le recevrait : le message, le contrat pré-rempli et ses annexes, chacune dans son PDF. Rien n’est écrit dans son dossier : ni acceptation, ni contrat numéroté, ni accès ouvert.</div>'
+    + '<div class="field" style="margin-top:12px"><label>Adresse d’essai</label><input id="essai-adresse" type="email" value="' + esc(der) + '" placeholder="prenom.nom@exemple.com"></div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="r5DossierEssaiEnvoyer(\'' + esc(cid) + '\')">Envoyer l’essai</button></div>');
+}
+async function r5DossierEssaiEnvoyer(cid, adresse) {
+  var champ = (typeof document !== "undefined" && document.getElementById) ? document.getElementById("essai-adresse") : null;
+  var a = String(adresse != null ? adresse : ((champ && champ.value) || "")).trim();
+  if (!/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(a)) { toast("Adresse d’essai à écrire : ce n’est pas une adresse."); return null; }
+  var pr = r5Prete(cid);
+  if (!pr.ok) { toast("Avant un essai : " + pr.manquants.map(function (x) { return x.lib; }).join(" ; ") + "."); return null; }
+  var c = pr.client, d = pr.devis, o = r5DevisOnb(d), kn = (typeof r5NdaDe === "function") ? r5NdaDe(cid) : null;
+  o.ref = nextRef("CGR", DB.a1contrats || []); o.ndaRef = kn ? kn.ref : nextRef("NDA", DB.a1contrats || []);   // les numéros que prendra la vraie acceptation ; rien n'est enregistré
+  var doc = dossierSignatureHtml(o), lien = (typeof lienDirection === "function") ? lienDirection(cid) : "", pcs = contratPieces("", function () { return doc; }, "r5");
+  if (DB.meta && DB.meta.mailEssaiA !== a) { DB.meta.mailEssaiA = a; save(); }   // l'adresse d'essai : un réglage du Cockpit, pas une donnée du client
+  closeModal(); toast("Essai en cours d’envoi à " + a + "…");
+  try {
+    var res = await mailAvecPieces({ to: String(c.contactEmail || "").trim(), essaiA: a, subject: "[BSM] Votre dossier de signature" + (c.company ? " pour " + c.company : ""), html: r5ContratMailHtml(c, lien, d), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature_" + String(c.company || "client").replace(/[^A-Za-z0-9._-]+/g, "_"), client: c.company || "", clientId: cid, categorie: "r5-dossier" }, pcs.entier, pcs.pieces);
+    toast("Essai du dossier de signature envoyé à " + a + ". Rien n’est écrit dans le dossier de " + (c.company || "ce client") + ".");
+    return res;
+  } catch (e) { toast("Échec de l’essai : " + ((e && e.message) || e)); return null; }
+}
 async function r5RenvoyerContrat(id) {
   var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }), c = m && (DB.clients || []).find(function (x) { return x.id === m.clientId; }); if (!m || !c) return;
   var d = r5DevisParId(m.devisId) || r5DevisDe(m.clientId), pcs = contratPieces("contrat:" + m.contratId, function () { return dossierSignatureHtml(m.contrat || r5DevisOnb(d)); }, (m.contrat || {}).type === "a1" ? "parc" : "r5");   /* patch 250 */
@@ -34128,7 +34168,7 @@ function ficheFaireAccepter(cid, prog) {
   var resume = prog === "parc" ? ("Le devis " + esc((o && o.ref) || "") + (o ? " (" + esc(fmt(o.monthlyFee, o.currency)) + " / mois)" : "") + " est accepté : le contrat de suivi part à " + esc(c.contactEmail || "l’interlocuteur") + " avec le lien de l’espace, la mise en route se programme, les mensualités se posent.")
     : ("Le devis " + esc((o && o.ref) || "") + " (" + esc(r5DevisResume(o)) + ") est accepté : le dossier de signature part à " + esc(c.contactEmail || "l’interlocuteur") + " avec le lien de son espace ; à la signature, la mission, " + (r5DevisAuJour(o) ? "la première facture" : "la facture d’acompte") + " et l’échéancier suivent seuls.");
   openModal('<span class="close" onclick="closeModal()">✕</span><h2>✓ Le client accepte — ' + esc(c.company || "") + '</h2><div class="msub">' + resume + ' Rien d’autre à faire ensuite.</div>'
-    + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="cta ghost" onclick="closeModal()">Pas encore</button><button class="cta ghost" onclick="closeModal();' + (prog === "parc" ? "miseEnRouteLancer" : "r5AccepterLancer") + '(\'' + esc(cid) + '\',{sansEnvoi:true})" title="Le contrat est produit et archivé sans partir : tu le relis, le modifies au besoin, puis « ✉️ Envoyer » sur la carte">Relire le contrat d’abord</button><button class="cta" onclick="closeModal();' + (prog === "parc" ? "miseEnRouteLancer" : "r5AccepterLancer") + '(\'' + esc(cid) + '\')">✓ Oui, le client accepte</button></div>');
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px"><button class="cta ghost" onclick="closeModal()">Pas encore</button>' + (prog === "r5" ? '<button class="cta ghost" onclick="closeModal();r5DossierEssai(\'' + esc(cid) + '\')" title="Le dossier de signature complet part à une adresse d’essai, tel que le client le recevrait ; rien n’est écrit dans son dossier">Envoyer un essai</button>' : '') + '<button class="cta ghost" onclick="closeModal();' + (prog === "parc" ? "miseEnRouteLancer" : "r5AccepterLancer") + '(\'' + esc(cid) + '\',{sansEnvoi:true})" title="Le contrat est produit et archivé sans partir : tu le relis, le modifies au besoin, puis « ✉️ Envoyer » sur la carte">Relire le contrat d’abord</button><button class="cta" onclick="closeModal();' + (prog === "parc" ? "miseEnRouteLancer" : "r5AccepterLancer") + '(\'' + esc(cid) + '\')">✓ Oui, le client accepte</button></div>');
 }
 
 /* ===== LES DOCUMENTS SE MODIFIENT DANS L'APERÇU, ET LE NDA A SON SUIVI (patch 167, v6.99.70, 15/10/2026) ==================
