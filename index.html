@@ -869,7 +869,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.85";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.86";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -21599,6 +21599,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.86", le: "2026-12-21", quoi: "Dossier de signature : le QR de la couverture mène à l’espace du client, même si sa clé d’accès n’existait pas avant l’acceptation.", ou: "Dossier de signature de la gouvernance des risques : QR « Votre espace » de la page de couverture", verif: "Accepter le devis d’un prospect sans accès : le QR de la couverture et le bouton du message ouvrent le même espace.", aller: "clients" },
   { v: "6.100.85", le: "2026-12-21", quoi: "Dossier de signature : « Envoyer un essai » l’envoie complet à une adresse d’essai, comme au client, sans rien écrire dans son dossier.", ou: "Fiche du client : fenêtre « Le client accepte » du devis de gouvernance des risques, bouton « Envoyer un essai »", verif: "Ouvrir « Le client accepte », « Envoyer un essai », écrire une adresse : le message et ses cinq PDF arrivent ; le devis reste à accepter.", aller: "clients" },
   { v: "6.100.84", le: "2026-12-21", quoi: "Devis au tarif jour : la précision sur les étapes se lit sur la ligne de leur titre ; plus de tiret long dans l’objet, le bon pour accord et le pied.", ou: "Devis de gouvernance des risques ; bloc « Bon pour accord » de tous les devis ; ligne légale au pied de tous les documents", verif: "Ouvrir un devis au tarif jour : la précision suit le titre « Les étapes », l’objet s’écrit avec deux-points, le pied avec des points médians.", aller: "clients" },
   { v: "6.100.83", le: "2026-12-20", quoi: "Un même courriel ne part plus deux fois : un second envoi identique, lancé pendant le premier ou dans les deux minutes, est retenu.", ou: "Tous les courriels aux clients : devis, contrats, factures, rapports, relances", verif: "Envoyer un devis et relancer aussitôt le même envoi : un seul courriel arrive ; le Cockpit dit « Envoi déjà en cours » ou « déjà parti ».", aller: "clients" },
@@ -33946,7 +33947,7 @@ async function r5AccepterLancer(cid, opt) {
   var pr = r5Prete(cid);
   if (!pr.ok) { toast("Avant d’accepter : " + pr.manquants.map(function (x) { return x.lib; }).join(" ; ") + "."); return null; }
   var c = pr.client, d = pr.devis, o = r5DevisOnb(d); o.ref = nextRef("CGR", DB.a1contrats || []);
-  if (typeof r5NdaAssurer === "function") r5NdaAssurer(cid, o);   /* patch 167 : le NDA, suivi à part, part dans le dossier */ var doc = dossierSignatureHtml(o);
+  if (typeof r5NdaAssurer === "function") r5NdaAssurer(cid, o);   /* patch 167 : le NDA, suivi à part, part dans le dossier */ try { if (typeof ensureClientKey === "function") ensureClientKey(cid); } catch (e) { }   /* patch 265 : la clé d'accès existe avant le dossier, le QR de sa couverture mène à l'espace */ var doc = dossierSignatureHtml(o);
   var k = a1ContratEnregistrer(cid, "r5", o.ref, r5DevisResume(d) + " — le client accepte le devis " + (d.ref || ""));
   if (typeof serverEnabled !== "undefined" && serverEnabled && typeof fileServerPut === "function") { try { if (await fileServerPut("contrat_" + k.id, "Contrat gouvernance des risques — " + (c.company || ""), "text/html", "kbtext:" + doc)) k.onServer = true; } catch (e) { } }
   var m = { id: uid(), programme: "r5", clientId: cid, devisId: d.id, contratId: k.id, lanceLe: new Date().toISOString(), lancePar: (typeof currentUser !== "undefined" && currentUser && currentUser.name) || "", statut: "contrat-envoye", contrat: o, erreur: "" };
