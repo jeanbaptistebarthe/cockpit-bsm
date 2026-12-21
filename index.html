@@ -869,12 +869,12 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.83";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.84";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
                                             //   Remettre à false avant toute publication : build.js REFUSE de publier tant que c'est true.
-const APP_VERSION_DATE = "20 décembre 2026";
+const APP_VERSION_DATE = "21 décembre 2026";
 const STORE_KEY = "bsm_cockpit_v1";
 /* ===================== STOCKAGE COMPRESSÉ (patch 62, 23/09/2026) =====================
    Le navigateur n'accorde qu'environ 5 Mo à l'application ; la base réelle en pesait 2,5 le 23/09/2026, et un
@@ -5276,7 +5276,7 @@ table{page-break-inside:auto}tr{page-break-inside:avoid;break-inside:avoid}thead
     +`<div style="font-size:11px;color:${GR};margin-top:4px">Date : _______________</div></div></div>`) : "")
     +(opt.apres||"")   /* revue du 12/12/2026 : les conditions générales jointes au devis, après la signature */
     +(opt.piedCourt?"":`<div style="margin-top:20px;text-align:center;font-size:10px;color:${GR}">${esc(cabinet)} — ${esc(s.adr)} — ${esc(s.email)} — ${esc(s.tel)}</div>`)
-    +`<div style="margin-top:4px;text-align:center;font-size:9px;color:${GR}">Document émis par ${esc(docLegalRS())} — « ${esc(cabinet)} » en est le nom commercial — NIF ${esc(s.nif)} · STAT ${esc(s.stat)}</div>`
+    +`<div style="margin-top:4px;text-align:center;font-size:9px;color:${GR}">Document émis par ${esc(docLegalRS())} · « ${esc(cabinet)} » en est le nom commercial · NIF ${esc(s.nif)} · STAT ${esc(s.stat)}</div>`
     +`</div>${opt.footRef?`<div class="pfoot">${esc(opt.footRef)}</div>`:""}</body></html>`;
 }
 function nextDocRef(type){ const code={devis:"DV",proposition:"PC",contrat:"CT",facture:"FAC",echeancier:"ECH",nda:"NDA",avenant:"AV",autre:"DOC"}[type]||"DOC";
@@ -21588,6 +21588,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.84", le: "2026-12-21", quoi: "Devis au tarif jour : la précision sur les étapes se lit sur la ligne de leur titre ; plus de tiret long dans l’objet, le bon pour accord et le pied.", ou: "Devis de gouvernance des risques ; bloc « Bon pour accord » de tous les devis ; ligne légale au pied de tous les documents", verif: "Ouvrir un devis au tarif jour : la précision suit le titre « Les étapes », l’objet s’écrit avec deux-points, le pied avec des points médians.", aller: "clients" },
   { v: "6.100.83", le: "2026-12-20", quoi: "Un même courriel ne part plus deux fois : un second envoi identique, lancé pendant le premier ou dans les deux minutes, est retenu.", ou: "Tous les courriels aux clients : devis, contrats, factures, rapports, relances", verif: "Envoyer un devis et relancer aussitôt le même envoi : un seul courriel arrive ; le Cockpit dit « Envoi déjà en cours » ou « déjà parti ».", aller: "clients" },
   { v: "6.100.82", le: "2026-12-20", quoi: "Modes de règlement écrits sur devis, contrat R5 et facture : virement, chèque ou espèces. Une étape de mission sans tâche ne passe plus « faite » seule.", ou: "Fiche client · Circuit · devis, contrat et feuille de route de la mission ; Trésorerie · facture ; Revues de risques · devis", verif: "Devis R5 : ses conditions écrivent « Règlement par virement, chèque ou espèces ». Feuille de route : une étape sans tâche plafonne à 95 %, sauf marquée faite.", aller: "clients" },
   { v: "6.100.81", le: "2026-12-20", quoi: "Devis R5 au tarif jour : 50 % du premier mois à la signature, puis à la fin de chaque mois de mission ; « jours × tarif jour » écrit. Conditions générales 2.2.", ou: "Fiche client · Circuit · devis de la gouvernance des risques ; Documents · Conditions générales R5 et Programme de parc", verif: "Devis au tarif jour, mensuel : il écrit l’acompte, le solde du premier mois et « jours × tarif jour » ; le contrat dit « à la fin de chaque mois de mission ».", aller: "clients" },
@@ -31524,7 +31525,7 @@ function docSignatureCompacteHtml(opt, s, cabinet) {
   var tete = 'font-size:9.5px;font-weight:700;color:#111827;text-transform:uppercase;letter-spacing:.1em';
   return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;border-top:2px solid #B5923A;padding-top:8px;margin-top:8px;page-break-inside:avoid;break-inside:avoid;font-size:11px">'
     + '<div><div style="' + tete + '">Pour ' + esc(cabinet) + '</div><div style="margin-top:3px">' + esc(s.nom || "") + (s.titre ? ', ' + esc(s.titre) : '') + '</div><div style="color:#6B7280;margin-top:10px">Date : ______________ &nbsp; Signature :</div></div>'
-    + '<div><div style="' + tete + '">Bon pour accord — ' + esc(opt.clientName || "le Client") + '</div><div style="margin-top:3px">' + esc(opt.clientContact || "") + '</div><div style="color:#6B7280;margin-top:10px">Date : ______________ &nbsp; Signature et cachet :</div></div></div>';
+    + '<div><div style="' + tete + '">Bon pour accord : ' + esc(opt.clientName || "le Client") + '</div><div style="margin-top:3px">' + esc(opt.clientContact || "") + '</div><div style="color:#6B7280;margin-top:10px">Date : ______________ &nbsp; Signature et cachet :</div></div></div>';
 }
 /* ---- 1. le devis ---- */
 function a1OfferPrixHt(montant, cur, taux) {
@@ -32245,7 +32246,7 @@ function r5DevisJourFormHtml(d, c, opt) {
         + '<td style="width:66px;vertical-align:top;white-space:nowrap;padding:4px 0 0 4px"><button type="button" class="iconbtn" title="Monter" onclick="r5JourEtape(\'haut\',' + i + ')"' + (i ? "" : " disabled") + '>↑</button><button type="button" class="iconbtn" title="Descendre" onclick="r5JourEtape(\'bas\',' + i + ')"' + (i < et.length - 1 ? "" : " disabled") + '>↓</button><button type="button" class="iconbtn del" title="Retirer l’étape" onclick="r5JourEtape(\'retirer\',' + i + ')">✕</button></td></tr>';
     }).join("") + '</table>'
     + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="cta ghost sm" onclick="r5JourEtape(\'ajout\')">+ Ajouter une étape</button><button type="button" class="cta ghost sm" onclick="r5JourEtape(\'modele\')" title="Remet les étapes du modèle (ce que tu as écrit dans les étapes est remplacé)">↺ Étapes ' + (r5JourSurete(d) ? "du volet sûreté-sécurité" : "du modèle") + '</button></div></div>'
-    + '<div class="field"><label>Sous les étapes</label><input id="rd-et-note" value="' + esc(T.note || "") + '"></div>'
+    + '<div class="field"><label>Précision, à côté du titre des étapes</label><input id="rd-et-note" value="' + esc(T.note || "") + '"></div>'
     + '<details class="field"' + (d.__texOuvert ? " open" : "") + ' ontoggle="if(window.__r5devis)window.__r5devis.__texOuvert=this.open"><summary style="cursor:pointer;font-weight:600">Les autres textes de la description technique <span style="font-weight:400;color:var(--muted);font-size:11.5px">· repris du modèle ; ils suivent tes choix tant que tu ne les retouches pas</span></summary>'
     + '<div class="field" style="margin-top:8px"><label>Introduction</label><textarea id="rd-tx-intro" rows="3">' + esc(T.intro || "") + '</textarea></div>'
     + '<div class="field"><label>La méthode R5 : ce que BSM fait → ce que vous recevez</label><table style="width:100%;border-collapse:collapse">' + ["Révéler", "Relier", "Répondre", "Renforcer", "Réviser"].map(function (n, i) { var m = (T.methode || [])[i] || ["", ""]; return '<tr><td style="width:76px;font-size:12px;font-weight:600;vertical-align:top;padding-top:8px">' + n + '</td><td style="padding:2px 4px 2px 0"><input id="rd-me-f-' + i + '" value="' + esc(m[0] || "") + '"></td><td style="width:36%;padding:2px 0"><input id="rd-me-r-' + i + '" value="' + esc(m[1] || "") + '"></td></tr>'; }).join("") + '</table></div>'
@@ -32354,9 +32355,8 @@ function r5DevisJourBody(d) {
       + ["Révéler", "Relier", "Répondre", "Renforcer", "Réviser"].map(function (n, i) { var m = M[i] || ["", ""]; return '<td style="width:20%;background:#F7F3EA;border-top:3px solid #B8913A;border-radius:0 0 6px 6px;padding:6px 8px 7px;vertical-align:top;line-height:1.35"><b style="color:#102A43;font-size:12px">' + n + '</b><div style="color:#374151;margin-top:2px">' + r5JourGras(m[0]) + '</div>' + (vide(m[1]) ? '' : '<div style="color:#8A6A22;margin-top:4px;font-weight:600">→ ' + r5JourGras(m[1]) + '</div>') + '</td>'; }).join('') + '</tr></table></div>';
     var E = (T.etapes || []).filter(function (e) { return e && (!vide(e.nom) || !vide(e.texte)); });
     if (E.length) {
-      body += H('Les étapes : ce que BSM fait');
+      body += H('Les étapes : ce que BSM fait' + (vide(T.note) ? '' : ' <span style="font-weight:400;font-size:10.5px;color:#6B7280;margin-left:8px">' + r5JourGras(T.note) + '</span>'));   /* patch 263 : la précision sur la ligne du titre, elle ne se détache plus du tableau au saut de page */
       body += '<table style="width:100%;border-collapse:collapse;font-size:10.5px;line-height:1.42">' + E.map(function (e, i) { return '<tr><td style="padding:3px 8px 3px 0;width:26%;vertical-align:top;' + B + '"><b style="color:#B8913A">' + (i + 1) + '.</b> <b>' + r5JourGras(e.nom) + '</b></td><td style="padding:3px 0;vertical-align:top;color:#374151;' + B + '">' + r5JourGras(e.texte) + '</td></tr>'; }).join('') + '</table>';
-      if (!vide(T.note)) body += '<p style="margin:4px 0 0;font-size:10.5px;line-height:1.4;color:#6B7280">' + r5JourGras(T.note) + '</p>';
     }
     var recus = String(T.recus || "").split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
     var droite = (d.crise && !vide(T.crise) ? H('La ligne de crise 24/7, offerte') + P(r5JourGras(T.crise)) : '') + (bilan && !vide(T.bilan) ? H('Le bilan à mi-parcours') + P(r5JourGras(T.bilan)) : '');
@@ -32497,7 +32497,7 @@ function r5DevisBody(d) {
 function r5DevisDoc(d) {
   var c = (DB.clients || []).find(function (x) { return x.id === d.clientId; }) || {};
   return docChrome(r5DevisBody(d), { title: "Devis — Gouvernance des risques — " + (c.company || ""), famille: "r5", typeLabel: "Devis", ref: d.ref || "", date: frLong(todayISO()), validite: (+d.validite || 30) + " jours", clientName: c.company || "",
-    clientContact: (typeof docClientSignataire === "function") ? docClientSignataire(c) : (c.contactName || ""), clientEmail: c.contactEmail || "", objet: "Gouvernance des risques — " + r5DevisTypeLibelle(d), signature: "compacte", marges: "10mm 16mm", piedCourt: true, serre: true, apres: cgDevisJointesHtml("r5") });
+    clientContact: (typeof docClientSignataire === "function") ? docClientSignataire(c) : (c.contactName || ""), clientEmail: c.contactEmail || "", objet: "Gouvernance des risques : " + r5DevisTypeLibelle(d), signature: "compacte", marges: "10mm 16mm", piedCourt: true, serre: true, apres: cgDevisJointesHtml("r5") });
 }
 function printR5Devis(id) { var d = r5DevisParId(id); if (!d) { toast("Devis introuvable."); return; } openPrintable(pieceSeule(function () { return r5DevisDoc(d); }) /* v6.100.68 : le devis seul ; ses conditions générales s'impriment à part (bouton « CG ») et partent dans leur propre PDF */, { cle: "r5devis:" + d.id, titre: "Devis " + (d.ref || "") }); }   /* patch 167 */
 function mailR5Devis(id) {
@@ -32648,7 +32648,7 @@ function r5RevisionBody(d, r) {
 function r5RevisionDoc(d, r) {
   var c = r5JourClient(d), dv = r5RevisionDevisDate(d);
   return docChrome(r5RevisionBody(d, r), { title: "Devis — révision " + r.n + " — " + (c.company || ""), famille: "r5", typeLabel: "Devis · révision " + r.n, ref: d.ref || "", date: frLong(r.date || todayISO()), validite: (+r.validite || 30) + " jours", clientName: c.company || "",
-    clientContact: (typeof docClientSignataire === "function") ? docClientSignataire(c) : (c.contactName || ""), clientEmail: c.contactEmail || "", objet: "Révision " + r.n + " du devis " + (d.ref || "") + (dv ? " du " + frLong(dv) : "") + " — Accompagnement R5", signature: "compacte", marges: "10mm 16mm", piedCourt: true, serre: true });
+    clientContact: (typeof docClientSignataire === "function") ? docClientSignataire(c) : (c.contactName || ""), clientEmail: c.contactEmail || "", objet: "Révision " + r.n + " du devis " + (d.ref || "") + (dv ? " du " + frLong(dv) : "") + ", Accompagnement R5", signature: "compacte", marges: "10mm 16mm", piedCourt: true, serre: true });
 }
 /* ---------- la fenêtre : les tâches ajoutées, les jours, le texte d'en-tête ---------- */
 function r5RevisionNeuve(d) {
