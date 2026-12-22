@@ -869,12 +869,12 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.86";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.88";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
                                             //   Remettre à false avant toute publication : build.js REFUSE de publier tant que c'est true.
-const APP_VERSION_DATE = "21 décembre 2026";
+const APP_VERSION_DATE = "22 décembre 2026";
 const STORE_KEY = "bsm_cockpit_v1";
 /* ===================== STOCKAGE COMPRESSÉ (patch 62, 23/09/2026) =====================
    Le navigateur n'accorde qu'environ 5 Mo à l'application ; la base réelle en pesait 2,5 le 23/09/2026, et un
@@ -12861,7 +12861,7 @@ function a1ContratEnregistrer(cid, type, ref, detail){
 }
 function a1ContratMarquerSigne(id, date){
   var k = (DB.a1contrats || []).find(function(x){ return x.id === id; }); if(!k) return false;
-  k.signeLe = date || todayISO(); save(); if(typeof miseEnRouteSignature === "function" && k.type === "suivi") miseEnRouteSignature(k.clientId, k.id, "manuel"); else if(typeof r5Signature === "function" && k.type === "r5") r5Signature(k.clientId, k.id, "manuel");   /* patch 166 */ else if(k.type === "nda" && typeof r5NdaSigne === "function") r5NdaSigne(k, "manuel", k.signeLe);   /* patch 167 */   // patch 87 : facturation et bienvenue partent seules
+  var R267 = (typeof adminRecus === "function") ? adminRecus(k.clientId, k.type === "nda" ? "nda" : "contrat", k.ref || "") : [], der267 = R267[R267.length - 1] || null, src267 = der267 ? (adminOrigine(der267) === "courriel" ? "piece-jointe" : (adminOrigine(der267) === "cabinet" ? "manuel" : "depot")) : "manuel";   /* patch 267 : la suite ne part que d'ici ; la version signée reçue donne son fichier et son origine, la date est celle du clic */ k.signeLe = date || todayISO(); if (der267) k.signatureDepot = der267.fileId; save(); if(typeof miseEnRouteSignature === "function" && k.type === "suivi") miseEnRouteSignature(k.clientId, k.id, src267); else if(typeof r5Signature === "function" && k.type === "r5") r5Signature(k.clientId, k.id, src267);   /* patch 166 */ else if(k.type === "nda" && typeof r5NdaSigne === "function") r5NdaSigne(k, src267 === "depot" ? "depot" : "manuel", k.signeLe);   /* patch 167 */   // patch 87 : facturation et bienvenue partent seules
   if(typeof logEvent === "function") logEvent("action", "📝 Contrat signé : " + k.type + " — " + clientName(k.clientId) + (k.ref ? " (" + k.ref + ")" : ""), true);
   toast("Contrat marqué signé le " + frDate(k.signeLe) + "."); if(typeof refreshAll === "function") refreshAll(); return true;
 }
@@ -12879,7 +12879,7 @@ function clientChaine(c){
       geste: abo && abo.emailedAt ? null : (abo ? { lib: "Envoyer le devis", onclick: "mailA1Offer('" + abo.id + "')" } : { lib: "Créer le devis", onclick: "openA1Offer('" + cid + "','" + ((DB.a1vehicles || []).some(function(v){ return v.clientId === cid; }) ? "flotte" : "genset") + "')" }) });
     var k = cSuivi || cPonct;
     etapes.push({ cle: "contrat", lib: "Contrat", fait: !!(k && k.signeLe), detail: k ? (k.signeLe ? "suivi de parc signé le " + frDate(k.signeLe) : "suivi de parc produit le " + frDate(k.produitLe) + ", à signer") : "aucun contrat produit",
-      geste: k ? (k.signeLe ? null : ((typeof contratAEnvoyer === "function" && contratAEnvoyer(cid, "parc")) ? { lib: "Envoyer le contrat", onclick: "miseEnRouteRenvoyerContrat('" + contratAEnvoyer(cid, "parc").id + "')" } : { lib: "Marquer signé", onclick: "a1ContratMarquerSigne('" + k.id + "')" })) : { lib: "Le client accepte", onclick: "ficheFaireAccepter('" + cid + "')" } });
+      geste: k ? (k.signeLe ? null : ((typeof contratAEnvoyer === "function" && contratAEnvoyer(cid, "parc")) ? { lib: "Envoyer le contrat", onclick: "miseEnRouteRenvoyerContrat('" + contratAEnvoyer(cid, "parc").id + "')" } : { lib: "Marquer signé", onclick: "adminSigner('contrat:" + k.id + "')" })) : { lib: "Le client accepte", onclick: "ficheFaireAccepter('" + cid + "')" } });
     var nMach = (DB.a1vehicles || []).filter(function(v){ return v.clientId === cid; }).length + (DB.a1gensets || []).filter(function(g){ return g.clientId === cid; }).length, kindP = (DB.a1vehicles || []).some(function(v){ return v.clientId === cid; }) ? "fleet" : "gen";
     etapes.push({ cle: "miseenplace", lib: "Parc en base", fait: nMach > 0 && rapports.length > 0, detail: (nMach ? nMach + " machine(s) en base" : "aucune machine en base") + " · " + (rapports.length ? "rapport initial produit" : "rapport initial à produire") + (abo ? " · mise en route " + a1MiseEnPlaceLibelle(abo) : ""),
       geste: !nMach ? { lib: "Importer le parc", onclick: "openA1Wizard('" + (kindP === "gen" ? "gen" : "fleet") + "')" } : (!rapports.length ? { lib: "Produire le rapport initial", onclick: "rapportPeriodeOuvrir('" + cid + "','" + kindP + "',true)" } : null) });
@@ -19237,7 +19237,7 @@ function demandesFilTraces(cid, push) {
    part seule : facture de mise en route (sauf offerte), mensualités déjà posées par l'offre, mail de bienvenue
    avec la prochaine étape (les cartes grises). Sans signature à sept jours, la relance du suivi des envois repart.
    La carte « Mise en route » de la fiche dit où en est chaque lien ; BSM n'est sollicité que sur une anomalie. */
-var MER_TYPES_DEPOT = { contrat: "Contrat signé", "carte-grise": "Cartes grises", carnet: "Carnet d'entretien", ticket: "Tickets et factures", "releve-carburant": "Relevés du fournisseur de carburant", "export-gps": "Export GPS du prestataire", autre: "Autre document" };   // patch 125, 130
+var MER_TYPES_DEPOT = { contrat: "Contrat signé", "carte-grise": "Cartes grises", carnet: "Carnet d'entretien", ticket: "Tickets et factures", "releve-carburant": "Relevés du fournisseur de carburant", "export-gps": "Export GPS du prestataire", nda: "Accord de confidentialité signé", devis: "Devis signé" /* patch 266 */, autre: "Autre document" };   // patch 125, 130
 var MER_STATUTS = { "contrat-prepare": "Contrat produit, à relire et envoyer", "contrat-envoye": "Contrat envoyé, à signer", signe: "Signé, facturation en cours", "en-cours": "En cours", clos: "Close", erreur: "Anomalie" };
 
 function miseEnRouteDe(cid) { return (DB.a1miseEnRoute || []).filter(function (m) { return m.clientId === cid; }).sort(function (a, b) { return String(b.lanceLe).localeCompare(String(a.lanceLe)); })[0] || null; }
@@ -19288,7 +19288,7 @@ async function miseEnRouteLancer(cid, opt) {
   try { if (typeof clientAccesRepousser === "function") await clientAccesRepousser("mise en route de " + (c.company || "")); } catch (e) {}
   if (opt && opt.sansEnvoi) { m.statut = "contrat-prepare"; save(); if (typeof refreshAll === "function") refreshAll(); openPrintable(doc, { cle: "contrat:" + k.id, titre: "Contrat " + o.ref }); toast("Contrat " + o.ref + " produit et archivé, à relire : « ✉️ Envoyer » sur la carte Mise en route quand il est prêt."); return m; }   /* patch 167 */ var lien = miseEnRouteLienEspace(cid), to = String(c.contactEmail || "").trim();
   try {
-    var pcs = contratPieces("", function () { return doc; }, "parc");   /* patch 250 : le contrat et chacune de ses annexes communes dans son PDF */ await mailAvecPieces({ to: to, subject: "[BSM] Votre contrat de suivi de parc — à signer", html: miseEnRouteContratMailHtml(c, lien, o), pdfHtml: pcs.seul, pdfName: "Contrat_suivi_de_parc_" + String(c.company || "client").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40), client: c.company || "", clientId: cid, categorie: "parc-contrat", miseEnRouteId: m.id }, pcs.entier, pcs.pieces);
+    var pcs = contratPieces("", function () { return doc; }, "parc");   /* patch 250 : le contrat et chacune de ses annexes communes dans son PDF */ await mailAvecPieces({ to: to, subject: "[BSM] Votre contrat de suivi de parc — à signer", html: miseEnRouteContratMailHtml(c, lien, o), pdfHtml: pcs.seul, pdfName: "Contrat_suivi_de_parc_" + String(c.company || "client").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40), client: c.company || "", clientId: cid, categorie: "parc-contrat", miseEnRouteId: m.id }, pcs.entier, pcs.pieces); try { await adminRetenir("contrat:" + k.id, pcs.entier); } catch (ea) { }   /* patch 266 : la copie de ce qui vient de partir, pour l'espace du dirigeant */
     var der = (DB.courrier || [])[DB.courrier.length - 1]; m.contratEnvoyeLe = new Date().toISOString(); m.contratEnvoyeA = to; m.contratCourrierId = der && der.miseEnRouteId === m.id ? der.id : "";
   } catch (e) { m.erreur = "contrat non envoyé : " + ((e && e.message) || e); m.statut = "erreur"; }
   save(); if (typeof refreshAll === "function") refreshAll();
@@ -19298,7 +19298,7 @@ async function miseEnRouteLancer(cid, opt) {
 async function miseEnRouteRenvoyerContrat(id) {
   var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }), c = m && (DB.clients || []).find(function (x) { return x.id === m.clientId; }); if (!m || !c) return;
   var k = (DB.a1contrats || []).find(function (x) { return x.id === m.contratId; }), o = m.contrat || miseEnRouteContratObjet(m.clientId), pcs = contratPieces("contrat:" + m.contratId, function () { return a1ContratParcDoc(o); }, "parc");   /* patch 250 */
-  try { await mailAvecPieces({ to: String(c.contactEmail || "").trim(), subject: "[BSM] Votre contrat de suivi de parc — à signer", html: miseEnRouteContratMailHtml(c, miseEnRouteLienEspace(m.clientId), o), pdfHtml: pcs.seul, pdfName: "Contrat_suivi_de_parc", client: c.company || "", clientId: m.clientId, categorie: "parc-contrat", miseEnRouteId: m.id }, pcs.entier, pcs.pieces); m.contratEnvoyeLe = new Date().toISOString(); m.erreur = ""; if (m.statut === "erreur" || m.statut === "contrat-prepare") m.statut = "contrat-envoye"; toast("Contrat renvoyé."); }
+  try { await mailAvecPieces({ to: String(c.contactEmail || "").trim(), subject: "[BSM] Votre contrat de suivi de parc — à signer", html: miseEnRouteContratMailHtml(c, miseEnRouteLienEspace(m.clientId), o), pdfHtml: pcs.seul, pdfName: "Contrat_suivi_de_parc", client: c.company || "", clientId: m.clientId, categorie: "parc-contrat", miseEnRouteId: m.id }, pcs.entier, pcs.pieces); try { await adminRetenir("contrat:" + m.contratId, pcs.entier); } catch (ea) { }   /* patch 266 : la copie de ce qui vient de partir, pour l'espace du dirigeant */ m.contratEnvoyeLe = new Date().toISOString(); m.erreur = ""; if (m.statut === "erreur" || m.statut === "contrat-prepare") m.statut = "contrat-envoye"; toast("Contrat renvoyé."); }
   catch (e) { m.erreur = "contrat non envoyé : " + ((e && e.message) || e); toast("Échec : " + m.erreur); }
   save(); if (typeof refreshAll === "function") refreshAll();
 }
@@ -19365,13 +19365,10 @@ async function syncDepotsFromSheet(silent) {
     var key = passHash(when + "|" + cid + "|" + type + "|" + fileId); if (DB.meta.depImported.indexOf(key) >= 0) continue; DB.meta.depImported.push(key);
     var c = (DB.clients || []).find(function (x) { return cid && x.id === cid; }) || (DB.clients || []).find(function (x) { return norm(x.company || "") === norm(client); }); if (!c) continue;
     var ts = /^\d{4}-\d{2}-\d{2}/.test(when) ? when : (isNaN(new Date(when).getTime()) ? new Date().toISOString() : new Date(when).toISOString());
-    var depN = { id: uid(), ts: ts, clientId: c.id, client: c.company || "", type: type, fileId: fileId, nom: nom, lien: lien, taille: taille, traite: false, auteur: String(r[8] || "").trim(), auteurEmail: String(r[9] || "").trim() }; DB.a1depots.push(depN);   // patch 99 : l'auteur (récepteur v28) · patch 130 : gardé sous la main
+    var depN = { id: uid(), ts: ts, clientId: c.id, client: c.company || "", type: type, fileId: fileId, nom: nom, lien: lien, taille: taille, traite: false, auteur: String(r[8] || "").trim(), auteurEmail: String(r[9] || "").trim(), ref: String(r[10] || "").trim() /* patch 266 : récepteur v57 */, origine: String(r[11] || "").trim() /* patch 267 : « cabinet » quand le cabinet dépose par le pont v15 */ }; DB.a1depots.push(depN);   // patch 99 : l'auteur (récepteur v28) · patch 130 : gardé sous la main
     n++; (parClient[c.id] = parClient[c.id] || {})[type] = ((parClient[c.id] || {})[type] || 0) + 1;
     if (type === "export-gps") { try { await gpsExportDepose(depN); } catch (e) {} }   // patch 130 : lu par le pont, écrit comme un import ; sinon « à gérer » avec la raison
-    if (type === "contrat") {
-      var k = (DB.a1contrats || []).filter(function (x) { return x.clientId === c.id && x.type === "suivi" && !x.signeLe; }).slice(-1)[0]; var kr5 = !k ? (DB.a1contrats || []).filter(function (x) { return x.clientId === c.id && x.type === "r5" && !x.signeLe; }).slice(-1)[0] : null; if (kr5 && typeof r5Signature === "function") { kr5.signeLe = ts.slice(0, 10); kr5.signatureDepot = fileId; if (typeof logEvent === "function") logEvent("action", "📝 Contrat signé déposé par le client : " + (c.company || ""), true); await r5Signature(c.id, kr5.id, "depot", ts); }   /* patch 166 */
-      if (k) { k.signeLe = ts.slice(0, 10); k.signatureDepot = fileId; if (typeof logEvent === "function") logEvent("action", "📝 Contrat signé déposé par le client : " + (c.company || ""), true); await miseEnRouteSignature(c.id, k.id, "depot", ts); }
-    }
+    if (type === "nda" || type === "contrat" || type === "devis") { try { adminRecu(c, depN); } catch (e) {} }   /* patch 267 : une version signée reçue ne signe rien ; elle se lit, puis « Marquer signé » lance la suite */
   }
   if (DB.meta.depImported.length > 5000) DB.meta.depImported = DB.meta.depImported.slice(-5000);
   if (n) {
@@ -19393,7 +19390,7 @@ function clientMiseEnRouteCard(cid) {
   if (!m || m.statut === "clos") {
     var pr = miseEnRoutePrete(cid);
     tete = pr.ok ? '<span class="badge b-blue">Prête à lancer</span>' : att(pr.manquants.length + " point(s) avant de lancer");
-    corps = (pr.ok ? '<div class="hint">Un geste, et tout suit : contrat au format général envoyé au client avec son espace, copie chez vous ; à réception du contrat signé, facture de mise en route, mensualités, bienvenue et collecte des documents.</div>'
+    corps = (pr.ok ? '<div class="hint">Un geste, et tout suit : contrat au format général envoyé au client avec son espace, copie chez vous ; à réception du contrat signé, tu le lis et tu le marques signé : facture de mise en route, mensualités, bienvenue et collecte des documents.</div>'
       : '<div class="mini-list">' + pr.manquants.map(function (x) { return '<div class="li"><span>' + esc(x.lib) + '</span>' + (x.geste && dir ? '<button class="cta ghost sm" onclick="' + x.geste + '">' + esc(x.bouton || "Faire") + '</button>' : '') + '</div>'; }).join("") + '</div>')
       + (dir ? '<div style="margin-top:10px"><button class="cta" ' + (pr.ok ? '' : 'disabled title="Complète d’abord les points ci-dessus"') + ' onclick="miseEnRouteLancer(\'' + esc(cid) + '\')">▶ Le client accepte — lancer la mise en route</button></div>' : '')
       + (m && m.statut === "clos" ? '<div class="hint" style="margin-top:6px">Dernière mise en route close le ' + esc(frDate(String(m.closLe).slice(0, 10))) + '.</div>' : '');
@@ -19403,9 +19400,9 @@ function clientMiseEnRouteCard(cid) {
     var tx = m.factureTxId ? (DB.transactions || []).find(function (t) { return t.id === m.factureTxId; }) : null;
     var dep = { contrat: depotsDe(cid, "contrat").length, cg: depotsDe(cid, "carte-grise").length, carnet: depotsDe(cid, "carnet").length, carb: depotsDe(cid, "releve-carburant").length, tickets: depotsDe(cid, "ticket").length };
     corps = '<div class="mini-list">'
-      + miseEnRouteLigne("<b>1 · Contrat</b>", m.contratSigneLe ? ok("signé le " + frDate(String(m.contratSigneLe).slice(0, 10))) : (m.contratEnvoyeLe ? att("à signer") : (m.statut === "contrat-prepare" ? att("à relire et envoyer") : ko("non envoyé"))),
+      + miseEnRouteLigne("<b>1 · Contrat</b>", m.contratSigneLe ? ok("signé le " + frDate(String(m.contratSigneLe).slice(0, 10))) : (m.contratEnvoyeLe ? ((k && typeof adminRecus === "function" && adminRecus(cid, "contrat", k.ref || "").length) ? '<span class="badge b-blue">version signée reçue : à lire</span>' /* patch 267 */ : att("à signer")) : (m.statut === "contrat-prepare" ? att("à relire et envoyer") : ko("non envoyé"))),
         (m.contratEnvoyeLe ? "envoyé le " + frDate(String(m.contratEnvoyeLe).slice(0, 10)) + " à " + esc(m.contratEnvoyeA || "") : "") + (m.contratSigneLe ? " · " + (m.signatureSource === "depot" ? "déposé dans l’espace" : m.signatureSource === "piece-jointe" ? "signé, reçu en pièce jointe du courriel" : "marqué signé") : (m.contratEnvoyeLe ? ((typeof contratReponseDe === "function" && contratReponseDe(m)) ? " · <b>réponse du dirigeant reçue le " + frDate(contratReponseDe(m).slice(0, 10)) + "</b> — contrat signé joint ? « Marquer signé »" : " · relance automatique à sept jours") : "")),
-        dir ? ((!m.contratSigneLe && k ? '<button class="cta sm" onclick="a1ContratMarquerSigne(\'' + esc(k.id) + '\')">✍ Marquer signé</button> ' : '') + (!m.contratSigneLe ? '<button class="cta ghost sm" onclick="miseEnRouteRenvoyerContrat(\'' + esc(m.id) + '\')">' + (m.contratEnvoyeLe ? "✉️ Renvoyer" : "✉️ Envoyer") + '</button>' : '') + (k && k.onServer ? ' <button class="cta ghost sm" onclick="miseEnRouteVoirContrat(\'' + esc(k.id) + '\')">👁</button>' : '')) : "")
+        dir ? ((!m.contratSigneLe && k ? '<button class="cta sm" onclick="adminSigner(\'contrat:' + esc(k.id) + '\')">✍ Marquer signé</button> ' : '') + (!m.contratSigneLe ? '<button class="cta ghost sm" onclick="miseEnRouteRenvoyerContrat(\'' + esc(m.id) + '\')">' + (m.contratEnvoyeLe ? "✉️ Renvoyer" : "✉️ Envoyer") + '</button>' : '') + (k && k.onServer ? ' <button class="cta ghost sm" onclick="miseEnRouteVoirContrat(\'' + esc(k.id) + '\')">👁</button>' : '')) : "")
       + miseEnRouteLigne("<b>2 · Facturation</b>", m.factureEnvoyeeLe ? ok("facture envoyée") : (m.bienvenueEnvoyeeLe ? (merJoursMode(m) ? att(merFactureEtatCourt(m)) : ok("mise en route offerte")) : (m.contratSigneLe ? (m.erreur ? ko("en échec") : att("en cours")) : non("après signature"))),
         (c.billingEmail ? "factures à " + esc(c.billingEmail) + " · " : "factures au dirigeant (aucune adresse de comptabilité sur la fiche) · ") + (tx ? "facture " + esc(tx.invoiceNo || "") + " · " + esc(fmt(tx.amount, tx.currency)) + " HT, " + (tx.dueDate && tx.invoiceDate && tx.dueDate <= tx.invoiceDate ? "réglée à la signature, payable à réception" : "échéance " + frDate(tx.dueDate)) + (tx.status === "realise" ? " · réglée" : "") + "<br>" : "") + (rc ? "mensualités : " + esc(fmt(rc.amount, rc.currency)) + " dès le " + frDate(m.abonnementDebut || rc.startDate) : "mensualités : à poser sur l’offre") + (m.erreur ? '<br><span style="color:#B91C1C">' + esc(m.erreur) + '</span>' : ''),
         (dir && typeof merFactureBoutonHtml === "function" ? merFactureBoutonHtml(m) : "") + (dir && m.erreur ? '<button class="cta sm" onclick="miseEnRouteReprendre(\'' + esc(m.id) + '\')">↻ Reprendre</button>' : ""))
@@ -20998,7 +20995,7 @@ function a1BaremeParamLire() {
 function accesPushSignature() {
   var parts = [], auj = frDate(todayISO()); try { parts.push(typeof mailSignatureHtml === "function" ? mailSignatureHtml() + mailSignatureHtml("contact") : ""); } catch (e) { parts.push("!"); }   /* patch 253 : une signature changée dans les Paramètres repousse les onglets */
   try { (DB.clients || []).forEach(function (c) { var a = clientAccesLigne(c); parts.push([c.id, c.company, c.status, String(c.contactEmail || "").trim(), a.signalement, a.fiches, a.crise, a.cle, a.parc, a.etat, a.route, (typeof miseEnRouteActive === "function" && miseEnRouteActive(c.id)) ? 1 : 0, (typeof clientFichesEquipes === "function" && clientFichesEquipes(c)) ? 1 : 0].join("|")); }); } catch (e) { parts.push("acces?" + ((e && e.message) || e)); }
-  [clientRapportsParcLignes, clientEcheancesParcLignes, clientParcMachinesLignes, clientQuestionsParcLignes, clientPlanEntretienLignes, clientAPreciserLignes, clientPosesGpsLignes, clientMaintenancesLignes, clientMntLignes, clientMntModeles, clientMntGarages, clientMntDeparts, clientCarnetLignes, clientMntCouts].forEach(function (f) { try { parts.push(JSON.stringify(f()).split(auj).join("")); } catch (e) { parts.push("?" + ((e && e.message) || e)); } });
+  [clientRapportsParcLignes, clientEcheancesParcLignes, clientParcMachinesLignes, clientQuestionsParcLignes, clientPlanEntretienLignes, clientAPreciserLignes, clientPosesGpsLignes, clientMaintenancesLignes, clientMntLignes, clientMntModeles, clientMntGarages, clientMntDeparts, clientCarnetLignes, clientMntCouts, adminLignes /* patch 266 */].forEach(function (f) { try { parts.push(JSON.stringify(f()).split(auj).join("")); } catch (e) { parts.push("?" + ((e && e.message) || e)); } });
   return passHash(parts.join("\n"));
 }
 /* Service du serveur : repousse les onglets quand leur contenu a changé, quelle que soit la porte qui l'a changé. */
@@ -21105,9 +21102,9 @@ function contratReponseDe(m) {
 function contratReponsesAGerer() {
   var out = [];
   (DB.a1miseEnRoute || []).forEach(function (m) {
-    var r = contratReponseDe(m); if (!r) return;
+    var r = contratReponseDe(m); if (!r || m.signatureRecuePiece) return;   /* patch 267 : la pièce jointe rangée a sa ligne « Version signée reçue » */
     var k = (DB.a1contrats || []).find(function (x) { return x.id === m.contratId; }), e = (DB.courrier || []).find(function (x) { return x.id === m.contratCourrierId; });
-    out.push({ categorie: "parc-contrat", nature: "a-traiter", clientId: m.clientId, libelle: "Réponse reçue sur le contrat — " + clientName(m.clientId), detail: "le dirigeant a répondu le " + frDate(r.slice(0, 10)) + " — si le contrat signé est joint, « Marquer signé » lance la facture et les mensualités" + contratSignatureNote(m), go: "clients", action: k ? "a1ContratMarquerSigne('" + k.id + "')" : "", bouton: "✍ Marquer signé", lien: (e && e.threadId) ? "https://mail.google.com/mail/u/0/#all/" + e.threadId : "" });
+    out.push({ categorie: "parc-contrat", nature: "a-traiter", clientId: m.clientId, libelle: "Réponse reçue sur le contrat — " + clientName(m.clientId), detail: "le dirigeant a répondu le " + frDate(r.slice(0, 10)) + " — si le contrat signé est joint, « Marquer signé » lance la facture et les mensualités" + contratSignatureNote(m), go: "clients", action: k ? "adminSigner('contrat:" + k.id + "')" : "", bouton: "✍ Marquer signé", lien: (e && e.threadId) ? "https://mail.google.com/mail/u/0/#all/" + e.threadId : "" });
   });
   return out;
 }
@@ -21124,7 +21121,7 @@ async function facturationAuto(silent) {
   var n = 0;
   if (facturationAutoActive()) { try { n += (await facturesMensuellesEnvoyer(true)).envoyees; } catch (e) {} }   if (facturationAutoActive() && typeof miseEnRouteFacturesEnvoyer === "function") { try { n += (await miseEnRouteFacturesEnvoyer(true)).envoyees; } catch (e) {} }   /* patch 179 : la mise en route part seule à sa date prévue, au prix du devis */   if (facturationAutoActive() && typeof r5EcheancesEnvoyer === "function") { try { n += await r5EcheancesEnvoyer(true); } catch (e) {} }   /* patch 169 */
   try { n += await facturesRelancesAuto(silent); } catch (e) {}
-  try { await contratSignatureAuto(silent); } catch (e) {}   // patch 116 : la pièce jointe signée, lue par le pont v9, marque le contrat signée seule
+  try { await contratSignatureAuto(silent); } catch (e) {}   // patch 116, puis 267 : la pièce jointe signée, lue par le pont, est reçue ; elle ne signe plus rien
   try { contratReponsesAuto(silent); } catch (e) {}
   return n;
 }
@@ -21599,6 +21596,8 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.88", le: "2026-12-22", quoi: "Une version signée reçue ne signe plus rien : la suite part de « Marquer signé ». Fiche du client : carte « Administratif », dépôt par le cabinet.", ou: "Fiche d’un client, onglet du programme : carte « Administratif », devant « Documents du client »", verif: "Sur la carte, déposer un PDF sous un contrat à signer : la ligne passe à « version signée reçue : à lire », rien n’est signé.", aller: "clients" },
+  { v: "6.100.87", le: "2026-12-22", quoi: "Espace du dirigeant : la rubrique « Administratif » liste devis, contrat et accord de confidentialité envoyés, et reçoit leurs versions signées.", ou: "Fiche d’un client, onglet du programme : carte « Documents du client », bloc de l’espace du dirigeant", verif: "Envoyer un devis à un client : sous une minute, sa ligne « à signer » figure dans l’onglet ADMINISTRATIF, avec son fichier.", aller: "clients" },
   { v: "6.100.86", le: "2026-12-21", quoi: "Dossier de signature : le QR de la couverture mène à l’espace du client, même si sa clé d’accès n’existait pas avant l’acceptation.", ou: "Dossier de signature de la gouvernance des risques : QR « Votre espace » de la page de couverture", verif: "Accepter le devis d’un prospect sans accès : le QR de la couverture et le bouton du message ouvrent le même espace.", aller: "clients" },
   { v: "6.100.85", le: "2026-12-21", quoi: "Dossier de signature : « Envoyer un essai » l’envoie complet à une adresse d’essai, comme au client, sans rien écrire dans son dossier.", ou: "Fiche du client : fenêtre « Le client accepte » du devis de gouvernance des risques, bouton « Envoyer un essai »", verif: "Ouvrir « Le client accepte », « Envoyer un essai », écrire une adresse : le message et ses cinq PDF arrivent ; le devis reste à accepter.", aller: "clients" },
   { v: "6.100.84", le: "2026-12-21", quoi: "Devis au tarif jour : la précision sur les étapes se lit sur la ligne de leur titre ; plus de tiret long dans l’objet, le bon pour accord et le pied.", ou: "Devis de gouvernance des risques ; bloc « Bon pour accord » de tous les devis ; ligne légale au pied de tous les documents", verif: "Ouvrir un devis au tarif jour : la précision suit le titre « Les étapes », l’objet s’écrit avec deux-points, le pied avec des points médians.", aller: "clients" },
@@ -25758,11 +25757,11 @@ async function contratSignatureAuto(silent) {
     var m = liste[i]; if (m.contratSigneLe || m.statut === "clos" || m.statut === "erreur") continue;
     var s = contratSignatureDe(m); if (!s || s.trouve !== true) continue;
     var k = (DB.a1contrats || []).find(function (x) { return x.id === m.contratId; }); if (!k || k.signeLe) continue;
-    var jour = String(s.date || new Date().toISOString()).slice(0, 10);
-    try { a1ContratMarquerSigne(k.id, jour); } catch (e) { continue; }
-    m.signatureSource = "piece-jointe"; m.contratSigneFichier = s.fichier || ""; m.contratSigneDrive = s.drive || ""; m.signatureVueLe = "";
-    try { courrierEntrant("parc-contrat", m.clientId, clientName(m.clientId), "Contrat signé reçu en pièce jointe : " + (s.fichier || ""), (k.ref ? "référence " + k.ref + " lue dans le document" : "nom du client et objet lus dans le document") + (s.drive ? " · copie rangée dans Drive" : "")); } catch (e) {}
-    try { notify("client", "✍ Contrat signé reçu — " + clientName(m.clientId), "pièce jointe « " + (s.fichier || "") + "» lue par le pont le " + frDate(jour) + " : facture de mise en route et mensualités lancées, rien d’autre à faire", { clientId: m.clientId }); } catch (e) {}
+    var qd267 = new Date(s.date || Date.now()), quand = isNaN(qd267.getTime()) ? new Date().toISOString() : qd267.toISOString(), jour = quand.slice(0, 10), piece = String(s.drive || s.fichier || ""); if (!piece || m.signatureRecuePiece === piece) continue;   /* patch 267 : une pièce jointe lue ne signe plus ; elle est reçue une fois, à lire */
+    m.signatureRecuePiece = piece; DB.a1depots = Array.isArray(DB.a1depots) ? DB.a1depots : []; var dep267 = { id: uid(), ts: quand, clientId: m.clientId, client: clientName(m.clientId), type: "contrat", fileId: s.drive || ("courriel:" + piece), nom: s.fichier || "", lien: s.drive ? "https://drive.google.com/file/d/" + s.drive + "/view" : "", taille: 0, traite: false, auteur: "", auteurEmail: "", ref: k.ref || "", origine: "courriel" }; DB.a1depots.push(dep267); try { adminRecu((DB.clients || []).find(function (y) { return y.id === m.clientId; }), dep267); } catch (e) {}
+    m.contratSigneFichier = s.fichier || ""; m.contratSigneDrive = s.drive || "";
+    try { courrierEntrant("parc-contrat", m.clientId, clientName(m.clientId), "Contrat signé reçu en pièce jointe : " + (s.fichier || ""), (k.ref ? "référence " + k.ref + " lue dans le document" : "nom du client et objet lus dans le document") + (s.drive ? " · copie rangée dans Drive" : "") + " · à lire, puis « Marquer signé »"); } catch (e) {}
+    try { notify("client", "✍ Contrat signé reçu — " + clientName(m.clientId), "pièce jointe « " + (s.fichier || "") + "» lue par le pont le " + frDate(jour) + " : à lire, puis « Marquer signé ». Rien n’est lancé avant ton clic", { clientId: m.clientId }); } catch (e) {}
     n++;
   }
   if (n) { try { save(); } catch (e) {} }
@@ -25771,10 +25770,11 @@ async function contratSignatureAuto(silent) {
 function contratSignaturesAGerer() {
   var out = [];
   (DB.a1miseEnRoute || []).forEach(function (m) {
-    if (m.signatureSource !== "piece-jointe" || m.signatureVueLe || !m.contratSigneLe) return;
+    if (m.signatureSource !== "piece-jointe" || m.signatureVueLe || !m.contratSigneLe || m.signatureRecuePiece) return;   /* patch 267 : ton clic vaut lecture */
     var k = (DB.a1contrats || []).find(function (x) { return x.id === m.contratId; });
     out.push({ categorie: "parc-contrat", nature: "a-traiter", clientId: m.clientId, libelle: "Contrat signé reçu — " + clientName(m.clientId) + (k && k.ref ? " (" + k.ref + ")" : ""), detail: "pièce jointe « " + (m.contratSigneFichier || "") + " » lue par le pont le " + frDate(String(m.contratSigneLe).slice(0, 10)) + " : marqué signé, facture de mise en route et mensualités lancées — un coup d’œil à la copie, puis « Vu »", go: "clients", action: "contratSignatureVue('" + m.id + "')", bouton: "Vu", lien: m.contratSigneDrive ? "https://drive.google.com/file/d/" + m.contratSigneDrive + "/view" : "" });
   });
+  (DB.clients || []).forEach(function (c) { if (!c || !c.id || c.status === "archive") return; var AL = []; try { AL = adminALire(c.id); } catch (e) {} AL.forEach(function (x) { var R = adminRecus(c.id, x.type, x.ref), der = R[R.length - 1]; out.push({ categorie: x.type === "nda" ? "r5-nda" : ((x.rec && x.rec.type === "r5") ? "r5-dossier" : "parc-contrat"), nature: "a-traiter", clientId: c.id, libelle: "Version signée reçue — " + (c.company || "") + " (" + x.titre + " " + x.ref + ")", detail: ADMIN_ORIGINES[adminOrigine(der)] + " le " + frDate(String(der.ts).slice(0, 10)) + " : à lire, puis « Marquer signé ». Rien n’est lancé avant ton clic", go: "clients", action: "adminSigner('" + x.cle + "')", bouton: "✍ Marquer signé", lien: der.lien || "" }); }); });   /* patch 267 */
   return out;
 }
 function contratSignatureVue(mid) {
@@ -28714,7 +28714,7 @@ var GESTES_CLAVIER = [
   { mots: "proposition étude envoyer", ic: "📄", lib: "Proposition d’étude", prog: "parc", go: function (c) { return "openA1Proposition('" + c.id + "')"; }, si: function (c) { return typeof openA1Proposition === "function" && typeof a1PropositionOffre === "function" && !!a1PropositionOffre(c.id); } },
   { mots: "gps boîtier boitier véhicules équiper choisir", ic: "📡", lib: "GPS — choisir les véhicules à équiper", prog: "parc", go: function (c) { return "openA1GpsChoix('" + c.id + "')"; }, si: function (c) { return typeof openA1GpsChoix === "function" && typeof gpsChoixAttendu === "function" && gpsChoixAttendu(c.id); } },
   { mots: "contrat accepte accepter signer", ic: "📝", lib: "Le client accepte", prog: "parc", go: function (c) { return "ficheFaireAccepter('" + c.id + "')"; }, si: function (c) { var o = (typeof a1OffreAbonnement === "function") ? a1OffreAbonnement(c.id) : null; return !!(o && o.emailedAt) && !a1ContratsDe(c.id).some(function (k) { return k.type === "suivi"; }); } },
-  { mots: "contrat signé signer marquer", ic: "✍", lib: "Marquer le contrat signé", prog: "parc", go: function (c) { var k = a1ContratsDe(c.id).filter(function (x) { return x.type === "suivi" && !x.signeLe; }).slice(-1)[0]; return "a1ContratMarquerSigne('" + k.id + "')"; }, si: function (c) { return a1ContratsDe(c.id).some(function (x) { return x.type === "suivi" && !x.signeLe; }); } },
+  { mots: "contrat signé signer marquer", ic: "✍", lib: "Marquer le contrat signé", prog: "parc", go: function (c) { var k = a1ContratsDe(c.id).filter(function (x) { return x.type === "suivi" && !x.signeLe; }).slice(-1)[0]; return "adminSigner('contrat:" + k.id + "')"; }, si: function (c) { return a1ContratsDe(c.id).some(function (x) { return x.type === "suivi" && !x.signeLe; }); } },
   { mots: "rapport relire valider envoyer brouillon", ic: "📕", lib: "Rapport du mois", prog: "parc", go: function (c) { var g = ficheFaireCycle(c); return g && /rapport/i.test(g.lib) ? g.onclick : "focusGo('" + c.id + "','reports')"; }, si: function () { return true; }, libDe: function (c) { var g = ficheFaireCycle(c); return g && /rapport/i.test(g.lib) ? g.lib : "Rapports"; } },
   { mots: "fiche du mois relevés releves compteurs suivi du mois", ic: "📋", lib: "Suivi du mois", prog: "parc", go: function (c) { return "focusGo('" + c.id + "','a1suivi')"; }, si: function () { return true; } },
   { mots: "recommandations décisions repartir", ic: "✅", lib: "Recommandations", prog: "parc", go: function (c) { return "focusGo('" + c.id + "','recos')"; }, si: function () { return true; } },
@@ -31698,7 +31698,7 @@ function clientDocumentsLignes(cid) {
   (DB.a1contrats || []).filter(function (k) { return k.clientId === cid; }).forEach(function (k) {
     var lib = k.type === "nda" ? "Accord de confidentialité (NDA)" : k.type === "r5" ? "Contrat — Gouvernance des risques" : (k.type === "ponctuel" ? "Contrat — analyse ponctuelle" : (k.type === "avenant" ? "Avenant" : "Contrat de suivi de parc"));
     L.push({ type: lib, ref: k.ref || "", date: k.signeLe || k.produitLe || "", etat: k.signeLe ? "signé le " + frDate(k.signeLe) : "produit le " + frDate(k.produitLe) + ", à signer", ton: k.signeLe ? "ok" : "att",
-      gestes: k.type === "nda" && typeof r5NdaGestesHtml === "function" ? r5NdaGestesHtml(k) : (k.onServer && typeof miseEnRouteVoirContrat === "function" ? '<button class="cta ghost sm" onclick="miseEnRouteVoirContrat(\'' + esc(k.id) + '\')">👁</button>' : "") + (!k.signeLe && (typeof isDirection !== "function" || isDirection()) ? '<button class="cta sm" onclick="a1ContratMarquerSigne(\'' + esc(k.id) + '\')">✍ Marquer signé</button>' : "") });
+      gestes: k.type === "nda" && typeof r5NdaGestesHtml === "function" ? r5NdaGestesHtml(k) : (k.onServer && typeof miseEnRouteVoirContrat === "function" ? '<button class="cta ghost sm" onclick="miseEnRouteVoirContrat(\'' + esc(k.id) + '\')">👁</button>' : "") + (!k.signeLe && (typeof isDirection !== "function" || isDirection()) ? '<button class="cta sm" onclick="adminSigner(\'contrat:' + esc(k.id) + '\')">✍ Marquer signé</button>' : "") });
   });
   (DB.a1avenants || []).filter(function (a) { return a.clientId === cid; }).forEach(function (a) {
     L.push({ type: "Avenant", ref: a.ref || "", date: a.signeLe || a.envoyeLe || a.prepareLe || "", etat: a.signeLe ? "signé le " + frDate(a.signeLe) : (a.envoyeLe ? "envoyé le " + frDate(String(a.envoyeLe).slice(0, 10)) : "préparé"), ton: a.signeLe ? "ok" : "att", gestes: '<button class="cta ghost sm" onclick="avenantOuvrir(\'' + esc(a.id) + '\')">👁</button>' });
@@ -31716,11 +31716,157 @@ function clientDocumentsLignes(cid) {
   if (aParc) L.push({ type: "Conditions générales — Programme de parc", ref: "BSM-CGPS-2026-001 · v" + CGPS_VERSION, date: "", etat: "jointes au devis et au contrat (Annexe 1)", ton: "ok", gestes: '<button class="cta ghost sm" onclick="openCgpsDoc(\'parc\')">👁</button>' });
   return L;
 }
+/* ===== LES DOCUMENTS ADMINISTRATIFS DANS L'ESPACE DU DIRIGEANT (patch 266, 21/12/2026) =====
+   Demande de JB du 21/12/2026 : l'administratif du client (devis, contrat, accord de confidentialité) dans son espace, où il dépose
+   les versions signées. Le Cockpit écrit l'onglet ADMINISTRATIF, que le récepteur v57 affiche dans l'espace du dirigeant.
+   - Un document n'est listé que s'il est parti chez le client, ou s'il est signé. Un devis dépassé ne l'est plus.
+   - La copie que l'espace ouvre est celle qui est partie par courriel, hébergée en privé à l'envoi : jamais un document refait.
+   - « Signé » et « accepté » ne se lisent que s'ils sont notés ici. Un dépôt reçu se dit « reçu ». */
+var ADMIN_TETE = ["Client", "ClientId", "Type", "Réf", "Titre", "Daté du", "État", "Signé le", "Fichier", "Détail", "Mis à jour"];
+var ADMIN_DEPOTS = { devis: "Devis signé", nda: "Accord de confidentialité signé", contrat: "Contrat signé" };
+/* Le document que nomme une clé : la même clé que sa retouche (« r5devis:<id> », « devis:<id> », « contrat:<id> », « nda:<id> »). */
+function adminRec(cle) {
+  var p = String(cle || "").split(":"), id = p.slice(1).join(":"), dans = function (T) { return (T || []).find(function (x) { return x.id === id; }) || null; };
+  return p[0] === "r5devis" ? dans(DB.r5devis) : p[0] === "devis" ? dans(DB.a1offers) : (p[0] === "contrat" || p[0] === "nda") ? dans(DB.a1contrats) : null;
+}
+/* Le fichier hébergé d'un document : seulement si la copie en ligne est celle du dernier envoi. */
+function adminFichier(x) { return (x && x.espaceUrl && x.espaceHeberge && x.espaceHeberge === x.espaceEnvoi && typeof clientRapportFichierId === "function") ? clientRapportFichierId(x.espaceUrl) : ""; }
+function adminDocs(cid) {
+  var D = [], C = [], jour = function (v) { return v ? frDate(String(v).slice(0, 10)) : ""; };
+  var devis = function (q, fam, cle, detail) {
+    var parti = q.emailedAt || q.espaceEnvoi; if (!parti && !q.accepteLe) return;
+    if (!q.accepteLe && typeof devisValidite === "function" && devisValidite(fam, q).etat === "depasse") return;
+    D.push({ cle: cle, rec: q, type: "devis", ref: q.ref || "", titre: "Devis", date: jour(parti || q.accepteLe), etat: q.accepteLe ? "accepte" : "a-signer", signeLe: jour(q.accepteLe), fichier: adminFichier(q), detail: detail });
+  };
+  (DB.a1offers || []).forEach(function (o) { if (o.clientId === cid) devis(o, "parc", "devis:" + o.id, "Programme de parc"); });
+  (DB.r5devis || []).forEach(function (d) { if (d.clientId === cid) devis(d, "r5", "r5devis:" + d.id, "Gouvernance des risques"); });
+  var K = (DB.a1contrats || []).filter(function (k) { return k.clientId === cid; });
+  K.forEach(function (k) {
+    if (k.type !== "suivi" && k.type !== "r5") return;
+    var m = (DB.a1miseEnRoute || []).find(function (x) { return x.contratId === k.id; }) || null, parti = (m && m.contratEnvoyeLe) || k.espaceEnvoi; if (!parti && !k.signeLe) return;
+    var parc = k.type === "suivi" || !!(m && m.contrat && m.contrat.type === "a1");
+    C.push({ cle: "contrat:" + k.id, rec: k, type: "contrat", ref: k.ref || "", titre: "Contrat", date: jour(parti || k.produitLe), etat: k.signeLe ? "signe" : "a-signer", signeLe: jour(k.signeLe), fichier: adminFichier(k), detail: (parc ? "Programme de parc" : "Gouvernance des risques") + ", avec ses annexes" });
+  });
+  K.forEach(function (k) {
+    if (k.type !== "nda") return;
+    var seul = k.envoyeLe || k.espaceEnvoi, der = C[C.length - 1], etat = k.signeLe ? "signe" : (seul ? "a-signer" : ((k.envoyeDans && der) ? "annexe" : ""));
+    if (!etat) return;
+    D.push({ cle: "nda:" + k.id, rec: k, type: "nda", ref: k.ref || "", titre: "Accord de confidentialité", date: seul ? jour(seul) : (der ? der.date : jour(k.produitLe)), etat: etat, signeLe: jour(k.signeLe), fichier: seul ? adminFichier(k) : "", detail: (k.envoyeDans && der) ? "Annexe 3 du contrat " + der.ref : "Accord réciproque" });
+  });
+  return D.concat(C);
+}
+/* L'onglet ADMINISTRATIF, entier : une ligne par document, pour chaque client non archivé. Une lecture qui échoue ne retient pas les autres. */
+function adminLignes() {
+  var rows = [ADMIN_TETE.slice()], auj = frDate(todayISO());
+  (DB.clients || []).forEach(function (c) {
+    if (!c || !c.id || c.status === "archive") return;
+    try { adminDocs(c.id).forEach(function (d) { rows.push([c.company || "", c.id, d.type, d.ref, d.titre, d.date, d.etat, d.signeLe, d.fichier, d.detail, auj]); }); } catch (e) { }
+  });
+  return rows;
+}
+/* La copie d'un document qui vient de partir : hébergée en privé (le pont la range avec les rapports du client), au même lien si
+   elle l'était déjà. L'onglet suit par le service des accès, sous une minute. Un essai ne passe jamais ici. */
+async function adminRetenir(cle, html) {
+  var x = adminRec(cle); if (!x || !html) return false;
+  var c = (DB.clients || []).find(function (y) { return y.id === x.clientId; }) || {}, quand = new Date().toISOString(), ok = false;
+  x.espaceEnvoi = quand; x.espaceHeberge = "";   /* la copie d'un envoi précédent ne vaut plus : elle n'est proposée que si celle-ci est hébergée */
+  try {
+    var d = await googleCall("heberger", { html: (typeof pictosEpurerHtml === "function") ? pictosEpurerHtml(html) : html, name: "Administratif_" + String(x.ref || cle).replace(/[^A-Za-z0-9._-]+/g, "_"), client: c.company || "", reportUrl: x.espaceUrl || "" });
+    if (d && d.reportUrl) { x.espaceUrl = String(d.reportUrl); x.espaceHeberge = quand; ok = true; }
+  } catch (e) { ok = false; }
+  try { save(); } catch (e) { }
+  return ok;
+}
+/* ===== LA VERSION SIGNÉE REÇUE NE SIGNE RIEN : LA SUITE PART DU CLIC (patch 267, 21/12/2026) =====
+   JB, le 21/12/2026 : « la mission par a mon clic, ok le dépot des documents peut se faire de mon côté aussi, ou est le circuit pour
+   ça ? dans le cockpit il faut que ça soit dans l'espace du client, bloc administratif ».
+   - Une version signée arrive par trois portes : l'espace du dirigeant, le cabinet (carte « Administratif » de la fiche, pont v15),
+     une pièce jointe de courriel lue par le pont. Aucune ne signe : elle se lit, puis « Marquer signé » lance la suite.
+   - Le dépôt du cabinet va où va celui du client (Drive BSM_Depots, onglet DEPOTS), avec son origine en douzième colonne.
+   - La carte « Administratif » de la fiche porte le circuit entier : ce que lit le dirigeant, la copie partie, les versions reçues,
+     le dépôt par le cabinet, « Marquer signé ». Un devis ne se signe pas ici : son acceptation reste le geste « Le client accepte ». */
+var ADMIN_NOMS = { devis: "devis", nda: "accord de confidentialité", contrat: "contrat" };
+var ADMIN_ORIGINES = { espace: "déposée dans l’espace par le dirigeant", cabinet: "déposée par le cabinet", courriel: "reçue en pièce jointe d’un courriel" };
+var ADMIN_DEPOT_MAX = 8 * 1024 * 1024, ADMIN_DEPOT_NB = 12;
+function adminOrigine(d) { return d && d.origine === "cabinet" ? "cabinet" : (d && d.origine === "courriel" ? "courriel" : "espace"); }
+/* Les versions signées reçues pour un document, de la plus ancienne à la plus récente. Un dépôt sans référence (récepteur d'avant
+   la v57) reste au document qu'il a servi à signer ; sinon il vaut pour le seul document de son type, ou pour le dernier qui
+   attend sa signature. */
+function adminRecus(cid, type, ref) {
+  var memes = adminDocs(cid).filter(function (y) { return y.type === type; }), att = memes.filter(function (y) { return y.etat === "a-signer"; }), pris = {};
+  memes.forEach(function (y) { if (y.rec && y.rec.signatureDepot) pris[y.rec.signatureDepot] = y.ref; });
+  var seul = memes.length === 1 ? memes[0].ref : (att.length ? att[att.length - 1].ref : null);
+  return (DB.a1depots || []).filter(function (d) {
+    if (d.clientId !== cid || d.type !== type) return false;
+    if (d.ref) return d.ref === ref;
+    if (pris[d.fileId] !== undefined) return pris[d.fileId] === ref;
+    return seul !== null && seul === ref;
+  }).sort(function (a, b) { return String(a.ts).localeCompare(String(b.ts)); });
+}
+/* Une version signée vient d'arriver : rien n'est signé, le journal le dit (90 caractères au plus) ; « à gérer » dit quoi faire. */
+function adminRecu(c, dep) {
+  if (!c || !dep || !ADMIN_DEPOTS[dep.type]) return false;
+  var court = dep.type === "nda" ? "accord" : dep.type;
+  if (typeof logEvent === "function") logEvent("action", "📥 Version signée reçue (" + adminOrigine(dep) + ")" + " : " + court + (dep.ref ? " " + dep.ref : "") + " · " + (c.company || ""), true);
+  return true;
+}
+/* Les contrats et accords d'un client dont une version signée attend d'être lue. */
+function adminALire(cid) {
+  return adminDocs(cid).filter(function (x) { return (x.type === "contrat" || x.type === "nda") && x.etat === "a-signer" && adminRecus(cid, x.type, x.ref).length > 0; });
+}
+/* Le geste « Marquer signé », partout : il dit ce qui a été reçu et ce qui part, puis attend le oui. */
+function adminSigner(cle) {
+  var p0 = String(cle || "").split(":")[0], x = (p0 === "contrat" || p0 === "nda") ? adminRec(cle) : null; if (!x || x.signeLe) return false;
+  var type = x.type === "nda" ? "nda" : "contrat", R = adminRecus(x.clientId, type, x.ref || ""), der = R[R.length - 1] || null;
+  var suite = x.type === "r5" ? "la mission est créée, l’échéancier posé, et la première facture part chez le client avec le courriel de bienvenue" : (x.type === "suivi" ? "la facture de mise en route (ou le courriel de bienvenue) part chez le client et les mensualités sont posées" : "rien ne part chez le client");
+  var recu = der ? "Version signée " + ADMIN_ORIGINES[adminOrigine(der)] + " le " + frDate(String(der.ts).slice(0, 10)) + (R.length > 1 ? " (" + R.length + " fichiers)" : "") + " : l’as-tu lue ?" : "Aucune version signée n’est rangée pour ce document : l’as-tu en main ?";
+  confirmModal("Marquer signé : " + ADMIN_NOMS[type] + " " + esc(x.ref || ""), esc(recu + " À ton oui, le document est noté signé à la date du jour : " + suite + "."), function () { if (!x.signeLe) a1ContratMarquerSigne(x.id); });
+  return true;
+}
+/* Le cabinet dépose lui-même une version signée (scan reçu par courriel, par messagerie ou en main propre) : rangée par le pont où
+   vont les dépôts du client, puis relue comme eux. Rien n'est signé. */
+async function adminDeposer(cle, input) {
+  var x = adminRec(cle), F = (input && input.files) ? Array.prototype.slice.call(input.files) : [], i, tot = 0;
+  try { if (input) input.value = ""; } catch (e) { }
+  if (!x || !F.length) return false;
+  var c = (DB.clients || []).find(function (y) { return y.id === x.clientId; }); if (!c) return false;
+  var p0 = String(cle || "").split(":")[0], type = (p0 === "nda" || (p0 === "contrat" && x.type === "nda")) ? "nda" : (p0 === "contrat" ? "contrat" : "devis");
+  for (i = 0; i < F.length; i++) { tot += +F[i].size || 0; if (!/^(application\/pdf|image\/[a-z0-9.+-]+)$/i.test(String(F[i].type || ""))) { toast("« " + (F[i].name || "fichier") + " » n’est ni un PDF ni une image : rien n’est déposé."); return false; } }
+  if (F.length > ADMIN_DEPOT_NB || tot > ADMIN_DEPOT_MAX) { toast("Trop volumineux : " + ADMIN_DEPOT_NB + " fichiers et 8 Mo au plus par dépôt. Dépose en plusieurs fois."); return false; }
+  var pong = null; try { pong = await googleCall("ping", {}); } catch (e) { toast("Pont Google injoignable : rien n’est déposé."); return false; }
+  if (!(pong && pong.depotCabinet)) { toast("Le pont Google en service ne sait pas ranger un dépôt du cabinet (version 15 attendue) : rien n’est déposé."); return false; }
+  var lire = function (f) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result || "").split(",")[1] || ""); }; r.onerror = function () { ko(new Error("lecture impossible")); }; r.readAsDataURL(f); }); };
+  var fichiers = []; try { for (i = 0; i < F.length; i++) fichiers.push({ nom: F[i].name || "fichier", mime: F[i].type || "application/octet-stream", b64: await lire(F[i]) }); } catch (e) { toast("Fichier illisible : rien n’est déposé."); return false; }
+  toast("Dépôt en cours…");
+  var d = null; try { d = await googleCall("depotCabinet", { client: c.company || "", clientId: c.id, type: type, ref: x.ref || "", auteur: (typeof currentUser !== "undefined" && currentUser && currentUser.name) || "", fichiers: fichiers }); } catch (e) { toast("Dépôt non fait : " + ((e && e.message) || e)); return false; }
+  if (!d || !(+d.deposes > 0)) { toast("Dépôt non fait : aucun fichier rangé."); return false; }
+  try { await syncDepotsFromSheet(true); } catch (e) { }
+  toast(d.deposes + " fichier" + (d.deposes > 1 ? "s rangés" : " rangé") + (+d.refuses ? ", " + d.refuses + " refusé" + (d.refuses > 1 ? "s" : "") : "") + "." + ((x.signeLe || x.accepteLe || type === "devis") ? "" : " Lis la version signée, puis « Marquer signé »."));
+  if (typeof refreshAll === "function") refreshAll();
+  return true;
+}
+/* La carte « Administratif » de la fiche : le circuit entier d'un document contractuel, au même endroit. */
+function adminCardHtml(c) {
+  if (!c) return ""; var A = adminDocs(c.id); if (!A.length) return "";
+  var dir = typeof isDirection !== "function" || isDirection(), nLire = 0, nSigner = 0;
+  var lignes = A.map(function (x) {
+    var R = adminRecus(c.id, x.type, x.ref), attend = x.etat === "a-signer", lire = attend && R.length > 0 && x.type !== "devis", joint = x.etat === "annexe" || (x.type === "nda" && /^Annexe/.test(String(x.detail || "")));   /* l'accord en annexe du contrat se signe et se dépose avec lui */
+    if (lire) nLire++; else if (attend) nSigner++;
+    var badge = x.etat === "signe" ? '<span class="badge b-green">signé' + (x.signeLe ? " le " + esc(x.signeLe) : "") + '</span>' : (x.etat === "accepte" ? '<span class="badge b-green">accepté' + (x.signeLe ? " le " + esc(x.signeLe) : "") + '</span>' : (lire ? '<span class="badge b-blue">version signée reçue : à lire</span>' : (x.etat === "annexe" ? '<span class="badge b-grey">se signe avec le contrat</span>' : '<span class="badge b-orange">à signer</span>')));
+    var recus = R.length ? R.map(function (d) { return '<div style="font-size:11.5px;color:var(--muted)">Version signée ' + esc(ADMIN_ORIGINES[adminOrigine(d)]) + ' le ' + esc(frDate(String(d.ts).slice(0, 10))) + (d.auteur ? ", par " + esc(d.auteur) : "") + (d.nom ? " · " + esc(d.nom) : "") + (d.lien ? ' · <a href="' + esc(d.lien) + '" target="_blank" rel="noopener">ouvrir ↗</a>' : "") + '</div>'; }).join("") : (joint ? "" : '<div style="font-size:11.5px;color:var(--muted)">Aucune version signée reçue.</div>');
+    var gestes = ((x.fichier && x.rec && x.rec.espaceUrl) ? '<a class="cta ghost sm" href="' + esc(x.rec.espaceUrl) + '" target="_blank" rel="noopener" style="text-decoration:none" title="La copie de ce qui est parti par courriel : celle que le dirigeant ouvre dans son espace">👁 Copie partie</a>' : "")
+      + ((dir && (!joint || R.length)) ? '<label class="cta ghost sm" style="cursor:pointer" title="Un scan reçu par courriel, par messagerie ou en main propre : rangé avec les dépôts du client">📎 Déposer la version signée<input type="file" multiple accept="application/pdf,image/*" style="display:none" onchange="adminDeposer(\'' + esc(x.cle) + '\', this)"></label>' : "")
+      + ((dir && attend && x.type !== "devis") ? '<button class="cta sm" onclick="adminSigner(\'' + esc(x.cle) + '\')">✍ Marquer signé</button>' : "");
+    return '<div class="li"><span><b>' + esc(x.titre + " " + x.ref) + '</b> · ' + esc(x.detail) + (x.date ? " · du " + esc(x.date) : "") + ((!joint && !x.fichier) ? ' <span style="color:var(--muted)">· sans copie dans l’espace : elle s’y dépose au prochain envoi</span>' : "") + recus + ((attend && x.type === "devis") ? '<div style="font-size:11.5px;color:var(--muted)">L’acceptation se note sur le devis : « Le client accepte ».</div>' : "") + '</span><span style="text-align:right">' + badge + (gestes ? '<div class="rowact" style="margin-top:4px;justify-content:flex-end;flex-wrap:wrap">' + gestes + '</div>' : "") + '</span></div>';
+  }).join("");
+  var tete = nLire ? '<span class="badge b-blue">' + nLire + ' à lire</span>' : (nSigner ? '<span class="badge b-orange">' + nSigner + ' à signer</span>' : '<span class="badge b-green">à jour</span>');
+  return '<div class="card a1-int" style="border-left:3px solid var(--gold)" id="admin-client-' + esc(c.id) + '"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">🗂 Administratif</h2><div class="msub" style="margin:2px 0 0">Les documents contractuels du client, tels qu’il les lit dans son espace (rubrique « Administratif »). La version signée se dépose par lui, ou ici par le cabinet. « Signé » ne vient que de ton clic.</div></div><div>' + tete + '</div></div><div class="mini-list" style="margin-top:8px">' + lignes + '</div></div>';
+}
 function clientDocumentsCardHtml(c) {
   if (!c) return "";
   var L = clientDocumentsLignes(c.id);
   var badge = function (l) { return '<span class="badge ' + (l.ton === "ok" ? "b-green" : l.ton === "att" ? "b-orange" : "b-grey") + '">' + esc(l.etat) + '</span>'; };
-  return '<div class="card"><h2>📑 Documents du client' + (L.length ? " (" + L.length + ")" : "") + '</h2><div class="msub" style="margin:2px 0 8px">Devis, contrats, avenants et factures produits par le Cockpit, avec leur état. Un document se relit d’un clic.</div>'
+  return ((typeof adminCardHtml === "function") ? adminCardHtml(c) : "") /* patch 267 : le circuit des documents contractuels, sur sa carte */ + '<div class="card"><h2>📑 Documents du client' + (L.length ? " (" + L.length + ")" : "") + '</h2><div class="msub" style="margin:2px 0 8px">Devis, contrats, avenants et factures produits par le Cockpit, avec leur état. Un document se relit d’un clic.</div>'
     + (L.length ? '<table class="clickrows"><thead><tr><th>Document</th><th>Référence</th><th>Date</th><th>État</th><th></th></tr></thead><tbody>' + L.map(function (l) {
       return '<tr><td>' + esc(l.type) + '</td><td><b>' + esc(l.ref) + '</b></td><td style="white-space:nowrap">' + (l.date ? esc(frDate(String(l.date).slice(0, 10))) : "—") + '</td><td>' + badge(l) + '</td><td style="text-align:right;white-space:nowrap">' + l.gestes + '</td></tr>';
     }).join("") + '</tbody></table>' : '<div class="empty">Aucun document produit pour ce client : commence par le devis, dans l’onglet du programme.</div>') + '</div>';
@@ -32523,7 +32669,7 @@ function mailR5Devis(id) {
     var pcs = devisPieces("r5devis:" + d.id, function () { return r5DevisDoc(d); }, cgPiece("r5")) /* patch 249 : le devis et ses conditions générales, chacun dans son PDF */, A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
     var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Suite à notre échange, veuillez trouver ci-joint notre devis <b>' + esc(d.ref || "") + '</b> pour ' + esc(r5DevisResumeParts(d).quoi) + ' : ' + esc(r5DevisResumeParts(d).prix) + '. Les conditions générales l’accompagnent.</p><p>Il reste valable ' + (+d.validite || 30) + ' jours. Un mot de votre part suffit pour lancer la suite : le contrat vous parvient alors avec l’accès à votre espace.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
     try {
-      await mailAvecPieces({ to: to, subject: "[BSM] Devis de gouvernance des risques" + (c.company ? " pour " + c.company : ""), html: corps, pdfHtml: pcs.seul, pdfName: d.ref || "devis-R5", client: c.company || "", clientId: d.clientId, categorie: "r5-devis" }, pcs.entier, pcs.pieces);
+      await mailAvecPieces({ to: to, subject: "[BSM] Devis de gouvernance des risques" + (c.company ? " pour " + c.company : ""), html: corps, pdfHtml: pcs.seul, pdfName: d.ref || "devis-R5", client: c.company || "", clientId: d.clientId, categorie: "r5-devis" }, pcs.entier, pcs.pieces); try { await adminRetenir("r5devis:" + d.id, pcs.entier); } catch (ea) { }   /* patch 266 : la copie de ce qui vient de partir, pour l'espace du dirigeant */
       d.emailedAt = todayISO(); d.emailedTo = to; save(); if (typeof refreshAll === "function") refreshAll(); toast("Devis envoyé à " + to + " ✅");
     } catch (e) { toast("Échec envoi : " + ((e && e.message) || e)); }
   });
@@ -33958,7 +34104,7 @@ async function r5AccepterLancer(cid, opt) {
   try { if (typeof clientAccesRepousser === "function") await clientAccesRepousser("accord de " + (c.company || "")); } catch (e) { }
   if (opt && opt.sansEnvoi) { m.statut = "contrat-prepare"; save(); if (typeof refreshAll === "function") refreshAll(); openPrintable(doc, { cle: "contrat:" + k.id, titre: "Contrat " + o.ref }); toast("Dossier de signature " + o.ref + " produit et archivé, à relire : « ✉️ Envoyer » sur la carte Démarrage quand il est prêt."); return m; }   /* patch 167 */ var lien = (typeof lienDirection === "function") ? lienDirection(cid) : "", to = String(c.contactEmail || "").trim();
   try {
-    var pcs = contratPieces("", function () { return doc; }, o.type === "a1" ? "parc" : "r5");   /* patch 250 : le dossier et chacune de ses annexes communes dans son PDF */ await mailAvecPieces({ to: to, subject: "[BSM] Votre dossier de signature" + (c.company ? " pour " + c.company : ""), html: r5ContratMailHtml(c, lien, d), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature_" + String(c.company || "client").replace(/[^A-Za-z0-9._-]+/g, "_"), client: c.company || "", clientId: cid, categorie: "r5-dossier", miseEnRouteId: m.id }, pcs.entier, pcs.pieces);
+    var pcs = contratPieces("", function () { return doc; }, o.type === "a1" ? "parc" : "r5");   /* patch 250 : le dossier et chacune de ses annexes communes dans son PDF */ await mailAvecPieces({ to: to, subject: "[BSM] Votre dossier de signature" + (c.company ? " pour " + c.company : ""), html: r5ContratMailHtml(c, lien, d), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature_" + String(c.company || "client").replace(/[^A-Za-z0-9._-]+/g, "_"), client: c.company || "", clientId: cid, categorie: "r5-dossier", miseEnRouteId: m.id }, pcs.entier, pcs.pieces); try { await adminRetenir("contrat:" + k.id, pcs.entier); } catch (ea) { }   /* patch 266 : la copie de ce qui vient de partir, pour l'espace du dirigeant */
     var der = (DB.courrier || [])[DB.courrier.length - 1]; m.contratEnvoyeLe = new Date().toISOString(); m.contratEnvoyeA = to; m.contratCourrierId = der && der.miseEnRouteId === m.id ? der.id : "";
     c.onboardingSentAt = m.contratEnvoyeLe; c.onboardingTo = to;
   } catch (e) { m.erreur = "dossier non envoyé : " + ((e && e.message) || e); m.statut = "erreur"; }
@@ -33998,7 +34144,7 @@ async function r5DossierEssaiEnvoyer(cid, adresse) {
 async function r5RenvoyerContrat(id) {
   var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }), c = m && (DB.clients || []).find(function (x) { return x.id === m.clientId; }); if (!m || !c) return;
   var d = r5DevisParId(m.devisId) || r5DevisDe(m.clientId), pcs = contratPieces("contrat:" + m.contratId, function () { return dossierSignatureHtml(m.contrat || r5DevisOnb(d)); }, (m.contrat || {}).type === "a1" ? "parc" : "r5");   /* patch 250 */
-  try { await mailAvecPieces({ to: String(c.contactEmail || "").trim(), subject: "[BSM] Votre dossier de signature" + (c.company ? " pour " + c.company : ""), html: r5ContratMailHtml(c, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "", d || {}), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature", client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id }, pcs.entier, pcs.pieces); m.contratEnvoyeLe = new Date().toISOString(); m.erreur = ""; if (m.statut === "erreur" || m.statut === "contrat-prepare") m.statut = "contrat-envoye"; toast("Dossier renvoyé."); }
+  try { await mailAvecPieces({ to: String(c.contactEmail || "").trim(), subject: "[BSM] Votre dossier de signature" + (c.company ? " pour " + c.company : ""), html: r5ContratMailHtml(c, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "", d || {}), pdfHtml: pcs.seul, pdfName: "BSM_Dossier_Signature", client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id }, pcs.entier, pcs.pieces); try { await adminRetenir("contrat:" + m.contratId, pcs.entier); } catch (ea) { }   /* patch 266 : la copie de ce qui vient de partir, pour l'espace du dirigeant */ m.contratEnvoyeLe = new Date().toISOString(); m.erreur = ""; if (m.statut === "erreur" || m.statut === "contrat-prepare") m.statut = "contrat-envoye"; toast("Dossier renvoyé."); }
   catch (e) { m.erreur = "dossier non envoyé : " + ((e && e.message) || e); toast("Échec : " + m.erreur); }
   save(); if (typeof refreshAll === "function") refreshAll();
 }
@@ -34092,7 +34238,7 @@ function r5LancementCardHtml(cid) {
   if (!m || m.statut === "clos") {
     var pr = r5Prete(cid);
     tete = pr.ok ? '<span class="badge b-blue">Prêt : le client accepte ?</span>' : att(pr.manquants.length + " point(s) avant d’accepter");
-    corps = (pr.ok ? '<div class="hint">Un geste, et tout suit : dossier de signature envoyé au client avec son espace, copie chez vous ; à réception du contrat signé, mission créée, ' + (d && r5DevisAuJour(d) ? "première facture" : "facture d’acompte") + ', échéancier, bienvenue.</div>'
+    corps = (pr.ok ? '<div class="hint">Un geste, et tout suit : dossier de signature envoyé au client avec son espace, copie chez vous ; à réception du contrat signé, tu le lis et tu le marques signé : mission créée, ' + (d && r5DevisAuJour(d) ? "première facture" : "facture d’acompte") + ', échéancier, bienvenue.</div>'
       : '<div class="mini-list">' + pr.manquants.map(function (x) { return '<div class="li"><span>' + esc(x.lib) + '</span>' + (x.geste && dir ? '<button class="cta ghost sm" onclick="' + x.geste + '">' + esc(x.bouton || "Faire") + '</button>' : '') + '</div>'; }).join("") + '</div>')
       + (dir ? '<div style="margin-top:10px"><button class="cta" ' + (pr.ok ? '' : 'disabled title="Complète d’abord les points ci-dessus"') + ' onclick="ficheFaireAccepter(\'' + esc(cid) + '\',\'r5\')">✓ Le client accepte — envoyer le contrat</button></div>' : '');
   } else {
@@ -34101,9 +34247,9 @@ function r5LancementCardHtml(cid) {
     var tx = m.factureTxId ? (DB.transactions || []).find(function (t) { return t.id === m.factureTxId; }) : null, ech = (DB.transactions || []).filter(function (t) { return mission && t.missionId === mission.id && t.sens === "entrant"; });
     var ligne = function (lib, etat, detail, geste) { return (typeof miseEnRouteLigne === "function") ? miseEnRouteLigne(lib, etat, detail, geste) : '<div class="li"><span>' + lib + '<br><span class="muet">' + detail + '</span></span><span>' + etat + geste + '</span></div>'; };
     corps = '<div class="mini-list">'
-      + ligne("<b>1 · Contrat</b>", m.contratSigneLe ? ok("signé le " + frDate(String(m.contratSigneLe).slice(0, 10))) : (m.contratEnvoyeLe ? att("à signer") : (m.statut === "contrat-prepare" ? att("à relire et envoyer") : ko("non envoyé"))),
+      + ligne("<b>1 · Contrat</b>", m.contratSigneLe ? ok("signé le " + frDate(String(m.contratSigneLe).slice(0, 10))) : (m.contratEnvoyeLe ? ((k && typeof adminRecus === "function" && adminRecus(cid, "contrat", k.ref || "").length) ? '<span class="badge b-blue">version signée reçue : à lire</span>' /* patch 267 */ : att("à signer")) : (m.statut === "contrat-prepare" ? att("à relire et envoyer") : ko("non envoyé"))),
         (m.contratEnvoyeLe ? "envoyé le " + frDate(String(m.contratEnvoyeLe).slice(0, 10)) + " à " + esc(m.contratEnvoyeA || "") : "") + (m.contratSigneLe ? " · " + (m.signatureSource === "depot" ? "déposé dans l’espace" : m.signatureSource === "piece-jointe" ? "reçu en pièce jointe du courriel" : "marqué signé") : (m.contratEnvoyeLe ? " · relance automatique à sept jours" : "")),
-        dir ? ((!m.contratSigneLe && k ? '<button class="cta sm" onclick="a1ContratMarquerSigne(\'' + esc(k.id) + '\')">✍ Marquer signé</button> ' : '') + (!m.contratSigneLe ? '<button class="cta ghost sm" onclick="r5RenvoyerContrat(\'' + esc(m.id) + '\')">' + (m.contratEnvoyeLe ? "✉️ Renvoyer" : "✉️ Envoyer") + '</button>' : '') + (k && k.onServer && typeof miseEnRouteVoirContrat === "function" ? ' <button class="cta ghost sm" onclick="miseEnRouteVoirContrat(\'' + esc(k.id) + '\')">👁</button>' : '')) : "")
+        dir ? ((!m.contratSigneLe && k ? '<button class="cta sm" onclick="adminSigner(\'contrat:' + esc(k.id) + '\')">✍ Marquer signé</button> ' : '') + (!m.contratSigneLe ? '<button class="cta ghost sm" onclick="r5RenvoyerContrat(\'' + esc(m.id) + '\')">' + (m.contratEnvoyeLe ? "✉️ Renvoyer" : "✉️ Envoyer") + '</button>' : '') + (k && k.onServer && typeof miseEnRouteVoirContrat === "function" ? ' <button class="cta ghost sm" onclick="miseEnRouteVoirContrat(\'' + esc(k.id) + '\')">👁</button>' : '')) : "")
       + (typeof r5NdaLigneHtml === "function" ? r5NdaLigneHtml(cid, ligne, ok, att, non, dir) : "")
       + ligne("<b>2 · Facturation</b>", m.factureEnvoyeeLe ? ok(r5PremiereFactureLib(m).badge) : (m.bienvenueEnvoyeeLe ? ok("bienvenue envoyée") : (m.contratSigneLe ? (m.erreur ? ko("en échec") : att("en cours")) : non("après signature"))),
         (tx ? "facture " + esc(tx.invoiceNo || "") + " · " + esc(fmt(tx.amount, tx.currency)) + " HT" + (tx.status === "realise" ? " · réglée" : "") + "<br>" : "") + (ech.length ? ech.length + " échéance(s) posée(s) au financier" : "échéancier posé à la signature") + (m.erreur ? '<br><span style="color:#B91C1C">' + esc(m.erreur) + '</span>' : ''),
@@ -34136,7 +34282,7 @@ function r5ChaineEtapes(c, etapes) {
   etapes.push({ cle: "offre-r5", lib: "Devis", fait: !!(d && d.emailedAt) || legacyEnvoye, detail: d ? r5DevisResume(d) + (d.accepteLe ? ", accepté le " + frDate(d.accepteLe) : (d.emailedAt ? ", envoyé le " + frDate(d.emailedAt) : ", pas encore envoyé")) : (legacyEnvoye ? "dossier envoyé avant le circuit unique" : "pas de devis"),
     geste: (d && d.emailedAt) || legacyEnvoye ? null : (d ? { lib: "Envoyer le devis", onclick: "mailR5Devis('" + d.id + "')" } : { lib: "Créer le devis", onclick: "openR5Devis('" + cid + "')" }) });
   etapes.push({ cle: "contrat-r5", lib: "Contrat", fait: !!(k && k.signeLe) || legacySigne, detail: k ? (k.signeLe ? (k.ref || "contrat") + " signé le " + frDate(k.signeLe) : (k.ref || "contrat") + " envoyé le " + frDate(k.produitLe) + ", à signer") : (legacySigne ? (c.contractType || "") + " — " + frDate(c.signatureDate) : "le client n’a pas encore accepté"),
-    geste: (k && k.signeLe) || legacySigne ? null : (k ? ((typeof contratAEnvoyer === "function" && contratAEnvoyer(cid, "r5")) ? { lib: "Envoyer le contrat", onclick: "r5RenvoyerContrat('" + contratAEnvoyer(cid, "r5").id + "')" } : { lib: "Marquer signé", onclick: "a1ContratMarquerSigne('" + k.id + "')" }) : { lib: "Le client accepte", onclick: "ficheFaireAccepter('" + cid + "','r5')" }) });
+    geste: (k && k.signeLe) || legacySigne ? null : (k ? ((typeof contratAEnvoyer === "function" && contratAEnvoyer(cid, "r5")) ? { lib: "Envoyer le contrat", onclick: "r5RenvoyerContrat('" + contratAEnvoyer(cid, "r5").id + "')" } : { lib: "Marquer signé", onclick: "adminSigner('contrat:" + k.id + "')" }) : { lib: "Le client accepte", onclick: "ficheFaireAccepter('" + cid + "','r5')" }) });
   etapes.push({ cle: "demarrage-r5", lib: "Démarrage", fait: !!(m && (m.statut === "en-cours" || m.statut === "signe")) || (!m && missions.length > 0), detail: m && m.contratSigneLe ? (m.factureEnvoyeeLe ? r5PremiereFactureLib(m).envoyee : (m.bienvenueEnvoyeeLe ? "bienvenue envoyée" : (m.erreur || "en cours"))) + (enCours.length ? " · " + enCours.length + " mission(s) en cours" : "") : (missions.length ? missions.length + " mission(s)" + (enCours.length ? ", " + enCours.length + " en cours" : "") : "démarre à la signature"),
     geste: m && m.erreur && m.contratSigneLe ? { lib: "Reprendre", onclick: "r5Reprendre('" + m.id + "')" } : null });
   var routeOk = !!c.routeAccess && !!c.portalKey && !(c.accesSuspendus && c.accesSuspendus.cleBlocage);
@@ -34321,7 +34467,7 @@ function r5NdaEnvoyer(kid) {
     var doc = docAvecRetouche("nda:" + k.id, r5NdaDoc(k.clientId, k.ref)), A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
     var corps = '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Comme vous nous l’avez demandé, veuillez trouver ci-joint notre <b>accord de confidentialité réciproque</b> (' + esc(k.ref || "") + ') : il couvre tout ce que nous échangerons, dès maintenant et pendant cinq ans après la fin de notre relation. Si nous travaillons ensemble, le contrat le reprendra tel quel.</p><p>Un exemplaire signé en retour suffit, en réponse à ce message ou déposé dans votre espace.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
     try {
-      await bsmClientMail({ to: to, subject: "[BSM] Accord de confidentialité" + (c.company ? " avec " + c.company : ""), html: corps, pdfHtml: doc, pdfName: k.ref || "NDA", client: c.company || "", clientId: k.clientId, categorie: "r5-nda", contratId: k.id });
+      await bsmClientMail({ to: to, subject: "[BSM] Accord de confidentialité" + (c.company ? " avec " + c.company : ""), html: corps, pdfHtml: doc, pdfName: k.ref || "NDA", client: c.company || "", clientId: k.clientId, categorie: "r5-nda", contratId: k.id }); try { await adminRetenir("nda:" + k.id, doc); } catch (ea) { }   /* patch 266 : la copie de ce qui vient de partir, pour l'espace du dirigeant */
       k.envoyeLe = new Date().toISOString(); k.envoyeA = to; save(); if (typeof refreshAll === "function") refreshAll(); toast("NDA envoyé à " + to + " ✅");
     } catch (e) { toast("Échec envoi : " + ((e && e.message) || e)); }
   });
@@ -34337,7 +34483,7 @@ function r5NdaEtatCourt(cid) { var k = r5NdaDe(cid); return k ? (k.signeLe ? " �
 function r5NdaGestesHtml(k) {
   var dir = typeof isDirection !== "function" || isDirection(); if (!k) return "";
   return '<button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(k.clientId) + '\')" title="Relire, modifier, imprimer">👁</button>'
-    + (dir && !k.signeLe ? (k.envoyeDans && !k.envoyeLe ? '' : '<button class="cta ghost sm" onclick="r5NdaEnvoyer(\'' + esc(k.id) + '\')" title="Seulement à la demande du prospect">✉️ ' + (k.envoyeLe ? "Renvoyer" : "Envoyer seul") + '</button>') + '<button class="cta sm" onclick="a1ContratMarquerSigne(\'' + esc(k.id) + '\')">✍ Marquer signé</button>' : "");
+    + (dir && !k.signeLe ? (k.envoyeDans && !k.envoyeLe ? '' : '<button class="cta ghost sm" onclick="r5NdaEnvoyer(\'' + esc(k.id) + '\')" title="Seulement à la demande du prospect">✉️ ' + (k.envoyeLe ? "Renvoyer" : "Envoyer seul") + '</button>') + '<button class="cta sm" onclick="adminSigner(\'contrat:' + esc(k.id) + '\')">✍ Marquer signé</button>' : "");
 }
 function r5NdaLigneHtml(cid, ligne, ok, att, non, dir) {
   var k = r5NdaDe(cid);
@@ -39052,7 +39198,7 @@ function a1FichesMensuellesDues(auj, manuel){
   if(jour < limite) return [];
   var mois = String(auj).slice(0, 7), out = [], vus = {};
   a1ClientsSousAbonnement().forEach(function(a){
-    var c = (DB.clients || []).find(function(x){ return x.id === a.clientId; }); if(!c || c.status === "archive" || clientRelancesOff(c)) return; if(manuel === false && typeof miseEnRouteDe === "function"){ var _m = miseEnRouteDe(c.id); if(_m && _m.contratSigneLe && _m.statut !== "clos" && _m.statut !== "erreur" && !(DB.a1fichesEnvois || []).some(function(r){ return r.clientId === c.id; })) return; }   /* patch 132 : dès la deuxième fiche, le Cockpit l'envoie seul */   // patch 66 ; patch 111 : mise en route en cours → la fiche part de la main de JB
+    var c = (DB.clients || []).find(function(x){ return x.id === a.clientId; }); if(!c || c.status === "archive" || clientRelancesOff(c)) return; if(manuel === false && typeof miseEnRouteDe === "function"){ var _m = miseEnRouteDe(c.id), _lu267 = false; try { _lu267 = !!(_m && !_m.contratSigneLe && typeof adminALire === "function" && adminALire(c.id).some(function(x){ return x.rec && x.rec.id === _m.contratId; })); } catch(e) {}   /* patch 267 : version signée reçue, à lire : la première fiche attend ton clic */ if(_m && (_m.contratSigneLe || _lu267) && _m.statut !== "clos" && _m.statut !== "erreur" && !(DB.a1fichesEnvois || []).some(function(r){ return r.clientId === c.id; })) return; }   /* patch 132 : dès la deuxième fiche, le Cockpit l'envoie seul */   // patch 66 ; patch 111 : mise en route en cours → la fiche part de la main de JB
     var kind = a.product === "genset" ? "gen" : "fleet"; if(vus[c.id + "|" + kind]) return; vus[c.id + "|" + kind] = 1;
     var machines = (kind === "gen" ? (DB.a1gensets || []) : (DB.a1vehicles || [])).filter(function(m){ return m.clientId === c.id; });
     if(!machines.length) return;
@@ -43585,7 +43731,7 @@ async function mailA1OfferEnvoyer(offerId){
   const pcs=devisPieces("devis:"+o.id, function(){ return a1OfferDoc(o); }, cgPiece("parc")), html=a1OfferMailHtml(o, c);   /* patch 167 ; patch 249 : un courriel court, le devis et ses conditions générales chacun dans son PDF */
   const subject="[BSM] "+(o.label||a1ProductDef(o.product).label)+" — "+(c?c.company:clientName(o.clientId));
   try{
-    await mailAvecPieces({ to, cc, subject, html, pdfHtml:pcs.seul, pdfName:(o.ref||"devis-programme-de-parc"), clientId:o.clientId, categorie:"parc-offre" }, pcs.entier, pcs.pieces);
+    await mailAvecPieces({ to, cc, subject, html, pdfHtml:pcs.seul, pdfName:(o.ref||"devis-programme-de-parc"), clientId:o.clientId, categorie:"parc-offre" }, pcs.entier, pcs.pieces); try { await adminRetenir("devis:" + o.id, pcs.entier); } catch (ea) { }   /* patch 266 : la copie de ce qui vient de partir, pour l'espace du dirigeant */
     o.emailedAt=todayISO(); o.emailedTo=to; o.emailedCc=cc; a1OfferRecurrentAssurer(o); /* patch 205d */ save(); a1RefreshCurrent();
     toast("Devis envoyé à "+to+(cc?" (copie : "+cc+")":"")+" ✅");
   }catch(e){ toast("Échec envoi : "+(e.message||e)+" — nécessite le serveur local + pont Google configuré."); }
@@ -49770,7 +49916,7 @@ async function pushAccessTab(){
     const fiches=c.fichesAccess==="ALL"?"TOUTES":(Array.isArray(c.fichesAccess)?c.fichesAccess.join(","):"");
     const _acc=clientAccesLigne(c); rows.push([c.company||"", _acc.signalement, _acc.fiches, _acc.crise, _acc.cle, (c.contactEmail||"").trim(), frDate(todayISO()), _acc.parc, _acc.etat, _acc.route, c.id||"", (typeof miseEnRouteActive === "function" && miseEnRouteActive(c.id) && _acc.etat !== "SUSPENDU") ? "OUI" : "NON", (typeof clientFichesEquipes === "function" && clientFichesEquipes(c) && _acc.etat !== "SUSPENDU" && c.status !== "archive") ? "OUI" : "NON"]);
   });
-  const _res=await googleCall("sheetOps",{ops:[{a:"write",name:"ACCES CLIENTS",rows:rows},{a:"write",name:"RAPPORTS PARC",rows:clientRapportsParcLignes()},{a:"write",name:"ECHEANCES PARC",rows:clientEcheancesParcLignes()},{a:"write",name:"PARC MACHINES",rows:clientParcMachinesLignes()},{a:"write",name:"QUESTIONS PARC",rows:clientQuestionsParcLignes()},{a:"write",name:"PLAN ENTRETIEN",rows:clientPlanEntretienLignes()},{a:"write",name:"A PRECISER",rows:clientAPreciserLignes()},{a:"write",name:"POSES GPS ATTENDUES",rows:clientPosesGpsLignes()},{a:"write",name:"MAINTENANCES",rows:clientMaintenancesLignes()},{a:"write",name:"MAINTENANCE LIGNES",rows:clientMntLignes()},{a:"write",name:"MAINTENANCE MODELES",rows:clientMntModeles()},{a:"write",name:"MAINTENANCE GARAGES",rows:clientMntGarages()},{a:"write",name:"MAINTENANCE DEPARTS",rows:clientMntDeparts()},{a:"write",name:"CARNET ENTRETIEN",rows:clientCarnetLignes()},{a:"write",name:"MAINTENANCE COUTS",rows:clientMntCouts()}]}); const _ko=((_res&&_res.done)||[]).filter(d=>/^ERREUR/.test(String(d))); if(_ko.length) throw new Error("le pont n'a pas pu écrire — "+_ko.join(" ; ")); if(typeof accesPushSignature==="function") DB.meta.accesPushSig=accesPushSignature();
+  const _res=await googleCall("sheetOps",{ops:[{a:"write",name:"ACCES CLIENTS",rows:rows},{a:"write",name:"ADMINISTRATIF",rows:adminLignes()} /* patch 266 */,{a:"write",name:"RAPPORTS PARC",rows:clientRapportsParcLignes()},{a:"write",name:"ECHEANCES PARC",rows:clientEcheancesParcLignes()},{a:"write",name:"PARC MACHINES",rows:clientParcMachinesLignes()},{a:"write",name:"QUESTIONS PARC",rows:clientQuestionsParcLignes()},{a:"write",name:"PLAN ENTRETIEN",rows:clientPlanEntretienLignes()},{a:"write",name:"A PRECISER",rows:clientAPreciserLignes()},{a:"write",name:"POSES GPS ATTENDUES",rows:clientPosesGpsLignes()},{a:"write",name:"MAINTENANCES",rows:clientMaintenancesLignes()},{a:"write",name:"MAINTENANCE LIGNES",rows:clientMntLignes()},{a:"write",name:"MAINTENANCE MODELES",rows:clientMntModeles()},{a:"write",name:"MAINTENANCE GARAGES",rows:clientMntGarages()},{a:"write",name:"MAINTENANCE DEPARTS",rows:clientMntDeparts()},{a:"write",name:"CARNET ENTRETIEN",rows:clientCarnetLignes()},{a:"write",name:"MAINTENANCE COUTS",rows:clientMntCouts()}]}); const _ko=((_res&&_res.done)||[]).filter(d=>/^ERREUR/.test(String(d))); if(_ko.length) throw new Error("le pont n'a pas pu écrire — "+_ko.join(" ; ")); if(typeof accesPushSignature==="function") DB.meta.accesPushSig=accesPushSignature();
 }
 /* ================= 📋 PUBLICATION DE LA FEUILLE DE ROUTE =================
    Une ligne par action, dans l'onglet « FEUILLE DE ROUTE » que le récepteur sert
