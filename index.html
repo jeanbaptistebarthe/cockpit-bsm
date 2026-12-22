@@ -869,7 +869,7 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.88";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.89";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
@@ -3072,6 +3072,26 @@ function mailEssaiTrace(e, p) {
    précise cc lui-même (fenêtre du devis) garde son choix, vide compris ; jamais si l'adresse est le destinataire ; la copie boîte BSM n'en remet pas. */
 function copieAssocieAdresse(){ return String((DB.meta&&DB.meta.copieAssocie)||"").trim(); }
 function copieAssocieFamille(cat){ return ["parc-offre","r5-devis","revue-devis","parc-contrat","facture"].indexOf(String(cat||""))>=0; }
+/* patch 268 (22/12/2026) : à qui part une facture. Règle de JB : la comptabilité du client reçoit le courriel des factures, le dirigeant ne fait que contrôler. L'adresse de facturation de la fiche d'abord, le dirigeant en copie visible ; sans adresse de facturation, au dirigeant seul, comme avant. Le lien de l'espace du dirigeant ne part jamais à l'adresse de facturation. Les relances de règlement gardent leur règle (relanceRecipient). */
+function factureDestinataires(c) { var compta = String((c && c.billingEmail) || "").trim(), dir = String((c && c.contactEmail) || "").trim(), separee = !!compta && !!dir && compta.toLowerCase() !== dir.toLowerCase(); return { to: compta || dir, copie: separee ? dir : "", separee: separee, manque: !compta }; }
+function factureDestinatairesDit(c) { var d = factureDestinataires(c); if (!d.to) return "aucune adresse sur la fiche"; if (d.separee) return "à la comptabilité (" + d.to + "), le dirigeant en copie"; return d.manque ? "au dirigeant (" + d.to + ") : aucune adresse de facturation sur la fiche" : "à " + d.to; }
+/* Dans l'envoi : la copie au dirigeant d'une facture qui part à l'adresse de facturation, et la garde du lien de son espace. Un envoi qui précise cc lui-même garde son choix. */
+function mailFactureCopie(payload) {
+  var cls = DB.clients || [], c = (payload.clientId && cls.find(function (x) { return x.id === payload.clientId; })) || (payload.client ? cls.find(function (x) { return norm(x.company || "") === norm(payload.client); }) : null); if (!c) return payload;
+  var d = factureDestinataires(c), bas = function (x) { return String(x || "").trim().toLowerCase(); }, tos = String(payload.to || "").split(/[,;]/).map(bas).filter(Boolean);
+  if (!d.separee || tos.indexOf(bas(c.billingEmail)) < 0) return payload;
+  var lien = "", hook = String((DB.meta && DB.meta.decisionWebhook) || "").trim(); try { lien = String(lienDirection(c.id) || ""); } catch (e) { }
+  var jeton = (lien && hook && lien.indexOf(hook) === 0) ? lien.slice(hook.length + 3) : "", corps = String(payload.html || "") + String(payload.htmlAttach || "");
+  if (jeton.length > 20 && corps.indexOf(jeton) >= 0) throw new Error("le lien de l’espace du dirigeant ne part pas à l’adresse de facturation : envoi retenu");
+  if (payload.categorie !== "facture" || payload.cc !== undefined) return payload;
+  var cc = [d.copie], a = copieAssocieAdresse(); if (a && tos.indexOf(bas(a)) < 0 && bas(a) !== bas(d.copie)) cc.push(a);
+  return Object.assign({}, payload, { cc: cc.join(", ") });
+}
+/* La facture partie à la comptabilité avec le dirigeant en copie : la bienvenue du dirigeant la nomme. */
+function factureCopieTx(m) { var t = (m && m.factureTxId) ? (DB.transactions || []).find(function (x) { return x.id === m.factureTxId; }) : null; return (t && t.emailedAt && t.emailedCc && t.invoiceNo) ? t : null; }
+/* La fenêtre d'envoi d'une facture : la copie au dirigeant tant que le destinataire est l'adresse de facturation, et ce qu'elle en dit. */
+function factureCopieManuelle(c, to) { var d = factureDestinataires(c || {}); return (d.separee && String(to || "").trim().toLowerCase() === d.to.toLowerCase()) ? d.copie : undefined; }
+function factureModalDit(c) { var d = factureDestinataires(c || {}); if (d.separee) return " Copie visible au dirigeant (" + esc(d.copie) + ") tant que la facture part à l’adresse de facturation."; return (d.manque && d.to) ? ' <span style="color:var(--orange)">Aucune adresse de facturation sur la fiche : la facture part au dirigeant.</span>' : ""; }
 async function bsmClientMail(payload){ try{ payload=mailRolePoser(payload); }catch(_r){} /* patch 253 : une équipe reçoit la signature du cabinet, de son adresse de contact */ try{ payload=mailAvecSignature(payload); }catch(_s){}   /* patch 251 : la signature de la boîte de JB, sous le message, avant les pieds */
   // 🚨 Chaque mail client porte le lien de signalement d'incident (bouton panique) en pied de message,
   // et 📕 le lien de son PORTAIL documentaire (fiches réflexes, ligne de crise) dès qu'un accès lui est ouvert.
@@ -3088,6 +3108,7 @@ async function bsmClientMail(payload){ try{ payload=mailRolePoser(payload); }cat
     if(foot && payload.html) payload=Object.assign({}, payload, { html: payload.html+foot });
   }catch(_e){}
   if(typeof mailAvecBandeau==="function") payload=mailAvecBandeau(payload);   // patch 110 : la famille du courriel en tête, l'expéditeur nommé par famille
+  payload=mailFactureCopie(payload);   /* patch 268 : une facture qui part à l'adresse de facturation met le dirigeant en copie visible ; le lien de son espace n'y part jamais */
   if(payload.cc===undefined){ const _cca=copieAssocieAdresse(); if(_cca && copieAssocieFamille(payload.categorie) && _cca.toLowerCase()!==String(payload.to||"").trim().toLowerCase()) payload=Object.assign({}, payload, { cc:_cca }); }   /* patch 190 : l'associé en copie visible */
   payload=Object.assign({}, payload, { subject:pictosTexteSobre(payload.subject), html:pictosEpurerHtml(payload.html), pdfHtml:payload.pdfHtml?pictosEpurerHtml(payload.pdfHtml):payload.pdfHtml, htmlAttach:payload.htmlAttach?pictosEpurerHtml(payload.htmlAttach):payload.htmlAttach });   /* patch 262 : ici le message est prêt, tel que le destinataire le recevrait (rôle, signature, pieds, bandeau, copie) ; il ne lui manque que l'image de suivi */
   if (payload.essaiA) payload = mailEssaiAdresser(payload);   /* patch 264 : un essai, préparé pour le destinataire réel, part à la seule adresse d'essai */
@@ -4225,7 +4246,7 @@ function openClientForm(id){
     <div class="field row2"><label>Email & trigramme (n° de facture)</label><input id="f-cemail" placeholder="Email" value="${esc(c.contactEmail||'')}">
       <input id="f-ctrigram" maxlength="4" placeholder="Ex. ACM" value="${esc(c.trigram||'')}" style="text-transform:uppercase" title="3 lettres identifiant le client dans les numéros de facture (ex. FAC-2026-ACM-001). Vide = déduit du nom."></div>
     <div class="field"><label>💳 E-mail facturation / compta <span style="font-weight:400;color:var(--muted);font-size:11.5px">— factures et relances d'impayés partent ICI (on n'encombre pas le dirigeant) ; vide = e-mail principal. À partir de la 3ᵉ relance, le dirigeant est ajouté automatiquement.</span></label>
-      <input id="f-cbilling" placeholder="compta@client.mg" value="${esc(c.billingEmail||'')}"><div class="hint" style="margin-top:6px">Courriels : l’adresse principale et les représentants de branche (les directions) reçoivent ta signature ; l’adresse de facturation et les responsables d’actions (les équipes) reçoivent celle du cabinet, envoyée de son adresse de contact.</div></div>
+      <input id="f-cbilling" placeholder="compta@client.mg" value="${esc(c.billingEmail||'')}"><div class="hint" style="margin-top:6px">Courriels : l’adresse principale et les représentants de branche (les directions) reçoivent ta signature ; l’adresse de facturation et les responsables d’actions (les équipes) reçoivent celle du cabinet, envoyée de son adresse de contact. Les factures partent à l’adresse de facturation, le dirigeant en copie ; sans elle, au dirigeant seul. Le lien de l’espace du dirigeant n’y part jamais.</div></div>
     <div class="field row2"><label>Statut & responsable</label><select id="f-status">
       ${["prospect","actif","demandeur","archive"].map(s=>`<option value="${s}" ${c.status===s?'selected':''}>${cap(s)}</option>`).join("")}</select>
       <select id="f-cresp"><option value="">— Responsable non attribué —</option>${(DB.users||[]).filter(u=>u.active!==false).map(u=>`<option value="${esc(u.login)}" ${c.responsable===u.login?'selected':''}>${esc(u.name||u.login)}</option>`).join("")}</select></div>
@@ -13492,7 +13513,7 @@ function openInvoiceSend(txId, mode){
     <div class="field"><label>Message d'accompagnement (corps de l'e-mail${relance?"":", option"})</label><textarea id="inv-msg" rows="${relance?3:2}" placeholder="Mot au client…" style="width:100%;font-family:inherit;padding:8px;border:1px solid var(--line);border-radius:8px" oninput="invoicePreview()">${relance?esc(reminderMessage(t)):""}</textarea></div>
     <div class="field"><label>Aperçu de la facture (= PDF joint à l'e-mail)</label>
       <div id="inv-preview" style="border:1px solid var(--line);border-radius:8px;padding:10px;max-height:280px;overflow:auto;background:#fff"></div></div>
-    <div class="hint">La date d'envoi est conservée (accusé). L'échéance reste « à encaisser » — marquez-la encaissée à réception du règlement.${c.contactEmail?"":' <span style="color:var(--orange)">⚠ Aucune adresse sur la fiche client — saisissez-la ci-dessus.</span>'}</div>
+    <div class="hint">La date d'envoi est conservée (accusé). L'échéance reste « à encaisser » — marquez-la encaissée à réception du règlement.${c.contactEmail?"":' <span style="color:var(--orange)">⚠ Aucune adresse sur la fiche client — saisissez-la ci-dessus.</span>'}${relance?"":factureModalDit(c)}</div>
     <div class="modal-actions"><button class="cta ghost" onclick="downloadInvoicePDF('${t.id}')">⬇ PDF</button><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="sendInvoiceEmail('${t.id}','${mode||''}')">${relance?"Envoyer la relance":"Envoyer la facture"}</button></div>`);
   invoicePreview();
 }
@@ -13518,11 +13539,11 @@ async function sendInvoiceEmail(txId, mode){
   const c0=DB.clients.find(x=>x.id===t.clientId)||{}, html=relance?relanceMailHtml(t, c0, d.msg, ((t.reminders||[]).length+1)):invoiceDocRetouche(t, d), pdfFacture=invoiceDocRetouche(t, d);   /* patch 164 */
   const subject=(relance?"[BSM] Relance — Facture ":"[BSM] Facture ")+t.invoiceNo+" — "+t.label;
   try{
-    await bsmClientMail({ to:d.to, subject, html, pdfHtml:pdfFacture, pdfName:t.invoiceNo+(relance?"-relance":"") });
+    var cc268=relance?undefined:factureCopieManuelle(c0, d.to);   /* patch 268 : le dirigeant en copie d'une facture qui part à l'adresse de facturation */ await bsmClientMail({ to:d.to, cc:cc268, subject, html, pdfHtml:pdfFacture, pdfName:t.invoiceNo+(relance?"-relance":"") });
     if(relance){ (t.reminders=t.reminders||[]).push(todayISO()); t.emailedTo=d.to; }
-    else { t.emailedAt=todayISO(); t.emailedTo=d.to; }
+    else { t.emailedAt=todayISO(); t.emailedTo=d.to; if(cc268) t.emailedCc=cc268; }
     save(); closeModal(); refreshAll();
-    toast((relance?"Relance envoyée à ":"Facture "+t.invoiceNo+" envoyée à ")+d.to+" ✅");
+    toast((relance?"Relance envoyée à ":"Facture "+t.invoiceNo+" envoyée à ")+d.to+(cc268?", copie à "+cc268:"")+" ✅");
   }catch(e){ toast("Échec de l'envoi : "+e.message); }
 }
 /* Coordonnées bancaires de BSM (patch 95) : sur la facture, le contrat de suivi de parc et l'offre. Modifiables dans ⚙ Paramètres → Identité. */
@@ -19323,7 +19344,7 @@ async function miseEnRouteSignature(cid, contratId, source, ts) {
     if (facture) await miseEnRouteFacturer(m, tx, c, o);
     else await miseEnRouteBienvenue(m, c);
     m.statut = "en-cours";
-  } catch (e) { m.erreur = (facture ? "facture non envoyée : " : "mail de bienvenue non envoyé : ") + ((e && e.message) || e); m.statut = "erreur"; }
+  } catch (e) { m.erreur = (facture && !(tx && tx.emailedAt) ? "facture non envoyée : " : "mail de bienvenue non envoyé : ") + ((e && e.message) || e); m.statut = "erreur"; }
   save();
   if (typeof notify === "function") notify("client", "✍ Contrat signé — " + (c.company || ""), (source === "depot" ? "déposé dans l’espace du dirigeant" : "marqué signé") + (m.erreur ? " · " + m.erreur : (facture ? " · facture de mise en route envoyée, mensualités posées" : " · mise en route offerte, bienvenue envoyée")), { clientId: cid });
   if (typeof refreshAll === "function") refreshAll();
@@ -19337,19 +19358,20 @@ async function miseEnRouteFacturer(m, t, c, o) {
   var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7', regl = +((typeof BAREME_PARC !== "undefined" && BAREME_PARC.reglementMiseEnRoute != null) ? BAREME_PARC.reglementMiseEnRoute : 0);   // patch 93 : la mise en route se règle à la signature
   if ((await serveurJetonVoir("facture-mer-" + t.id)).deja) { t.emailedAt = t.emailedAt || todayISO(); return; }   /* patch 194 : une autre fenêtre l'a déjà envoyée */
   t.invoiceDate = todayISO(); t.dueDate = regl > 0 ? agendaJourPlus(todayISO(), regl) : todayISO(); assignInvoiceNo(t);
-  var d = invoiceData(t), html = invoiceDocRetouche(t, d), to = String(c.billingEmail || c.contactEmail || "").trim();   /* patch 164 */
+  var D268 = factureDestinataires(c); var d = invoiceData(t), html = invoiceDocRetouche(t, d), to = D268.to;   /* patch 164 ; patch 268 */
   if (!to) throw new Error("adresse de facturation manquante");
-  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue dans le programme de suivi de parc</b>.</p><p>Veuillez trouver ci-joint la facture de mise en route <b>' + esc(t.invoiceNo) + '</b> (' + esc(fmt(t.amount, t.currency)) + ' HT, ' + (regl > 0 ? 'règlement sous ' + regl + ' jours' : 'réglée à la signature, payable à réception') + '). Les mensualités suivront au rythme du contrat' + (m.abonnementDebut ? ', à compter du ' + esc(frDate(m.abonnementDebut)) : '') + '.</p>' + miseEnRouteSuiteHtml(miseEnRouteLienEspace(m.clientId)) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+  var corps = '<div style="' + A + '"><p>Bonjour,</p>' + (D268.separee ? '' : '<p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>.</p>') + '<p>Veuillez trouver ci-joint la facture de mise en route <b>' + esc(t.invoiceNo) + '</b> (' + esc(fmt(t.amount, t.currency)) + ' HT, ' + (regl > 0 ? 'règlement sous ' + regl + ' jours' : 'réglée à la signature, payable à réception') + '). Les mensualités suivront au rythme du contrat' + (m.abonnementDebut ? ', à compter du ' + esc(frDate(m.abonnementDebut)) : '') + '.</p>' + (D268.separee ? '' : miseEnRouteSuiteHtml(miseEnRouteLienEspace(m.clientId))) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
   await bsmClientMail({ to: to, subject: "[BSM] Facture " + t.invoiceNo + " — mise en route du suivi de parc", html: corps, pdfHtml: html, pdfName: t.invoiceNo, client: c.company || "", clientId: m.clientId, categorie: "facture", miseEnRouteId: m.id });
   t.emailedAt = todayISO(); t.emailedTo = to; m.factureTxId = t.id; m.factureNo = t.invoiceNo; m.factureEnvoyeeLe = new Date().toISOString(); try { await serveurJetonPrendre("facture-mer-" + t.id); } catch (e) {}   /* patch 194 */
+  if (D268.separee) { t.emailedCc = D268.copie; if (!m.bienvenueEnvoyeeLe) { m.bienvenueDue = true; await miseEnRouteBienvenue(m, c); } }   /* patch 268 : la bienvenue et le lien de l'espace restent au dirigeant */
 }
 async function miseEnRouteBienvenue(m, c) {
   var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7', to = String(c.contactEmail || "").trim(); if (!to) throw new Error("adresse manquante");
-  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue dans le programme de suivi de parc</b>. ' + (merJoursMode(m) ? 'La mise en route sera facturée à la date prévue, sur la base des jours estimés au devis ; si BSM relève les jours réellement passés sur votre site avant cette date, c’est ce relevé qui est facturé, comme le prévoit le contrat ;' : 'La mise en route est offerte, comme convenu ;') + ' les mensualités suivront au rythme du contrat.</p>' + miseEnRouteSuiteHtml(miseEnRouteLienEspace(m.clientId)) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>. ' + (factureCopieTx(m) ? 'La facture de mise en route <b>' + esc(factureCopieTx(m).invoiceNo) + '</b> (' + esc(fmt(factureCopieTx(m).amount, factureCopieTx(m).currency)) + ' HT) est adressée à votre comptabilité, vous en recevez la copie ;' : merJoursMode(m) ? 'La mise en route sera facturée à la date prévue, sur la base des jours estimés au devis ; si BSM relève les jours réellement passés sur votre site avant cette date, c’est ce relevé qui est facturé, comme le prévoit le contrat ;' : 'La mise en route est offerte, comme convenu ;') + ' les mensualités suivront au rythme du contrat.</p>' + miseEnRouteSuiteHtml(miseEnRouteLienEspace(m.clientId)) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
   await bsmClientMail({ to: to, subject: "[BSM] Contrat signé — votre mise en route", html: corps, client: c.company || "", clientId: m.clientId, categorie: "parc-mise-en-route", miseEnRouteId: m.id });
-  m.bienvenueEnvoyeeLe = new Date().toISOString();
+  m.bienvenueEnvoyeeLe = new Date().toISOString(); delete m.bienvenueDue;   /* patch 268 */
 }
-async function miseEnRouteReprendre(id) { var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m || !m.contratSigneLe) return; var c = (DB.clients || []).find(function (x) { return x.id === m.clientId; }); var o = (DB.a1offers || []).find(function (x) { return x.id === m.offreId; }); var tx = o && o.setupTxId ? (DB.transactions || []).find(function (t) { return t.id === o.setupTxId; }) : null; try { if (tx && +tx.amount > 0 && !tx.emailedAt) await miseEnRouteFacturer(m, tx, c, o); else if (!m.bienvenueEnvoyeeLe && !m.factureEnvoyeeLe) await miseEnRouteBienvenue(m, c); m.erreur = ""; m.statut = "en-cours"; toast("Repris."); } catch (e) { m.erreur = String((e && e.message) || e); toast("Échec : " + m.erreur); } save(); if (typeof refreshAll === "function") refreshAll(); }
+async function miseEnRouteReprendre(id) { var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m || !m.contratSigneLe) return; var c = (DB.clients || []).find(function (x) { return x.id === m.clientId; }); var o = (DB.a1offers || []).find(function (x) { return x.id === m.offreId; }); var tx = o && o.setupTxId ? (DB.transactions || []).find(function (t) { return t.id === o.setupTxId; }) : null; try { if (tx && +tx.amount > 0 && !tx.emailedAt) await miseEnRouteFacturer(m, tx, c, o); else if (!m.bienvenueEnvoyeeLe && (!m.factureEnvoyeeLe || m.bienvenueDue)) await miseEnRouteBienvenue(m, c); m.erreur = ""; m.statut = "en-cours"; toast("Repris."); } catch (e) { m.erreur = String((e && e.message) || e); toast("Échec : " + m.erreur); } save(); if (typeof refreshAll === "function") refreshAll(); }
 function miseEnRouteClore(id) { var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m) return; m.statut = "clos"; m.closLe = new Date().toISOString(); save(); if (typeof clientAccesRepousser === "function") clientAccesRepousser("mise en route close"); if (typeof refreshAll === "function") refreshAll(); }
 
 /* L'onglet DEPOTS du récepteur (v25) : [Quand | Client | Id | Type | Fichier | Nom | Lien | Taille]. */
@@ -19404,7 +19426,7 @@ function clientMiseEnRouteCard(cid) {
         (m.contratEnvoyeLe ? "envoyé le " + frDate(String(m.contratEnvoyeLe).slice(0, 10)) + " à " + esc(m.contratEnvoyeA || "") : "") + (m.contratSigneLe ? " · " + (m.signatureSource === "depot" ? "déposé dans l’espace" : m.signatureSource === "piece-jointe" ? "signé, reçu en pièce jointe du courriel" : "marqué signé") : (m.contratEnvoyeLe ? ((typeof contratReponseDe === "function" && contratReponseDe(m)) ? " · <b>réponse du dirigeant reçue le " + frDate(contratReponseDe(m).slice(0, 10)) + "</b> — contrat signé joint ? « Marquer signé »" : " · relance automatique à sept jours") : "")),
         dir ? ((!m.contratSigneLe && k ? '<button class="cta sm" onclick="adminSigner(\'contrat:' + esc(k.id) + '\')">✍ Marquer signé</button> ' : '') + (!m.contratSigneLe ? '<button class="cta ghost sm" onclick="miseEnRouteRenvoyerContrat(\'' + esc(m.id) + '\')">' + (m.contratEnvoyeLe ? "✉️ Renvoyer" : "✉️ Envoyer") + '</button>' : '') + (k && k.onServer ? ' <button class="cta ghost sm" onclick="miseEnRouteVoirContrat(\'' + esc(k.id) + '\')">👁</button>' : '')) : "")
       + miseEnRouteLigne("<b>2 · Facturation</b>", m.factureEnvoyeeLe ? ok("facture envoyée") : (m.bienvenueEnvoyeeLe ? (merJoursMode(m) ? att(merFactureEtatCourt(m)) : ok("mise en route offerte")) : (m.contratSigneLe ? (m.erreur ? ko("en échec") : att("en cours")) : non("après signature"))),
-        (c.billingEmail ? "factures à " + esc(c.billingEmail) + " · " : "factures au dirigeant (aucune adresse de comptabilité sur la fiche) · ") + (tx ? "facture " + esc(tx.invoiceNo || "") + " · " + esc(fmt(tx.amount, tx.currency)) + " HT, " + (tx.dueDate && tx.invoiceDate && tx.dueDate <= tx.invoiceDate ? "réglée à la signature, payable à réception" : "échéance " + frDate(tx.dueDate)) + (tx.status === "realise" ? " · réglée" : "") + "<br>" : "") + (rc ? "mensualités : " + esc(fmt(rc.amount, rc.currency)) + " dès le " + frDate(m.abonnementDebut || rc.startDate) : "mensualités : à poser sur l’offre") + (m.erreur ? '<br><span style="color:#B91C1C">' + esc(m.erreur) + '</span>' : ''),
+        (c.billingEmail ? "factures à " + esc(c.billingEmail) + (factureDestinataires(c).separee ? ", dirigeant en copie" : "") + " · " : "factures au dirigeant (aucune adresse de comptabilité sur la fiche) · ") + (tx ? "facture " + esc(tx.invoiceNo || "") + " · " + esc(fmt(tx.amount, tx.currency)) + " HT, " + (tx.dueDate && tx.invoiceDate && tx.dueDate <= tx.invoiceDate ? "réglée à la signature, payable à réception" : "échéance " + frDate(tx.dueDate)) + (tx.status === "realise" ? " · réglée" : "") + "<br>" : "") + (rc ? "mensualités : " + esc(fmt(rc.amount, rc.currency)) + " dès le " + frDate(m.abonnementDebut || rc.startDate) : "mensualités : à poser sur l’offre") + (m.erreur ? '<br><span style="color:#B91C1C">' + esc(m.erreur) + '</span>' : ''),
         (dir && typeof merFactureBoutonHtml === "function" ? merFactureBoutonHtml(m) : "") + (dir && m.erreur ? '<button class="cta sm" onclick="miseEnRouteReprendre(\'' + esc(m.id) + '\')">↻ Reprendre</button>' : ""))
       + miseEnRouteLigne("<b>3 · Documents déposés</b>", (dep.cg || dep.carnet) ? ok((dep.cg + dep.carnet) + " fichier(s)") : non("en attente"),
         "contrat signé : " + dep.contrat + " · cartes grises : " + dep.cg + " · carnet d’entretien : " + dep.carnet + (dep.carb ? " · relevés du fournisseur : " + dep.carb : "") + (dep.tickets ? " · tickets : " + dep.tickets : "") + " — " + (typeof lecturesResumeHtml === "function" ? lecturesResumeHtml(cid) : ""),
@@ -21596,6 +21618,7 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.89", le: "2026-12-22", quoi: "Factures : elles partent à la comptabilité du client, le dirigeant en copie ; la bienvenue et le lien de son espace restent au dirigeant.", ou: "Fiche du client (adresse de facturation), clic « Marquer signé », fenêtre d’envoi d’une facture, carte de mise en route", verif: "Client avec une adresse de facturation : la facture y part avec le dirigeant en copie, la bienvenue part au dirigeant seul.", aller: "clients" },
   { v: "6.100.88", le: "2026-12-22", quoi: "Une version signée reçue ne signe plus rien : la suite part de « Marquer signé ». Fiche du client : carte « Administratif », dépôt par le cabinet.", ou: "Fiche d’un client, onglet du programme : carte « Administratif », devant « Documents du client »", verif: "Sur la carte, déposer un PDF sous un contrat à signer : la ligne passe à « version signée reçue : à lire », rien n’est signé.", aller: "clients" },
   { v: "6.100.87", le: "2026-12-22", quoi: "Espace du dirigeant : la rubrique « Administratif » liste devis, contrat et accord de confidentialité envoyés, et reçoit leurs versions signées.", ou: "Fiche d’un client, onglet du programme : carte « Documents du client », bloc de l’espace du dirigeant", verif: "Envoyer un devis à un client : sous une minute, sa ligne « à signer » figure dans l’onglet ADMINISTRATIF, avec son fichier.", aller: "clients" },
   { v: "6.100.86", le: "2026-12-21", quoi: "Dossier de signature : le QR de la couverture mène à l’espace du client, même si sa clé d’accès n’existait pas avant l’acceptation.", ou: "Dossier de signature de la gouvernance des risques : QR « Votre espace » de la page de couverture", verif: "Accepter le devis d’un prospect sans accès : le QR de la couverture et le bouton du message ouvrent le même espace.", aller: "clients" },
@@ -31819,6 +31842,7 @@ function adminSigner(cle) {
   var p0 = String(cle || "").split(":")[0], x = (p0 === "contrat" || p0 === "nda") ? adminRec(cle) : null; if (!x || x.signeLe) return false;
   var type = x.type === "nda" ? "nda" : "contrat", R = adminRecus(x.clientId, type, x.ref || ""), der = R[R.length - 1] || null;
   var suite = x.type === "r5" ? "la mission est créée, l’échéancier posé, et la première facture part chez le client avec le courriel de bienvenue" : (x.type === "suivi" ? "la facture de mise en route (ou le courriel de bienvenue) part chez le client et les mensualités sont posées" : "rien ne part chez le client");
+  var cF268 = (DB.clients || []).find(function (y) { return y.id === x.clientId; }), dF268 = cF268 ? factureDestinataires(cF268) : null; if (dF268 && (x.type === "r5" || x.type === "suivi")) suite = dF268.separee ? (x.type === "r5" ? "la mission est créée, l’échéancier posé ; la première facture part à la comptabilité (" + dF268.to + "), le dirigeant en copie ; le courriel de bienvenue et le lien de l’espace partent au dirigeant seul" : "la facture de mise en route, s’il y en a une, part à la comptabilité (" + dF268.to + "), le dirigeant en copie ; le courriel de bienvenue et le lien de l’espace partent au dirigeant seul ; les mensualités sont posées") : (dF268.manque ? suite + " (au dirigeant : aucune adresse de facturation sur la fiche)" : suite);   /* patch 268 */
   var recu = der ? "Version signée " + ADMIN_ORIGINES[adminOrigine(der)] + " le " + frDate(String(der.ts).slice(0, 10)) + (R.length > 1 ? " (" + R.length + " fichiers)" : "") + " : l’as-tu lue ?" : "Aucune version signée n’est rangée pour ce document : l’as-tu en main ?";
   confirmModal("Marquer signé : " + ADMIN_NOMS[type] + " " + esc(x.ref || ""), esc(recu + " À ton oui, le document est noté signé à la date du jour : " + suite + "."), function () { if (!x.signeLe) a1ContratMarquerSigne(x.id); });
   return true;
@@ -34178,11 +34202,12 @@ function r5EcheancierCreer(c, d, o, mid) {
 async function r5Facturer(m, t, c) {
   var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
   t.invoiceDate = todayISO(); t.dueDate = t.dueDate || todayISO(); assignInvoiceNo(t);
-  var dd = invoiceData(t), html = invoiceDocRetouche(t, dd), to = String(c.billingEmail || c.contactEmail || "").trim();
+  var D268 = factureDestinataires(c), dd = invoiceData(t), html = invoiceDocRetouche(t, dd), to = D268.to;   /* patch 268 */
   if (!to) throw new Error("adresse de facturation manquante");
-  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue dans la gouvernance des risques</b>.</p><p>Veuillez trouver ci-joint la facture <b>' + esc(t.invoiceNo) + '</b> (' + esc(fmt(t.amount, t.currency)) + ' HT, payable à réception), qui ouvre le démarrage.</p>' + r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "") + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+  var corps = '<div style="' + A + '"><p>Bonjour,</p>' + (D268.separee ? '' : '<p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>.</p>') + '<p>Veuillez trouver ci-joint la facture <b>' + esc(t.invoiceNo) + '</b> (' + esc(fmt(t.amount, t.currency)) + ' HT, payable à réception), qui ouvre le démarrage' + (D268.separee ? ' de la gouvernance des risques' : '') + '.</p>' + (D268.separee ? '' : r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "")) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
   await bsmClientMail({ to: to, subject: "[BSM] Facture " + t.invoiceNo + " pour le démarrage de la gouvernance des risques", html: corps, pdfHtml: html, pdfName: t.invoiceNo, client: c.company || "", clientId: m.clientId, categorie: "facture", miseEnRouteId: m.id });
   t.emailedAt = todayISO(); t.emailedTo = to; m.factureTxId = t.id; m.factureNo = t.invoiceNo; m.factureEnvoyeeLe = new Date().toISOString();
+  if (D268.separee) { t.emailedCc = D268.copie; if (!m.bienvenueEnvoyeeLe) await r5Bienvenue(m, c); }   /* patch 268 : la bienvenue et le lien de l'espace restent au dirigeant */
 }
 function r5SuiteHtml(m, lien) {
   var diag = m && m.contrat && m.contrat.type === "diag";
@@ -34191,7 +34216,7 @@ function r5SuiteHtml(m, lien) {
 }
 async function r5Bienvenue(m, c) {
   var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7', to = String(c.contactEmail || "").trim(); if (!to) throw new Error("adresse manquante");
-  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue dans la gouvernance des risques</b>.</p>' + r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "") + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>.</p>' + (factureCopieTx(m) ? '<p>La facture <b>' + esc(factureCopieTx(m).invoiceNo) + '</b> (' + esc(fmt(factureCopieTx(m).amount, factureCopieTx(m).currency)) + ' HT, payable à réception), qui ouvre le démarrage, est adressée à votre comptabilité ; vous en recevez la copie.</p>' : '') + r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "") + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
   await bsmClientMail({ to: to, subject: "[BSM] Contrat signé : votre démarrage", html: corps, client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id });
   m.bienvenueEnvoyeeLe = new Date().toISOString();
 }
@@ -34215,7 +34240,7 @@ async function r5Signature(cid, contratId, source, ts) {
   var tx = m.acompteTxId ? (DB.transactions || []).find(function (t) { return t.id === m.acompteTxId; }) : null;
   var facture = !!(tx && +tx.amount > 0 && tx.status === "prevu" && !tx.emailedAt);
   try { if (facture) await r5Facturer(m, tx, c); else await r5Bienvenue(m, c); m.statut = "en-cours"; }
-  catch (e) { m.erreur = (facture ? "facture non envoyée : " : "bienvenue non envoyée : ") + ((e && e.message) || e); m.statut = "erreur"; }
+  catch (e) { m.erreur = (facture && !(tx && tx.emailedAt) ? "facture non envoyée : " : "bienvenue non envoyée : ") + ((e && e.message) || e); m.statut = "erreur"; }
   save();
   if (typeof notify === "function") notify("client", "✍ Contrat signé — " + (c.company || ""), (source === "depot" ? "déposé dans l’espace du dirigeant" : source === "piece-jointe" ? "reçu en pièce jointe" : "marqué signé") + " · mission " + (mission.ref || "") + " créée" + (m.erreur ? " · " + m.erreur : (facture ? " · " + (o.phasesCalc && o.phasesCalc.jour ? "première facture envoyée" : "facture d’acompte envoyée") + ", échéancier posé" : " · bienvenue envoyée")), { clientId: cid });
   if (typeof refreshAll === "function") refreshAll();
