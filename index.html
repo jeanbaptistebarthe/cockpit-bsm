@@ -869,12 +869,12 @@ h2 svg.pic{color:var(--gold);width:1em;height:1em}
    Structure alignée sur le schéma Risk Hub pour migration web ultérieure.
    ========================================================================= */
 
-const APP_VERSION = "6.100.90";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
+const APP_VERSION = "6.100.95";              // version du Cockpit — affichée dans l'en-tête et l'écran Santé
 const PILOTAGE_URL = "https://claude.ai/artifact/4Fecc8R8QfbCRjdYJh6MpH";   // dashboard BSM A&C Pilotage : point mort, investissements, indicateurs (patch 200)
 var BSM_MODE_DEV = false;                    // ⚠ DÉVELOPPEMENT — coffre et connexion suspendus, le serveur de ce PC fait foi.
 var BSM_PICTOS_SOBRES = true;               // pictogrammes SVG à la place des émojis (patch 49) — false pour revenir aux émojis
                                             //   Remettre à false avant toute publication : build.js REFUSE de publier tant que c'est true.
-const APP_VERSION_DATE = "24 décembre 2026";
+const APP_VERSION_DATE = "25 décembre 2026";
 const STORE_KEY = "bsm_cockpit_v1";
 /* ===================== STOCKAGE COMPRESSÉ (patch 62, 23/09/2026) =====================
    Le navigateur n'accorde qu'environ 5 Mo à l'application ; la base réelle en pesait 2,5 le 23/09/2026, et un
@@ -3773,7 +3773,7 @@ function approveMoneyRequest(id){ if(typeof isDirection==="function" && !isDirec
   req.status="approved"; req.decidedBy=currentUser?currentUser.login:""; req.decidedAt=new Date().toISOString();
   notify("validation","Votre demande a été validée ✅", reqDetail(req), {go:"budget", forUser:req.requester});
   logEvent("action","Validation demande argent ("+req.action+") de "+req.requester, true);
-  save(); refreshAll(); toast("Demande validée et appliquée.");
+  save(); refreshAll(); toast("Demande validée et appliquée."); if(typeof r5AcomptesVerifier==="function") r5AcomptesVerifier(true);   /* patch 270 : l'acompte encaissé démarre la mission ; un acompte qui n'est plus noté encaissé se signale */
 }
 function rejectMoneyRequest(id){
   const req=(DB.moneyRequests||[]).find(r=>r.id===id); if(!req||req.status!=="pending") return;
@@ -4892,7 +4892,7 @@ function renderClientFiche(){
     </div>
     `:""}
     <div class="grid2 wide">
-      ${sansG?"":`<div class="card"><h2>Missions (${miss.length})</h2>${miss.length?`<table class="clickrows"><tbody>`+miss.map(m=>`<tr onclick="openMissionForm('${m.id}')" style="cursor:pointer" title="Ouvrir / modifier la mission"><td><b>${esc(m.ref||'—')}</b> ${esc(m.type||'')}</td><td style="font-size:11.5px;color:var(--muted)">${R5_LABELS[m.phase]||esc(m.phase||'')}</td><td style="text-align:right"><span class="badge ${m.status==='termine'?'b-green':m.status==='suspendue'?'b-grey':'b-blue'}">${m.status==='termine'?'Terminée':m.status==='suspendue'?'Suspendue':'En cours'}</span></td></tr>`).join('')+`</tbody></table>`:`<div class="empty">Aucune mission.</div>`}</div>`}
+      ${sansG?"":`<div class="card"><h2>Missions (${miss.length})</h2>${miss.length?`<table class="clickrows"><tbody>`+miss.map(m=>`<tr onclick="openMissionForm('${m.id}')" style="cursor:pointer" title="Ouvrir / modifier la mission"><td><b>${esc(m.ref||'—')}</b> ${esc(m.type||'')}</td><td style="font-size:11.5px;color:var(--muted)">${R5_LABELS[m.phase]||esc(m.phase||'')}</td><td style="text-align:right"><span class="badge ${m.status==='termine'?'b-green':m.status==='suspendue'?'b-grey':m.status==='attente_acompte'?'b-orange':'b-blue'}">${m.status==='termine'?'Terminée':m.status==='suspendue'?'Suspendue':m.status==='attente_acompte'?'En attente de l’acompte':'En cours'}</span></td></tr>`).join('')+`</tbody></table>`:`<div class="empty">Aucune mission.</div>`}</div>`}
       <div class="card"><h2>Prochains rendez-vous</h2>${evs.length?`<div class="mini-list">`+evs.slice(0,5).map(e=>`<div class="li"><span><span class="badge ${evBadge(e.type)}">${EVENT_TYPES[e.type]}</span> ${esc(e.title)}</span><span class="d">${frDate(e.date)}</span></div>`).join('')+`</div>`:`<div class="empty">Aucun rendez-vous à venir.</div>`}</div>
     </div>
     ${sansG?"":`<div class="card"><h2>Risques (${rs.length})</h2><div class="hint" style="margin:-4px 0 8px">Sous contrôle = maîtrisé par un protocole, <b>le risque reste présent</b>.</div>${rs.length?`<table class="clickrows"><thead><tr><th>Réf</th><th>Description</th><th>P×I</th><th>Niveau</th><th>Statut</th><th>Décision client</th></tr></thead><tbody>`+rs.map(r=>{const s=r.probabilite*r.impact;return `<tr onclick="openRiskForm('${r.id}')" style="cursor:pointer" title="Ouvrir / modifier ce risque"><td>${esc(r.ref||'—')}</td><td style="max-width:300px">${esc(r.description||r.categorie||'—')}</td><td><b>${s}</b></td><td><span class="badge ${r5Badge(r5Niveau(s))}">${r5Niveau(s)}</span></td><td><span class="badge ${riskControlled(r)?'b-green':(r.status==='traite'?'b-blue':r.status==='en_cours'?'b-orange':'b-grey')}">${riskStatusLabel(r.status)}</span>${reviewDue(r)?' <span class="badge b-orange">à réviser</span>':''}</td><td>${r.clientDecision?`<span class="badge ${decisionBadge(r.clientDecision)}">${decisionLabel(r.clientDecision)}</span>`:'<span style="color:var(--muted)">—</span>'}</td></tr>`;}).join('')+`</tbody></table>`:`<div class="empty">Aucun risque.</div>`}</div>`}
@@ -10733,6 +10733,7 @@ function markRealise(id){
       return `<div class="hint" style="background:#FCFBF7;border-left:3px solid var(--gold);padding:8px 11px;border-radius:6px">
         ⏳ <b>Règlement en retard de ${jours} jour(s)</b> — échéance du ${frDate(due)}${clos?` (<b>${frMonth(due)}, mois clôturé</b>)`:""}.
         ${clos?"C'est normal et prévu : l'encaissement compte au <b>jour du paiement</b>, il n'ouvre pas le mois clos et ne réécrit pas ses comptes. L'échéance d'origine reste tracée sur le mouvement.":"L'encaissement sera compté à la date effective ci-dessus."}</div>`; })()}
+    ${typeof r5AcompteAvisHtml==="function"?r5AcompteAvisHtml(t):""}
     ${!isDirection()?`<div class="field"><label>Motif de la demande * (transmis à la direction)</label><textarea id="f-realmotiv" rows="2" placeholder="Confirmation d'encaissement / paiement…" style="width:100%;font-family:inherit;padding:8px;border:1px solid var(--line);border-radius:8px"></textarea></div>`:""}
     <div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="confirmRealise('${id}')">${isDirection()?"Confirmer":"Envoyer la demande"}</button></div>`);
 }
@@ -10746,7 +10747,7 @@ function confirmRealise(id){
   }
   Object.assign(t, payload);
   if(t.sens==="entrant") notify("encaissement","Encaissement confirmé", t.label+" · "+fmt(t.amount,t.currency)+(t.clientId?" · "+clientName(t.clientId):""),{clientId:t.clientId});
-  save(); closeModal(); refreshAll(); toast("Mouvement marqué réalisé.");
+  save(); closeModal(); refreshAll(); toast("Mouvement marqué réalisé."); if(typeof r5AcomptesVerifier==="function") r5AcomptesVerifier(true);   /* patch 270 : l'acompte encaissé démarre la mission ; un acompte qui n'est plus noté encaissé se signale */
 }
 function openTxForm(id, sens){
   window.__txSensUnlocked=false;
@@ -10881,7 +10882,7 @@ function saveTx(id){
       obj.label+" · "+fmt(obj.amount,obj.currency)+who, {clientId:obj.clientId}); }
   else if(isEntrant && oldTxStatus!=="realise" && obj.status==="realise"){
     notify("encaissement","Encaissement confirmé", obj.label+" · "+fmt(obj.amount,obj.currency)+who, {clientId:obj.clientId}); }
-  save(); closeModal(); refreshAll(); toast("Mouvement enregistré.");
+  save(); closeModal(); refreshAll(); toast("Mouvement enregistré."); if(typeof r5AcomptesVerifier==="function") r5AcomptesVerifier(true);   /* patch 270 : l'acompte encaissé démarre la mission ; un acompte qui n'est plus noté encaissé se signale */
 }
 function deleteTx(id){
   const t=DB.transactions.find(x=>x.id===id); if(!t) return;
@@ -12849,6 +12850,7 @@ var COURRIER_FLUX = {
   "equipe-saisie":   { lib: "Saisies de l'équipe au dirigeant", programme: "parc", sens: "sortant", nature: "info", declencheur: "Automatique : un signalement tout de suite, le reste en récapitulatif quotidien ; rien si le dirigeant a saisi lui-même", destinataire: "Dirigeant (e-mail de la fiche)", copie: "Boîte BSM", pourquoi: "Le dirigeant voit ce que note son équipe sans ouvrir son espace", aGerer: "Dirigeant sans e-mail : saisies non transmises" },
   "espace-accord":   { lib: "Accord du dirigeant (espace)", programme: "tous", sens: "entrant", nature: "info", declencheur: "Le dirigeant tranche depuis son espace : fiches réflexes données ou retirées à ses équipes", destinataire: "BSM", copie: "—", pourquoi: "Rien ne passe aux équipes sans l'accord du dirigeant, daté ; la colonne des accès suit", aGerer: "—" },
   "espace-lien":     { lib: "Lien de l’espace de direction", programme: "tous", sens: "sortant", nature: "info", declencheur: "BSM renvoie au dirigeant le lien de son espace : lien renouvelé, ou lien égaré", destinataire: "Le dirigeant", copie: "—", pourquoi: "Le lien de direction est personnel ; il ne part qu’au dirigeant, une fois les droits écrits chez le récepteur", aGerer: "—" },
+  "espace-affiche":  { lib: "Affiche de signalement, carte des équipes", programme: "tous", sens: "sortant", nature: "info", declencheur: "BSM envoie au dirigeant l’affiche de signalement à poser sur site, ou la carte d’accès de ses équipes", destinataire: "Le dirigeant", copie: "—", pourquoi: "L’affiche ne porte que le QR de signalement ; la carte des équipes se remet aux personnes qui déclarent, elle ne s’affiche pas", aGerer: "—" },
   "parc-releve-equipe": { lib: "Relevés saisis par l'équipe", programme: "parc", sens: "entrant", nature: "info", declencheur: "Un relevé saisi dans le portail des équipes (compteur, plein, ticket) entre par la porte unique des relevés", destinataire: "BSM", copie: "—", pourquoi: "La fiche papier devient optionnelle ; chaque relevé a son auteur", aGerer: "Machine inconnue : relevé non appliqué" },
   "parc-controle": { lib: "Contrôle du mois par l'équipe", programme: "parc", sens: "entrant", nature: "info", declencheur: "Un contrôle du mois coché dans le portail des équipes (points en ordre, points à voir, remarques)", destinataire: "BSM", copie: "—", pourquoi: "L'œil de l'équipe entre les entretiens : un point à voir se traite avant la panne", aGerer: "Point à voir ou remarque : « Vu » quand c'est pris en compte" },
   "compta":          { lib: "Dossier de la comptable", programme: "tous", sens: "sortant", nature: "livrable", declencheur: "À la clôture du mois si l’envoi automatique est coché ; sinon « Envoyer maintenant » (Trésorerie)", destinataire: "La comptable de l’entité", copie: "La direction, si la case est cochée", pourquoi: "Tenir la comptabilité du mois", aGerer: "Clôturer le mois ; renvoyer un envoi en échec" },
@@ -13124,7 +13126,7 @@ function renderMissions(){
         <td>${montantCell}</td>
         <td>${soldeCell}</td>
         <td style="font-size:11.5px">${docs}</td>
-        <td><span class="badge ${m.status==='termine'?'b-green':m.status==='suspendue'?'b-grey':'b-blue'}">${m.status==='termine'?'Terminée':m.status==='suspendue'?'Suspendue':'En cours'}</span></td>
+        <td><span class="badge ${m.status==='termine'?'b-green':m.status==='suspendue'?'b-grey':m.status==='attente_acompte'?'b-orange':'b-blue'}">${m.status==='termine'?'Terminée':m.status==='suspendue'?'Suspendue':m.status==='attente_acompte'?'En attente de l’acompte':'En cours'}</span></td>
         <td><div class="rowact">${canFinance()?`<button class="iconbtn" onclick="openMissionForm('${m.id}')">✎</button><button class="iconbtn del" onclick="deleteMission('${m.id}')">🗑</button>`:""}</div></td></tr>`;}).join("")+`</tbody></table>`
       : `<div class="empty">Aucune mission. Cliquez « + Nouvelle mission » ou importez depuis le Sheet R5.</div>`}
     </div>`;
@@ -13260,7 +13262,7 @@ function openMissionForm(id, prefillClientId, prefillAmount, prefillCur){
       <label style="display:inline;font-weight:400"><input type="checkbox" id="f-nda" ${m.nda?'checked':''}> NDA</label>
       <label style="display:inline;font-weight:400;margin-left:14px"><input type="checkbox" id="f-contrat" ${m.contrat?'checked':''}> Contrat</label>
       <label style="display:inline;font-weight:400;margin-left:14px"><input type="checkbox" id="f-rapport" ${m.rapport?'checked':''}> Rapport</label></div>
-    <div class="field"><label>Statut</label><select id="f-mstatus">${[["en_cours","En cours"],["termine","Terminée"],["suspendue","Suspendue"]].map(s=>`<option value="${s[0]}" ${m.status===s[0]?'selected':''}>${s[1]}</option>`).join("")}</select></div>
+    <div class="field"><label>Statut</label><select id="f-mstatus">${(m.status==="attente_acompte"?[["attente_acompte","En attente de l’acompte"],["suspendue","Suspendue"]]:[["en_cours","En cours"],["termine","Terminée"],["suspendue","Suspendue"]]).map(s=>`<option value="${s[0]}" ${m.status===s[0]?'selected':''}>${s[1]}</option>`).join("")}</select></div>
     <div class="field row2"><label>Charge — prévue / réelle <span style="font-weight:400;color:var(--muted);font-size:11.5px">— en jours de travail BSM, usage INTERNE : n'apparaît sur aucun document client</span></label>
       <input type="number" step="0.5" min="0" id="f-mchargep" value="${m.chargePrevue!=null&&m.chargePrevue!==''?m.chargePrevue:''}" placeholder="Prévue (au devis)">
       <input type="number" step="0.5" min="0" id="f-mcharger" value="${m.chargeReelle!=null&&m.chargeReelle!==''?m.chargeReelle:''}" placeholder="Réelle (à la clôture)"></div>
@@ -19481,16 +19483,16 @@ async function miseEnRouteFacturer(m, t, c, o) {
   if ((await serveurJetonVoir("facture-mer-" + t.id)).deja) { t.emailedAt = t.emailedAt || todayISO(); return; }   /* patch 194 : une autre fenêtre l'a déjà envoyée */
   t.invoiceDate = todayISO(); t.dueDate = regl > 0 ? agendaJourPlus(todayISO(), regl) : todayISO(); assignInvoiceNo(t);
   var D268 = factureDestinataires(c); var d = invoiceData(t), html = invoiceDocRetouche(t, d), to = D268.to;   /* patch 164 ; patch 268 */
-  if (!to) throw new Error("adresse de facturation manquante");
-  var corps = '<div style="' + A + '"><p>Bonjour,</p>' + (D268.separee ? '' : '<p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>.</p>') + '<p>Veuillez trouver ci-joint la facture de mise en route <b>' + esc(t.invoiceNo) + '</b> (' + esc(fmt(t.amount, t.currency)) + ' HT, ' + (regl > 0 ? 'règlement sous ' + regl + ' jours' : 'réglée à la signature, payable à réception') + '). Les mensualités suivront au rythme du contrat' + (m.abonnementDebut ? ', à compter du ' + esc(frDate(m.abonnementDebut)) : '') + '.</p>' + (D268.separee ? '' : miseEnRouteSuiteHtml(miseEnRouteLienEspace(m.clientId))) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
-  await bsmClientMail({ to: to, subject: "[BSM] Facture " + t.invoiceNo + " — mise en route du suivi de parc", html: corps, pdfHtml: html, pdfName: t.invoiceNo, client: c.company || "", clientId: m.clientId, categorie: "facture", miseEnRouteId: m.id });
+  if (!to) throw new Error("adresse de facturation manquante"); var L271 = D268.separee ? null : livretPieceDe(m, "parc"); if (L271 && !(await pontPiecesMultiples())) L271 = null;   /* patch 271 */
+  var corps = '<div style="' + A + '"><p>Bonjour,</p>' + (D268.separee ? '' : '<p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>.</p>') + '<p>Veuillez trouver ci-joint la facture de mise en route <b>' + esc(t.invoiceNo) + '</b> (' + esc(fmt(t.amount, t.currency)) + ' HT, ' + (regl > 0 ? 'règlement sous ' + regl + ' jours' : 'réglée à la signature, payable à réception') + '). Les mensualités suivront au rythme du contrat' + (m.abonnementDebut ? ', à compter du ' + esc(frDate(m.abonnementDebut)) : '') + '.</p>' + (L271 ? livretPhraseHtml() : '') + (D268.separee ? '' : miseEnRouteSuiteHtml(miseEnRouteLienEspace(m.clientId))) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+  await bsmClientMail(Object.assign(L271 ? { pdfs: [{ name: L271.name, html: L271.html }] } : {}, { to: to, subject: "[BSM] Facture " + t.invoiceNo + " — mise en route du suivi de parc", html: corps, pdfHtml: html, pdfName: t.invoiceNo, client: c.company || "", clientId: m.clientId, categorie: "facture", miseEnRouteId: m.id }));
   t.emailedAt = todayISO(); t.emailedTo = to; m.factureTxId = t.id; m.factureNo = t.invoiceNo; m.factureEnvoyeeLe = new Date().toISOString(); try { await serveurJetonPrendre("facture-mer-" + t.id); } catch (e) {}   /* patch 194 */
   if (D268.separee) { t.emailedCc = D268.copie; if (!m.bienvenueEnvoyeeLe) { m.bienvenueDue = true; await miseEnRouteBienvenue(m, c); } }   /* patch 268 : la bienvenue et le lien de l'espace restent au dirigeant */
 }
 async function miseEnRouteBienvenue(m, c) {
-  var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7', to = String(c.contactEmail || "").trim(); if (!to) throw new Error("adresse manquante");
-  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>. ' + (factureCopieTx(m) ? 'La facture de mise en route <b>' + esc(factureCopieTx(m).invoiceNo) + '</b> (' + esc(fmt(factureCopieTx(m).amount, factureCopieTx(m).currency)) + ' HT) est adressée à votre comptabilité, vous en recevez la copie ;' : merJoursMode(m) ? 'La mise en route sera facturée à la date prévue, sur la base des jours estimés au devis ; si BSM relève les jours réellement passés sur votre site avant cette date, c’est ce relevé qui est facturé, comme le prévoit le contrat ;' : 'La mise en route est offerte, comme convenu ;') + ' les mensualités suivront au rythme du contrat.</p>' + miseEnRouteSuiteHtml(miseEnRouteLienEspace(m.clientId)) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
-  await bsmClientMail({ to: to, subject: "[BSM] Contrat signé — votre mise en route", html: corps, client: c.company || "", clientId: m.clientId, categorie: "parc-mise-en-route", miseEnRouteId: m.id });
+  var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7', to = String(c.contactEmail || "").trim(); if (!to) throw new Error("adresse manquante"); var L271 = livretPieceDe(m, "parc");   /* patch 271 */
+  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>. ' + (factureCopieTx(m) ? 'La facture de mise en route <b>' + esc(factureCopieTx(m).invoiceNo) + '</b> (' + esc(fmt(factureCopieTx(m).amount, factureCopieTx(m).currency)) + ' HT) est adressée à votre comptabilité, vous en recevez la copie ;' : merJoursMode(m) ? 'La mise en route sera facturée à la date prévue, sur la base des jours estimés au devis ; si BSM relève les jours réellement passés sur votre site avant cette date, c’est ce relevé qui est facturé, comme le prévoit le contrat ;' : 'La mise en route est offerte, comme convenu ;') + ' les mensualités suivront au rythme du contrat.</p>' + (L271 ? livretPhraseHtml() : '') + miseEnRouteSuiteHtml(miseEnRouteLienEspace(m.clientId)) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+  await bsmClientMail(Object.assign(L271 ? { pdfHtml: L271.html, pdfName: L271.name } : {}, { to: to, subject: "[BSM] Contrat signé — votre mise en route", html: corps, client: c.company || "", clientId: m.clientId, categorie: "parc-mise-en-route", miseEnRouteId: m.id }));
   m.bienvenueEnvoyeeLe = new Date().toISOString(); delete m.bienvenueDue;   /* patch 268 */
 }
 async function miseEnRouteReprendre(id) { var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m || !m.contratSigneLe) return; var c = (DB.clients || []).find(function (x) { return x.id === m.clientId; }); var o = (DB.a1offers || []).find(function (x) { return x.id === m.offreId; }); var tx = o && o.setupTxId ? (DB.transactions || []).find(function (t) { return t.id === o.setupTxId; }) : null; try { if (tx && +tx.amount > 0 && !tx.emailedAt) await miseEnRouteFacturer(m, tx, c, o); else if (!m.bienvenueEnvoyeeLe && (!m.factureEnvoyeeLe || m.bienvenueDue)) await miseEnRouteBienvenue(m, c); m.erreur = ""; m.statut = "en-cours"; toast("Repris."); } catch (e) { m.erreur = String((e && e.message) || e); toast("Échec : " + m.erreur); } save(); if (typeof refreshAll === "function") refreshAll(); }
@@ -19523,7 +19525,7 @@ async function syncDepotsFromSheet(silent) {
 }
 
 /* ---- Ce qui se voit ---- */
-function miseEnRouteStatutBadge(m) { var s = m.statut; return '<span class="badge ' + (s === "en-cours" ? "b-green" : s === "signe" ? "b-blue" : s === "erreur" ? "b-red" : s === "clos" ? "b-grey" : "b-orange") + '">' + esc(MER_STATUTS[s] || s) + '</span>'; }
+function miseEnRouteStatutBadge(m) { var s = m.statut; if (s === "en-cours" && m.attendAcompte && !m.demarreLe) return '<span class="badge b-orange">Signé, en attente de l’acompte</span>';   /* patch 270 */ return '<span class="badge ' + (s === "en-cours" ? "b-green" : s === "signe" ? "b-blue" : s === "erreur" ? "b-red" : s === "clos" ? "b-grey" : "b-orange") + '">' + esc(MER_STATUTS[s] || s) + '</span>'; }
 function miseEnRouteLigne(lib, etat, detail, geste) { return '<div class="li"><span>' + lib + '<br><span style="font-size:11.5px;color:var(--muted)">' + detail + '</span></span><span style="white-space:nowrap;text-align:right">' + etat + (geste ? '<div class="rowact" style="margin-top:4px;justify-content:flex-end">' + geste + '</div>' : '') + '</span></div>'; }
 function clientMiseEnRouteCard(cid) {
   var c = (DB.clients || []).find(function (x) { return x.id === cid; }); if (!c) return "";
@@ -21264,6 +21266,7 @@ async function facturationAuto(silent) {
   if (!(DB.meta.a1FacturesDepuis)) { DB.meta.a1FacturesDepuis = todayISO(); try { save(); } catch (e) {} }
   var n = 0;
   if (facturationAutoActive()) { try { n += (await facturesMensuellesEnvoyer(true)).envoyees; } catch (e) {} }   if (facturationAutoActive() && typeof miseEnRouteFacturesEnvoyer === "function") { try { n += (await miseEnRouteFacturesEnvoyer(true)).envoyees; } catch (e) {} }   /* patch 179 : la mise en route part seule à sa date prévue, au prix du devis */   if (facturationAutoActive() && typeof r5EcheancesEnvoyer === "function") { try { n += await r5EcheancesEnvoyer(true); } catch (e) {} }   /* patch 169 */
+  try { if (typeof r5AcomptesVerifier === "function") await r5AcomptesVerifier(); } catch (e) {}   /* patch 270 : un encaissement noté par une autre porte démarre aussi la mission */
   try { n += await facturesRelancesAuto(silent); } catch (e) {}
   try { await contratSignatureAuto(silent); } catch (e) {}   // patch 116, puis 267 : la pièce jointe signée, lue par le pont, est reçue ; elle ne signe plus rien
   try { contratReponsesAuto(silent); } catch (e) {}
@@ -21354,6 +21357,7 @@ var MAIL_FAMILLES = {
   "parc-offre": { nom: "Devis", col: "#4338CA", action: "notre proposition, à lire" }, "r5-devis": { nom: "Devis", col: "#B5923A", action: "notre proposition, à lire" }, "r5-nda": { nom: "Confidentialité", col: "#0D1F45", action: "notre accord de confidentialité, à signer" },
   "parc-mise-en-route": { nom: "Mise en route", col: "#B45309", action: "pour information : votre suivi démarre" },
   "equipe-saisie": { nom: "Votre équipe", col: "#6B21A8", action: "pour information : ce que votre équipe a noté" },
+  "espace-affiche": { nom: "Vos accès", col: "#374151", action: "à imprimer" },   /* patch 273 */
   "gps-preparation": { nom: "GPS", col: "#374151", action: "pour le prestataire de pose" },
   "gps-releve": { nom: "GPS", col: "#374151", action: "le relevé mensuel des boîtiers" },
   "gps-depose": { nom: "GPS", col: "#374151", action: "boîtiers à déposer" },
@@ -21740,6 +21744,11 @@ function a1PremiumExperience(rec, title, doc) {
    posé par le script de publication ; vide, la ligne n'est pas encore en ligne. Outil des patchs : BANC A1/quoi_de_neuf_lib.js.
    Banc : check_quoi_de_neuf.js (une version sans ligne est refusée). */
 function qdnLignes() { return [
+  { v: "6.100.95", le: "2026-12-25", quoi: "Feuille de route : un aperçu des étapes du devis, mois par mois, dès avant la signature. Rien n’est lancé ni partagé.", ou: "Fiche d’un client, carte « Feuille de route : aperçu »", verif: "Ouvrir la fiche d’un prospect qui a un devis d’accompagnement : la carte « Feuille de route : aperçu » montre ses étapes, mois par mois.", aller: "clients" },
+  { v: "6.100.94", le: "2026-12-25", quoi: "Livret d’accueil mis à jour (version 1.2) : il part en PDF avec le courriel de bienvenue, et le dossier de signature porte le même texte.", ou: "Courriel de bienvenue après « Marquer signé », et dossier de signature", verif: "Ouvrir un dossier de signature : le livret porte la version 1.2 et la rubrique « Votre espace de direction ».", aller: "clients" },
+  { v: "6.100.93", le: "2026-12-25", quoi: "Gouvernance des risques : au clic « Marquer signé », la mission attend ; elle démarre le jour où l’encaissement de l’acompte est noté.", ou: "Fiche du client, carte « 🚀 Démarrage », ligne « 3 · Mission » ; Finances, « Marquer comme encaissé »", verif: "Marquer un contrat signé : la mission attend. Noter l’encaissement de l’acompte : elle démarre à cette date. « ↩ Annuler l’encaissement » la remet en attente.", aller: "clients" },
+  { v: "6.100.92", le: "2026-12-25", quoi: "Carte « Administratif » : une ligne « original papier archivé le … » par document, notée par le cabinet avec sa date et son auteur.", ou: "Fiche du client, carte « Administratif », sous chaque document", verif: "Noter l’original d’un contrat : la ligne affiche la date et ton nom ; rien n’apparaît dans l’espace du dirigeant.", aller: "clients" },
+  { v: "6.100.91", le: "2026-12-25", quoi: "Fiche du client : direction, équipes et signalement réunis, chacun avec son QR, son lien et son envoi ; affiche de signalement renouvelée, à réimprimer.", ou: "Fiche du client, carte « Espace client », bloc « Liens et QR »", verif: "Trois lignes : espace de direction, portail des équipes, signalement ; chacune a « QR », « Lien » et son envoi.", aller: "" },
   { v: "6.100.90", le: "2026-12-24", quoi: "Liens des espaces de direction renouvelés : après la mise à jour du récepteur, renvoyer son lien à chaque dirigeant.", ou: "⚙ Paramètres, sous l’adresse du récepteur ; fiche du client, carte « Espace client »", verif: "« Renvoyer leur lien aux dirigeants » liste les clients dont l’espace est ouvert.", aller: "" },
   { v: "6.100.89", le: "2026-12-22", quoi: "Factures : elles partent à la comptabilité du client, le dirigeant en copie ; la bienvenue et le lien de son espace restent au dirigeant.", ou: "Fiche du client (adresse de facturation), clic « Marquer signé », fenêtre d’envoi d’une facture, carte de mise en route", verif: "Client avec une adresse de facturation : la facture y part avec le dirigeant en copie, la bienvenue part au dirigeant seul.", aller: "clients" },
   { v: "6.100.88", le: "2026-12-22", quoi: "Une version signée reçue ne signe plus rien : la suite part de « Marquer signé ». Fiche du client : carte « Administratif », dépôt par le cabinet.", ou: "Fiche d’un client, onglet du programme : carte « Administratif », devant « Documents du client »", verif: "Sur la carte, déposer un PDF sous un contrat à signer : la ligne passe à « version signée reçue : à lire », rien n’est signé.", aller: "clients" },
@@ -31964,8 +31973,8 @@ function adminALire(cid) {
 function adminSigner(cle) {
   var p0 = String(cle || "").split(":")[0], x = (p0 === "contrat" || p0 === "nda") ? adminRec(cle) : null; if (!x || x.signeLe) return false;
   var type = x.type === "nda" ? "nda" : "contrat", R = adminRecus(x.clientId, type, x.ref || ""), der = R[R.length - 1] || null;
-  var suite = x.type === "r5" ? "la mission est créée, l’échéancier posé, et la première facture part chez le client avec le courriel de bienvenue" : (x.type === "suivi" ? "la facture de mise en route (ou le courriel de bienvenue) part chez le client et les mensualités sont posées" : "rien ne part chez le client");
-  var cF268 = (DB.clients || []).find(function (y) { return y.id === x.clientId; }), dF268 = cF268 ? factureDestinataires(cF268) : null; if (dF268 && (x.type === "r5" || x.type === "suivi")) suite = dF268.separee ? (x.type === "r5" ? "la mission est créée, l’échéancier posé ; la première facture part à la comptabilité (" + dF268.to + "), le dirigeant en copie ; le courriel de bienvenue et le lien de l’espace partent au dirigeant seul" : "la facture de mise en route, s’il y en a une, part à la comptabilité (" + dF268.to + "), le dirigeant en copie ; le courriel de bienvenue et le lien de l’espace partent au dirigeant seul ; les mensualités sont posées") : (dF268.manque ? suite + " (au dirigeant : aucune adresse de facturation sur la fiche)" : suite);   /* patch 268 */
+  var suite = x.type === "r5" ? "la mission est créée en attente de l’acompte, l’échéancier posé, et la première facture part chez le client avec le courriel de bienvenue" : (x.type === "suivi" ? "la facture de mise en route (ou le courriel de bienvenue) part chez le client et les mensualités sont posées" : "rien ne part chez le client");
+  var cF268 = (DB.clients || []).find(function (y) { return y.id === x.clientId; }), dF268 = cF268 ? factureDestinataires(cF268) : null; if (dF268 && (x.type === "r5" || x.type === "suivi")) suite = dF268.separee ? (x.type === "r5" ? "la mission est créée en attente de l’acompte, l’échéancier posé ; la première facture part à la comptabilité (" + dF268.to + "), le dirigeant en copie ; le courriel de bienvenue et le lien de l’espace partent au dirigeant seul" : "la facture de mise en route, s’il y en a une, part à la comptabilité (" + dF268.to + "), le dirigeant en copie ; le courriel de bienvenue et le lien de l’espace partent au dirigeant seul ; les mensualités sont posées") : (dF268.manque ? suite + " (au dirigeant : aucune adresse de facturation sur la fiche)" : suite);   /* patch 268 */
   var recu = der ? "Version signée " + ADMIN_ORIGINES[adminOrigine(der)] + " le " + frDate(String(der.ts).slice(0, 10)) + (R.length > 1 ? " (" + R.length + " fichiers)" : "") + " : l’as-tu lue ?" : "Aucune version signée n’est rangée pour ce document : l’as-tu en main ?";
   confirmModal("Marquer signé : " + ADMIN_NOMS[type] + " " + esc(x.ref || ""), esc(recu + " À ton oui, le document est noté signé à la date du jour : " + suite + "."), function () { if (!x.signeLe) a1ContratMarquerSigne(x.id); });
   return true;
@@ -31992,6 +32001,42 @@ async function adminDeposer(cle, input) {
   if (typeof refreshAll === "function") refreshAll();
   return true;
 }
+/* patch 269 (22/12/2026) : l'original papier d'un document contractuel est aussi archivé au cabinet. JB, le 22/12/2026 : « les documents administratifs seront archivés en physique aussi coté BSM », puis « oui ajoute la ligne original papier archivé ». Le cabinet le note par document, avec la date et son nom. La mention reste dans le Cockpit : rien n'en part dans l'espace du dirigeant (adminLignes ne la lit pas). */
+function adminPapierNom(cle, x) { var p0 = String(cle || "").split(":")[0]; return ((p0 === "nda" || (x && x.type === "nda")) ? ADMIN_NOMS.nda : (p0 === "contrat" ? ADMIN_NOMS.contrat : ADMIN_NOMS.devis)) + " " + ((x && x.ref) || ""); }
+function adminPapier(cle) {
+  if (typeof isDirection === "function" && !isDirection()) { toast("Réservé à la direction."); return false; }
+  var x = adminRec(cle); if (!x) return false;
+  if (x.papierArchiveLe) { toast("L’original papier est déjà noté archivé le " + frDate(x.papierArchiveLe) + "."); return false; }
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>🗄 Original papier archivé</h2><div class="msub">' + esc(adminPapierNom(cle, x)) + ' : note ici que l’original papier est rangé au cabinet. La date et ton nom s’affichent sur la carte « Administratif » ; rien ne part dans l’espace du dirigeant.</div>'
+    + '<div class="field"><label>Archivé le</label><input type="date" id="admin-papier-date" value="' + todayISO() + '" max="' + todayISO() + '"></div>'
+    + '<div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Annuler</button><button class="cta" onclick="adminPapierNoter(\'' + esc(cle) + '\')">Noter</button></div>');
+  return true;
+}
+function adminPapierNoter(cle, date) {
+  if (typeof isDirection === "function" && !isDirection()) { toast("Réservé à la direction."); return false; }
+  var x = adminRec(cle); if (!x || x.papierArchiveLe) return false;
+  var el = document.getElementById("admin-papier-date"), d = String(date || (el && el.value) || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { toast("Indique la date d’archivage."); return false; }
+  if (d > todayISO()) { toast("La date d’archivage ne peut pas être à venir."); return false; }
+  x.papierArchiveLe = d; x.papierArchivePar = (typeof currentUser !== "undefined" && currentUser && (currentUser.name || currentUser.login)) || ""; x.papierNoteLe = new Date().toISOString();
+  var c = (DB.clients || []).find(function (y) { return y.id === x.clientId; }) || {};
+  if (typeof logEvent === "function") { try { logEvent("action", ("🗄 Original papier archivé : " + adminPapierNom(cle, x) + ", " + (c.company || "")).slice(0, 90), true); } catch (e) { } }
+  save(); if (typeof closeModal === "function") closeModal(); if (typeof refreshAll === "function") refreshAll();
+  toast("Original papier noté archivé le " + frDate(d) + ".");
+  return true;
+}
+function adminPapierRetirer(cle) {
+  if (typeof isDirection === "function" && !isDirection()) { toast("Réservé à la direction."); return false; }
+  var x = adminRec(cle); if (!x || !x.papierArchiveLe) return false;
+  confirmModal("Retirer la mention de l’original papier", esc(adminPapierNom(cle, x) + " : la mention « original papier archivé le " + frDate(x.papierArchiveLe) + " » est retirée de la carte. Le retrait est noté au journal."), function () {
+    if (!x.papierArchiveLe) return;
+    var c = (DB.clients || []).find(function (y) { return y.id === x.clientId; }) || {};
+    delete x.papierArchiveLe; delete x.papierArchivePar; delete x.papierNoteLe;
+    if (typeof logEvent === "function") { try { logEvent("action", ("🗄 Mention d’original papier retirée : " + adminPapierNom(cle, x) + ", " + (c.company || "")).slice(0, 90), true); } catch (e) { } }
+    save(); if (typeof refreshAll === "function") refreshAll(); toast("Mention retirée.");
+  });
+  return true;
+}
 /* La carte « Administratif » de la fiche : le circuit entier d'un document contractuel, au même endroit. */
 function adminCardHtml(c) {
   if (!c) return ""; var A = adminDocs(c.id); if (!A.length) return "";
@@ -32001,13 +32046,14 @@ function adminCardHtml(c) {
     if (lire) nLire++; else if (attend) nSigner++;
     var badge = x.etat === "signe" ? '<span class="badge b-green">signé' + (x.signeLe ? " le " + esc(x.signeLe) : "") + '</span>' : (x.etat === "accepte" ? '<span class="badge b-green">accepté' + (x.signeLe ? " le " + esc(x.signeLe) : "") + '</span>' : (lire ? '<span class="badge b-blue">version signée reçue : à lire</span>' : (x.etat === "annexe" ? '<span class="badge b-grey">se signe avec le contrat</span>' : '<span class="badge b-orange">à signer</span>')));
     var recus = R.length ? R.map(function (d) { return '<div style="font-size:11.5px;color:var(--muted)">Version signée ' + esc(ADMIN_ORIGINES[adminOrigine(d)]) + ' le ' + esc(frDate(String(d.ts).slice(0, 10))) + (d.auteur ? ", par " + esc(d.auteur) : "") + (d.nom ? " · " + esc(d.nom) : "") + (d.lien ? ' · <a href="' + esc(d.lien) + '" target="_blank" rel="noopener">ouvrir ↗</a>' : "") + '</div>'; }).join("") : (joint ? "" : '<div style="font-size:11.5px;color:var(--muted)">Aucune version signée reçue.</div>');
+    var papier = (x.rec && x.rec.papierArchiveLe) ? '<div style="font-size:11.5px;color:var(--muted)">🗄 Original papier archivé au cabinet le ' + esc(frDate(String(x.rec.papierArchiveLe).slice(0, 10))) + (x.rec.papierArchivePar ? ", noté par " + esc(x.rec.papierArchivePar) : "") + (dir ? ' · <a href="#" onclick="adminPapierRetirer(\'' + esc(x.cle) + '\');return false">retirer</a>' : "") + '</div>' : "";   /* patch 269 */
     var gestes = ((x.fichier && x.rec && x.rec.espaceUrl) ? '<a class="cta ghost sm" href="' + esc(x.rec.espaceUrl) + '" target="_blank" rel="noopener" style="text-decoration:none" title="La copie de ce qui est parti par courriel : celle que le dirigeant ouvre dans son espace">👁 Copie partie</a>' : "")
       + ((dir && (!joint || R.length)) ? '<label class="cta ghost sm" style="cursor:pointer" title="Un scan reçu par courriel, par messagerie ou en main propre : rangé avec les dépôts du client">📎 Déposer la version signée<input type="file" multiple accept="application/pdf,image/*" style="display:none" onchange="adminDeposer(\'' + esc(x.cle) + '\', this)"></label>' : "")
-      + ((dir && attend && x.type !== "devis") ? '<button class="cta sm" onclick="adminSigner(\'' + esc(x.cle) + '\')">✍ Marquer signé</button>' : "");
-    return '<div class="li"><span><b>' + esc(x.titre + " " + x.ref) + '</b> · ' + esc(x.detail) + (x.date ? " · du " + esc(x.date) : "") + ((!joint && !x.fichier) ? ' <span style="color:var(--muted)">· sans copie dans l’espace : elle s’y dépose au prochain envoi</span>' : "") + recus + ((attend && x.type === "devis") ? '<div style="font-size:11.5px;color:var(--muted)">L’acceptation se note sur le devis : « Le client accepte ».</div>' : "") + '</span><span style="text-align:right">' + badge + (gestes ? '<div class="rowact" style="margin-top:4px;justify-content:flex-end;flex-wrap:wrap">' + gestes + '</div>' : "") + '</span></div>';
+      + ((dir && attend && x.type !== "devis") ? '<button class="cta sm" onclick="adminSigner(\'' + esc(x.cle) + '\')">✍ Marquer signé</button>' : "") + ((dir && !joint && x.rec && !x.rec.papierArchiveLe) ? '<button class="cta ghost sm" onclick="adminPapier(\'' + esc(x.cle) + '\')" title="L’original papier est rangé au cabinet : la date et ton nom sont notés ici ; rien ne part dans l’espace du dirigeant">🗄 Original papier archivé</button>' : "");   /* patch 269 */
+    return '<div class="li"><span><b>' + esc(x.titre + " " + x.ref) + '</b> · ' + esc(x.detail) + (x.date ? " · du " + esc(x.date) : "") + ((!joint && !x.fichier) ? ' <span style="color:var(--muted)">· sans copie dans l’espace : elle s’y dépose au prochain envoi</span>' : "") + recus + papier + ((attend && x.type === "devis") ? '<div style="font-size:11.5px;color:var(--muted)">L’acceptation se note sur le devis : « Le client accepte ».</div>' : "") + '</span><span style="text-align:right">' + badge + (gestes ? '<div class="rowact" style="margin-top:4px;justify-content:flex-end;flex-wrap:wrap">' + gestes + '</div>' : "") + '</span></div>';
   }).join("");
   var tete = nLire ? '<span class="badge b-blue">' + nLire + ' à lire</span>' : (nSigner ? '<span class="badge b-orange">' + nSigner + ' à signer</span>' : '<span class="badge b-green">à jour</span>');
-  return '<div class="card a1-int" style="border-left:3px solid var(--gold)" id="admin-client-' + esc(c.id) + '"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">🗂 Administratif</h2><div class="msub" style="margin:2px 0 0">Les documents contractuels du client, tels qu’il les lit dans son espace (rubrique « Administratif »). La version signée se dépose par lui, ou ici par le cabinet. « Signé » ne vient que de ton clic.</div></div><div>' + tete + '</div></div><div class="mini-list" style="margin-top:8px">' + lignes + '</div></div>';
+  return '<div class="card a1-int" style="border-left:3px solid var(--gold)" id="admin-client-' + esc(c.id) + '"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">🗂 Administratif</h2><div class="msub" style="margin:2px 0 0">Les documents contractuels du client, tels qu’il les lit dans son espace (rubrique « Administratif »). La version signée se dépose par lui, ou ici par le cabinet. « Signé » ne vient que de ton clic. L’original papier rangé au cabinet se note ici ; cette mention ne part pas dans son espace.</div></div><div>' + tete + '</div></div><div class="mini-list" style="margin-top:8px">' + lignes + '</div></div>';
 }
 function clientDocumentsCardHtml(c) {
   if (!c) return "";
@@ -32828,7 +32874,7 @@ function r5DevisCardHtml(cid) {
   var k = r5DevisCalc(d), cur = d.devise || "EUR";
   return '<div class="card" style="border-left:3px solid ' + (d.accepteLe ? "var(--green)" : "var(--gold)") + '"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">'
     + '<div><h2 style="margin:0">🛡️ Gouvernance des risques — devis</h2><div class="msub" style="margin:2px 0 0">' + esc(c.company || "") + ' · ' + esc(d.ref || "") + (d.emailedAt ? " · ✉️ envoyé le " + frDate(d.emailedAt) : " · pas encore envoyé") + devisValiditeMention(devisValiditeR5(d)) + (d.accepteLe ? " · ✓ accepté le " + frDate(d.accepteLe) + (d.contratRef ? " — contrat " + esc(d.contratRef) : "") : "") + '</div></div>'
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (devisDepasse("r5", d) ? "" : '<button class="cta ghost sm" onclick="openR5Devis(\'' + esc(cid) + '\',\'' + esc(d.id) + '\')">✎ Modifier</button>') + (d.accepteLe && r5DevisAuJour(d) ? '<button class="cta sm" onclick="r5RevisionOuvrir(\'' + esc(d.id) + '\')" title="Des tâches ajoutées, ou les jours ajustés au bilan : une révision du devis, même référence, à faire signer">✎ Réviser</button>' : '') + '<button class="cta ghost sm" onclick="printR5Devis(\'' + esc(d.id) + '\')">🖨 PDF</button><button class="cta ghost sm" onclick="openCgpsDoc(\'r5\')" title="Les conditions générales de la Gouvernance des risques, dans leur propre PDF">📄 CG</button><button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Le NDA part avec le contrat (Annexe 3). Un NDA seul, seulement si le prospect le demande">🔏 NDA' + (typeof r5NdaEtatCourt === "function" ? (r5NdaEtatCourt(cid) || " sur demande") : "") + '</button>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (devisDepasse("r5", d) ? "" : '<button class="cta ghost sm" onclick="openR5Devis(\'' + esc(cid) + '\',\'' + esc(d.id) + '\')">✎ Modifier</button>') + (d.accepteLe && r5DevisAuJour(d) ? '<button class="cta sm" onclick="r5RevisionOuvrir(\'' + esc(d.id) + '\')" title="Des tâches ajoutées, ou les jours ajustés au bilan : une révision du devis, même référence, à faire signer">✎ Réviser</button>' : '') + '<button class="cta ghost sm" onclick="printR5Devis(\'' + esc(d.id) + '\')">🖨 PDF</button>' + ((typeof r5RouteApercuDevis === "function" && r5RouteApercuDevis(cid)) ? '<button class="cta ghost sm" onclick="ogAllerCarte(\'feuille-de-route\')" title="Les étapes du devis, mois par mois. Un aperçu : rien n’est lancé ni partagé">🗺️ Aperçu de la feuille de route</button>' : '') + '<button class="cta ghost sm" onclick="openCgpsDoc(\'r5\')" title="Les conditions générales de la Gouvernance des risques, dans leur propre PDF">📄 CG</button><button class="cta ghost sm" onclick="r5NdaOuvrir(\'' + esc(cid) + '\')" title="Le NDA part avec le contrat (Annexe 3). Un NDA seul, seulement si le prospect le demande">🔏 NDA' + (typeof r5NdaEtatCourt === "function" ? (r5NdaEtatCourt(cid) || " sur demande") : "") + '</button>'
     + (d.accepteLe ? "" : devisDepasse("r5", d) ? devisDepasseBoutonsHtml("r5", d) : '<button class="cta sm" onclick="mailR5Devis(\'' + esc(d.id) + '\')">✉️ Envoyer</button>' + (d.emailedAt ? '<button class="cta sm" onclick="ficheFaireAccepter(\'' + esc(cid) + '\',\'r5\')" title="Le dossier de signature part au client avec son espace ; à la signature, mission, facturation et démarrage suivent seuls">✓ Le client accepte</button>' : ""))
     + (d.accepteLe ? "" : '<button class="cta ghost sm" onclick="r5DevisSupprimer(\'' + esc(d.id) + '\')">🗑 Supprimer</button>') + '</div></div>'
     + (r5DevisAuJour(d) ? r5DevisJourCardLignes(d) + r5RevisionsCardHtml(d) + '</div>' : '<div class="mini-list" style="margin-top:8px"><div class="li"><span>Formule</span><b>' + esc(r5DevisTypeLibelle(d)) + (d.type === "diag" ? " — l’accompagnement proposé en suite" : "") + '</b></div>'
@@ -32866,7 +32912,7 @@ function r5RevisionMission(d) {   // le démarrage et la mission nés du devis
   var mission = m && m.missionId ? ((DB.missions || []).find(function (x) { return x.id === m.missionId; }) || null) : null;
   return { m: m, mission: mission };
 }
-function r5RevisionDebut(d) { var M = r5RevisionMission(d); return (M.mission && M.mission.startDate) || (M.m && M.m.contratSigneLe ? String(M.m.contratSigneLe).slice(0, 10) : ""); }
+function r5RevisionDebut(d) { var M = r5RevisionMission(d); return (M.mission && M.mission.startDate) || (M.m && M.m.contratSigneLe && !M.m.attendAcompte ? String(M.m.contratSigneLe).slice(0, 10) : ""); }
 function r5RevisionMoisMission(d, jour) {   // le mois de la mission où l'on est (1 au départ), compté par trente jours comme l'échéancier
   var s = r5RevisionDebut(d); if (!s) return 1;
   return Math.max(1, Math.floor(devisJoursEntre(s, String(jour || todayISO()).slice(0, 10)) / 30) + 1);
@@ -33526,7 +33572,7 @@ function r5RouteEcranRapport(cid) {
 }
 /* ---------- la fenêtre : diagramme, étape ouverte, ce que voit le client ---------- */
 function r5RouteOuvrir(cid, sel) {
-  var d = r5RouteDevis(cid); if (!d) { toast("La feuille de route naît au lancement de la mission, à la signature du contrat (carte « 🚀 Démarrage » de la fiche)."); return; }
+  var d = r5RouteDevis(cid); if (!d) { toast("La feuille de route naît au lancement de la mission, à l’encaissement de l’acompte (carte « 🚀 Démarrage » de la fiche)."); return; }
   var neuve = !(d.route && Array.isArray(d.route.etapes)); r5Route(d); if (neuve) save();
   var W = window.__route; window.__route = { cid: cid, devisId: d.id, sel: sel || (W && W.cid === cid ? W.sel : "") || "" };
   r5RouteDessiner();
@@ -33764,7 +33810,7 @@ function r5RouteLancer(cid, m) {   // appelée par r5Signature
 function r5RouteDemarrageLigneHtml(cid, m, ligne, ok, att, non, dir) {   // la ligne « 5 · Feuille de route » de la carte « 🚀 Démarrage » (r5RouteLigneHtml, plus haut, est celle de la carte des risques)
   var d = (m && m.devisId && r5DevisParId(m.devisId)) || (typeof r5DevisDe === "function" ? r5DevisDe(cid) : null);
   if (!d || d.type !== "acc") return "";
-  if (!r5RouteLancee(d)) return ligne("<b>5 · Feuille de route</b>", non("à la signature"), "naît avec la mission : les étapes du devis, mois 1 = la date de signature, partagée dans l’espace du dirigeant", "");
+  if (!r5RouteLancee(d)) return ligne("<b>5 · Feuille de route</b>", non(m && m.attendAcompte ? "à l’encaissement de l’acompte" : "au démarrage"), "naît avec la mission : les étapes du devis, mois 1 = le jour du démarrage, partagée dans l’espace du dirigeant", '<button class="cta ghost sm" onclick="ogAllerCarte(\'feuille-de-route\')" title="Les étapes du devis, mois par mois. Un aperçu : rien n’est lancé ni partagé">🗺️ Aperçu</button>');
   var V = r5RouteVue(d), R = d.route || {};
   var detail = (V.statut === "en_cours" ? "mois " + V.mn + " sur " + V.du : V.statut === "a_venir" ? "démarre le " + frDate(r5RouteDebut(d)) : "mission terminée") + " · " + V.pct + " %" + (R.publieLe ? " · publiée le " + frDate(R.publieLe) : " · pas encore publiée");
   return ligne("<b>5 · Feuille de route</b>", ok("créée le " + frDate(r5RouteDebut(d))), esc(detail), '<button class="cta ghost sm" onclick="r5RouteOuvrir(\'' + esc(cid) + '\')">🗺️ Ouvrir</button>');
@@ -33848,13 +33894,47 @@ function r5FicheRapportHtml(c, lancee) {
 }
 /* ---------- sur la fiche du client ---------- */
 function r5RouteCardHtml(cid) {
-  var d = r5RouteDevis(cid); if (!d) return "";
+  var d = r5RouteDevis(cid); if (!d) return (typeof r5RouteApercuCardHtml === "function") ? r5RouteApercuCardHtml(cid) : "";   /* patch 274 : avant le lancement, l'aperçu des étapes du devis, à la même place */
   var V = r5RouteVue(d), id = esc(cid);
   var resume = [V.statut === "en_cours" ? "mois " + V.mn + " sur " + V.du : V.statut === "a_venir" ? "démarrage le " + frDate(r5RouteDebut(d)) : "mission terminée", V.pct + " % de la feuille de route",
     V.A.validees + " recommandation" + (V.A.validees > 1 ? "s" : "") + " validée" + (V.A.validees > 1 ? "s" : "") + (V.A.decider ? ", " + V.A.decider + " à décider" : ""), V.rdv ? "prochain rendez-vous : " + V.rdv.lib + " · " + V.rdv.court : ""].filter(Boolean).join(" · ");
   return '<div class="card" style="border-left:3px solid #102A43"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">🗺️ Feuille de route de la mission</h2><div class="msub" style="margin:2px 0 0">' + esc(resume) + (d.route && d.route.publieLe ? " · publiée le " + frDate(d.route.publieLe) : "") + '</div></div>'
     + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="cta sm" onclick="r5RouteOuvrir(\'' + id + '\')">Ouvrir</button><button class="cta ghost sm" onclick="r5RoutePdf(\'' + id + '\')" title="La version du client : sans tes jours, sans tes notes internes">🖨 PDF client</button></div></div>'
     + r5RouteCss() + '<div style="margin-top:10px;overflow-x:auto"><div style="min-width:620px">' + r5RouteGanttHtml(V, { lab: 200, statique: true }) + '</div></div></div>';
+}
+/* patch 274 (25/12/2026) : l'aperçu de la feuille de route avant le lancement. JB, le 25/12/2026 : « oui ajoute l'aperçu de la feuille de route sur le devis ». Avant, la carte « Feuille de route » de la fiche n'existait qu'une fois la mission lancée : pour un prospect, rien à montrer. L'aperçu lit les étapes du devis d'accompagnement, mois par mois, et n'écrit rien : ni d.route, ni l'onglet MISSION, ni l'espace du dirigeant, ni mission. Les mois sont numérotés, sans date : le mois 1 commence le jour où l'acompte est encaissé. Une carte, à un seul endroit : celle de la vraie feuille de route, qui prend sa place au lancement. Banc : check_route_apercu.js. */
+function r5RouteApercuDevis(cid) {   // le devis d'accompagnement du client, tant que sa mission n'est pas lancée
+  if (r5RouteDevis(cid)) return null;
+  var m = typeof r5LancementDe === "function" ? r5LancementDe(cid) : null, d = m && m.devisId ? r5DevisParId(m.devisId) : null;
+  if (!d && typeof r5DevisDe === "function") d = r5DevisDe(cid);
+  return d && d.type === "acc" ? d : null;
+}
+function r5RouteApercuEtapes(d) {   // les étapes telles qu'elles naîtraient au lancement : calculées sur une copie, le devis n'est pas touché
+  var R = (d.route && Array.isArray(d.route.etapes)) ? d.route : r5RouteNaitre(JSON.parse(JSON.stringify(d))), du = r5RouteDu(d);
+  return R.etapes.map(function (e, i) { var de = Math.max(1, Math.min(du, +e.de || 1)), a = Math.max(de, Math.min(du, +e.a || de)); return { n: i + 1, nom: String(e.nom || "").trim() || "Étape", de: de, a: a, suivi: r5RouteSorte(e.nom) === "suivi" }; });
+}
+function r5RouteApercuQuand(e) { return e.suivi ? "toute la mission" : e.de === e.a ? "mois " + e.de : "mois " + e.de + " à " + e.a; }
+function r5RouteApercuOu(cid, d) {   // où en est le dossier, en quelques mots
+  var m = typeof r5LancementDe === "function" ? r5LancementDe(cid) : null;
+  return !d.accepteLe ? "devis pas encore accepté" : (m && m.attendAcompte) ? "contrat signé, acompte attendu" : "devis accepté, contrat à signer";
+}
+function r5RouteApercuGanttHtml(E, du) {
+  var lab = 300, h = '<div class="rr-g rr-g-s" style="grid-template-columns:' + lab + 'px repeat(' + du + ',minmax(0,1fr));grid-template-rows:28px"><div class="rr-mh" style="grid-row:1;grid-column:1;text-align:left;padding-left:10px">Mois de la mission</div>';
+  for (var m = 1; m <= du; m++) h += '<div class="rr-mh" style="grid-row:1;grid-column:' + (m + 1) + '" title="Mois ' + m + ' de la mission">' + m + '</div>';
+  E.forEach(function (e, i) {
+    var r = i + 2, q = r5RouteApercuQuand(e);
+    h += '<div class="rr-rl" style="grid-row:' + r + ';grid-column:1"><span style="color:#B8913A;font-weight:700">' + e.n + '.</span><b title="' + esc(e.nom) + '">' + esc(e.nom) + '</b><span class="pcx">' + esc(q) + '</span></div>';
+    for (var k = 1; k <= du; k++) h += '<div class="rr-cell" style="grid-row:' + r + ';grid-column:' + (k + 1) + '"></div>';
+    h += '<div class="rr-bar" style="grid-row:' + r + ';grid-column:' + (e.de + 1) + ' / ' + (e.a + 2) + ';' + (e.suivi ? 'height:7px;background:#EFE3C4' : 'background:#E9EDF2;border:1px dashed #AEB8C4') + '" title="' + esc(e.nom + " · " + q) + '"></div>';
+  });
+  return h + '</div>';
+}
+function r5RouteApercuCardHtml(cid) {
+  var d = r5RouteApercuDevis(cid); if (!d) return "";
+  var E = r5RouteApercuEtapes(d), du = r5RouteDu(d);
+  return '<div class="card" style="border-left:3px solid #AEB8C4"><div><h2 style="margin:0">🗺️ Feuille de route : aperçu</h2><div class="msub" style="margin:2px 0 0">' + esc("Aperçu, " + r5RouteApercuOu(cid, d) + " · " + E.length + " étape" + (E.length > 1 ? "s" : "") + " sur " + du + " mois · rien n’est lancé ni partagé") + '</div></div>'
+    + r5RouteCss() + '<div style="margin-top:10px;overflow-x:auto"><div style="min-width:620px">' + r5RouteApercuGanttHtml(E, du) + '</div></div>'
+    + '<div class="hint" style="margin:10px 0 0">Les étapes sont celles du devis ' + esc(d.ref || "") + ', réparties sur la durée prévue. Aucune date n’est arrêtée : le mois 1 commence le jour où l’acompte est encaissé. La feuille de route naît ce jour-là, ici même, et s’ouvre alors dans l’espace du dirigeant.</div></div>';
 }
 /* ===== DEVIS DÉPASSÉ : REFAIRE LE DEVIS (patch 247, 14/12/2026) =========================================================
    Demande de JB du 14/12/2026, planche 7 validée le même jour (maquettes/reste_a_valider/7_devis_depasse.png). Trois familles,
@@ -34234,7 +34314,7 @@ function r5ContratMailHtml(c, lien, d) {
   return '<div style="' + A + '"><p>Bonjour ' + esc(c.contactName || "") + ',</p><p>Merci pour votre accord sur le devis <b>' + esc(d.ref || "") + '</b>. Veuillez trouver ci-joint votre <b>dossier de signature</b> : livret d’accueil et contrat pré-rempli pour ' + esc(r5DevisResumeParts(d).quoi) + ' (' + esc(r5DevisResumeParts(d).prix) + '). Ses annexes l’accompagnent : conditions générales, charte de sécurité, accord de confidentialité, protection des données.</p>'
     + '<p>Pour démarrer, un seul geste : signer le contrat et le déposer dans votre espace (une photo ou un scan suffit), ou répondre à ce message avec le contrat signé.</p>'
     + (lien ? '<p style="margin:14px 0"><a href="' + esc(lien) + '" style="display:inline-block;background:#0D1F45;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold">Ouvrir mon espace</a></p>' : '')
-    + '<p>Dès le contrat signé reçu, ' + r5PremiereFacture(d) + ', votre espace et le démarrage suivent ; vous n’avez rien d’autre à faire.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+    + '<p>Dès le contrat signé reçu, ' + r5PremiereFacture(d) + ' vous est adressée ; la mission démarre à l’encaissement de ce premier règlement, comme le prévoit le contrat.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
 }
 async function r5AccepterLancer(cid, opt) {
   var pr = r5Prete(cid);
@@ -34296,52 +34376,182 @@ async function r5RenvoyerContrat(id) {
   save(); if (typeof refreshAll === "function") refreshAll();
 }
 /* La signature R5 : la mission et son échéancier naissent, l'acompte part, la bienvenue aussi. */
-function r5EcheancierCreer(c, d, o, mid) {
+function r5EcheancierCreer(c, d, o, mid, opt) {   /* patch 270 : opt.debut, le jour d'où partent les dates (le démarrage de la mission) */
+  var J0 = String((opt && opt.debut) || todayISO()).slice(0, 10);
   var kk = onbCalc(o), base = { sens: "entrant", status: "prevu", currency: o.devise, clientId: c.id, missionId: mid, entity: "bsmac", category: "Honoraires mission", nature: "client" };
   var label = (o.type === "diag" ? "Diagnostic 360°" : "Accompagnement R5") + " — " + (c.company || ""), txs = [];
   if (o.type === "diag") {
-    txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (o.paiement === "5050" ? "50 % à la commande" : "règlement à la commande"), amount: kk.ac, date: todayISO(), dueDate: todayISO() }));
-    if (o.paiement === "5050") txs.push(Object.assign({}, base, { id: uid(), label: label + " · solde à la remise du rapport", amount: kk.solde, attend: "rapport", date: todayISO(), dueDate: isoPlus(todayISO(), (+o.delaiJours || 20) + 5) }));
+    txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (o.paiement === "5050" ? "50 % à la commande" : "règlement à la commande"), amount: kk.ac, date: J0, dueDate: J0 }));
+    if (o.paiement === "5050") txs.push(Object.assign({}, base, { id: uid(), label: label + " · solde à la remise du rapport", amount: kk.solde, attend: "rapport", date: J0, dueDate: isoPlus(J0, (+o.delaiJours || 20) + 5) }));
   } else if (kk.phases && kk.phases.jour) {   // JB, 18/12/2026 : au tarif jour ; patch 260 : en paiement mensuel, 50 % du premier mois à la signature puis chaque mois échu ; ou deux règlements dans l'année
     var JJ = kk.phases, du = JJ.dureeMois, pj = +o.paiementJours || 15;
-    txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (JJ.annuel ? (JJ.h === 6 ? "1ᵉʳ semestre" : "mois 1 à " + JJ.h) : "mois 1/" + du + ", acompte de 50 %") + ", à la signature", amount: kk.ac, date: todayISO(), dueDate: todayISO(), moisDe: 1, moisA: JJ.annuel ? JJ.h : 1 }));
+    txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (JJ.annuel ? (JJ.h === 6 ? "1ᵉʳ semestre" : "mois 1 à " + JJ.h) : "mois 1/" + du + ", acompte de 50 %") + ", à la signature", amount: kk.ac, date: J0, dueDate: J0, moisDe: 1, moisA: JJ.annuel ? JJ.h : 1 }));
     kk.echeances.forEach(function (e) {
-      var j = 30 * (e.mois - 1), fin = JJ.annuel ? "" : isoPlus(todayISO(), 30 * e.mois);   /* patch 260 : en paiement mensuel, chaque mois se règle à terme échu, à la fin de son mois de mission */
-      txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (JJ.annuel ? (du - JJ.h === 6 ? "2ᵉ semestre" : "mois " + e.mois + " à " + du) + (o.jour && o.jour.bilan ? ", après le bilan à mi-parcours" : "") : "mois " + e.mois + "/" + du + (e.solde1 ? ", solde" : "")), amount: e.montant, date: fin ? r5JourEmission(fin, pj) : isoPlus(todayISO(), j - pj), dueDate: fin ? r5JoursOuvresPlus(fin, R5_JOUR_TOLERANCE) : isoPlus(todayISO(), j), moisDe: e.mois, moisA: JJ.annuel ? du : e.mois }, fin ? { payableLe: fin } : {}));
+      var j = 30 * (e.mois - 1), fin = JJ.annuel ? "" : isoPlus(J0, 30 * e.mois);   /* patch 260 : en paiement mensuel, chaque mois se règle à terme échu, à la fin de son mois de mission */
+      txs.push(Object.assign({}, base, { id: uid(), label: label + " · " + (JJ.annuel ? (du - JJ.h === 6 ? "2ᵉ semestre" : "mois " + e.mois + " à " + du) + (o.jour && o.jour.bilan ? ", après le bilan à mi-parcours" : "") : "mois " + e.mois + "/" + du + (e.solde1 ? ", solde" : "")), amount: e.montant, date: fin ? r5JourEmission(fin, pj) : isoPlus(J0, j - pj), dueDate: fin ? r5JoursOuvresPlus(fin, R5_JOUR_TOLERANCE) : isoPlus(J0, j), moisDe: e.mois, moisA: JJ.annuel ? du : e.mois }, fin ? { payableLe: fin } : {}));
     });
   } else if (kk.phases) {   // v6.100.68 : l'acompte sur la phase 1, puis chaque mois au prix de sa phase
-    txs.push(Object.assign({}, base, { id: uid(), label: label + " · acompte " + kk.phases.pct + " % de la phase 1", amount: kk.ac, date: todayISO(), dueDate: todayISO() }));
+    txs.push(Object.assign({}, base, { id: uid(), label: label + " · acompte " + kk.phases.pct + " % de la phase 1", amount: kk.ac, date: J0, dueDate: J0 }));
     kk.echeances.forEach(function (e, i) {
       var ph = kk.phases.phases[e.phase] || {}, j = 30 * (i + 1);
-      txs.push(Object.assign({}, base, { id: uid(), label: label + " · phase " + (e.phase + 1) + (ph.nom ? " (" + ph.nom + ")" : "") + " · mois " + e.mois + "/" + (ph.mois || e.mois), amount: e.montant, date: isoPlus(todayISO(), j - (+o.paiementJours || 15)), dueDate: isoPlus(todayISO(), j) }));
+      txs.push(Object.assign({}, base, { id: uid(), label: label + " · phase " + (e.phase + 1) + (ph.nom ? " (" + ph.nom + ")" : "") + " · mois " + e.mois + "/" + (ph.mois || e.mois), amount: e.montant, date: isoPlus(J0, j - (+o.paiementJours || 15)), dueDate: isoPlus(J0, j) }));
     });
   } else {
-    txs.push(Object.assign({}, base, { id: uid(), label: label + " · acompte 30 %", amount: kk.ac, date: todayISO(), dueDate: todayISO() }));
-    for (var i = 1; i <= kk.n; i++) txs.push(Object.assign({}, base, { id: uid(), label: label + " · mensualité " + i + "/" + kk.n, amount: (i === kk.n ? (kk.solde - kk.mens * (kk.n - 1)) : kk.mens), date: isoPlus(todayISO(), 30 * i - (+o.paiementJours || 15)), dueDate: isoPlus(todayISO(), 30 * i) }));
+    txs.push(Object.assign({}, base, { id: uid(), label: label + " · acompte 30 %", amount: kk.ac, date: J0, dueDate: J0 }));
+    for (var i = 1; i <= kk.n; i++) txs.push(Object.assign({}, base, { id: uid(), label: label + " · mensualité " + i + "/" + kk.n, amount: (i === kk.n ? (kk.solde - kk.mens * (kk.n - 1)) : kk.mens), date: isoPlus(J0, 30 * i - (+o.paiementJours || 15)), dueDate: isoPlus(J0, 30 * i) }));
   }
-  txs.forEach(function (t) { try { t.fx = txFxSnap(t.currency); } catch (e) { } DB.transactions.push(t); });
+  if (!(opt && opt.sec)) txs.forEach(function (t) { try { t.fx = txFxSnap(t.currency); } catch (e) { } DB.transactions.push(t); });   /* patch 270 : opt.sec, la liste sans l'écrire */
   return txs;
 }
 async function r5Facturer(m, t, c) {
   var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7';
   t.invoiceDate = todayISO(); t.dueDate = t.dueDate || todayISO(); assignInvoiceNo(t);
   var D268 = factureDestinataires(c), dd = invoiceData(t), html = invoiceDocRetouche(t, dd), to = D268.to;   /* patch 268 */
-  if (!to) throw new Error("adresse de facturation manquante");
-  var corps = '<div style="' + A + '"><p>Bonjour,</p>' + (D268.separee ? '' : '<p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>.</p>') + '<p>Veuillez trouver ci-joint la facture <b>' + esc(t.invoiceNo) + '</b> (' + esc(fmt(t.amount, t.currency)) + ' HT, payable à réception), qui ouvre le démarrage' + (D268.separee ? ' de la gouvernance des risques' : '') + '.</p>' + (D268.separee ? '' : r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "")) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
-  await bsmClientMail({ to: to, subject: "[BSM] Facture " + t.invoiceNo + " pour le démarrage de la gouvernance des risques", html: corps, pdfHtml: html, pdfName: t.invoiceNo, client: c.company || "", clientId: m.clientId, categorie: "facture", miseEnRouteId: m.id });
+  if (!to) throw new Error("adresse de facturation manquante"); var L271 = D268.separee ? null : livretPieceDe(m, "r5"); if (L271 && !(await pontPiecesMultiples())) L271 = null;   /* patch 271 : le livret avec la bienvenue, jamais avec la facture seule */
+  var corps = '<div style="' + A + '"><p>Bonjour,</p>' + (D268.separee ? '' : '<p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>.</p>') + '<p>Veuillez trouver ci-joint la facture <b>' + esc(t.invoiceNo) + '</b> (' + esc(fmt(t.amount, t.currency)) + ' HT, payable à réception), qui ouvre le démarrage' + (D268.separee ? ' de la gouvernance des risques' : '') + '.</p>' + (L271 ? livretPhraseHtml() : '') + (D268.separee ? '' : r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "")) + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+  await bsmClientMail(Object.assign(L271 ? { pdfs: [{ name: L271.name, html: L271.html }] } : {}, { to: to, subject: "[BSM] Facture " + t.invoiceNo + " pour le démarrage de la gouvernance des risques", html: corps, pdfHtml: html, pdfName: t.invoiceNo, client: c.company || "", clientId: m.clientId, categorie: "facture", miseEnRouteId: m.id }));
   t.emailedAt = todayISO(); t.emailedTo = to; m.factureTxId = t.id; m.factureNo = t.invoiceNo; m.factureEnvoyeeLe = new Date().toISOString();
   if (D268.separee) { t.emailedCc = D268.copie; if (!m.bienvenueEnvoyeeLe) await r5Bienvenue(m, c); }   /* patch 268 : la bienvenue et le lien de l'espace restent au dirigeant */
 }
 function r5SuiteHtml(m, lien) {
   var diag = m && m.contrat && m.contrat.type === "diag";
+  if (typeof r5AcompteAttendu === "function" && r5AcompteAttendu(m)) return '<p><b>Prochaine étape :</b> la mission démarre à réception de ce règlement, comme le prévoit le contrat ; nous vous le confirmons ce jour-là.</p>' + (lien ? '<p style="margin:14px 0"><a href="' + esc(lien) + '" style="display:inline-block;background:#0D1F45;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold">Ouvrir mon espace</a></p>' : '');   /* patch 270 */
   return '<p><b>Prochaine étape :</b> ' + (diag ? 'nous fixons ensemble les entretiens de direction et vous déposez dans votre espace les documents demandés ; le rapport du diagnostic vous est remis sous ' + (+(m.contrat.delaiJours) || 20) + ' jours ouvrés.' : 'le premier comité de suivi se programme, la cartographie démarre et vos décisions se prennent depuis votre espace, sur la feuille de route.') + '</p>'
     + (lien ? '<p style="margin:14px 0"><a href="' + esc(lien) + '" style="display:inline-block;background:#0D1F45;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold">Ouvrir mon espace</a></p>' : '');
 }
 async function r5Bienvenue(m, c) {
-  var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7', to = String(c.contactEmail || "").trim(); if (!to) throw new Error("adresse manquante");
-  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>.</p>' + (factureCopieTx(m) ? '<p>La facture <b>' + esc(factureCopieTx(m).invoiceNo) + '</b> (' + esc(fmt(factureCopieTx(m).amount, factureCopieTx(m).currency)) + ' HT, payable à réception), qui ouvre le démarrage, est adressée à votre comptabilité ; vous en recevez la copie.</p>' : '') + r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "") + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
-  await bsmClientMail({ to: to, subject: "[BSM] Contrat signé : votre démarrage", html: corps, client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id });
+  var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7', to = String(c.contactEmail || "").trim(); if (!to) throw new Error("adresse manquante"); var L271 = livretPieceDe(m, "r5");   /* patch 271 */
+  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre contrat signé : <b>bienvenue chez BSM Advisory &amp; Consulting</b>.</p>' + (factureCopieTx(m) ? '<p>La facture <b>' + esc(factureCopieTx(m).invoiceNo) + '</b> (' + esc(fmt(factureCopieTx(m).amount, factureCopieTx(m).currency)) + ' HT, payable à réception), qui ouvre le démarrage, est adressée à votre comptabilité ; vous en recevez la copie.</p>' : '') + (L271 ? livretPhraseHtml() : '') + r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "") + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+  await bsmClientMail(Object.assign(L271 ? { pdfHtml: L271.html, pdfName: L271.name } : {}, { to: to, subject: "[BSM] Contrat signé : votre démarrage", html: corps, client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id }));
   m.bienvenueEnvoyeeLe = new Date().toISOString();
+}
+/* patch 270 (22/12/2026) : la mission attend l'encaissement de l'acompte. JB, le 22/12/2026 : « oui la mission attend l'encaissement de l'acompte. » Au clic « Marquer signé » : contrat signé, échéancier posé, facture d'acompte envoyée ; la mission est créée « en attente de l'acompte » (mission.status = "attente_acompte", m.attendAcompte = l'id de la facture d'acompte) et les échéances suivantes sont retenues (t.attend = "acompte"). Le jour où l'encaissement est noté dans le Cockpit, r5MissionDemarrer : mission « en cours », début = date de l'encaissement (contrat, articles 4 et 5 ; conditions générales, article 3), échéances recalées sur ce jour, feuille de route, courriel de démarrage au dirigeant. Sans acompte dû, la mission démarre au clic, comme avant. Le Programme de parc n'est pas concerné. */
+function r5AcompteTx(m) { return (m && m.acompteTxId) ? ((DB.transactions || []).find(function (t) { return t.id === m.acompteTxId; }) || null) : null; }
+function r5AcompteAttendu(m) { return !!(m && m.attendAcompte && !m.demarreLe && m.statut !== "clos"); }
+function r5AcompteAvisHtml(t) {   // l'avis de la fenêtre « Marquer comme encaissé » : ce que la confirmation déclenche
+  var m = t ? (DB.a1miseEnRoute || []).find(function (x) { return x.programme === "r5" && x.acompteTxId === t.id && r5AcompteAttendu(x); }) : null; if (!m) return "";
+  var mi = m.missionId ? (DB.missions || []).find(function (x) { return x.id === m.missionId; }) : null;
+  return '<div class="hint" style="background:#FCFBF7;border-left:3px solid var(--gold);padding:8px 11px;border-radius:6px">🚀 <b>Acompte de la mission ' + esc((mi && mi.ref) || "") + '</b> : une fois l’encaissement confirmé, la mission démarre à la date effective, les échéances et la feuille de route partent de ce jour, et le courriel de démarrage part au dirigeant.</div>';
+}
+function r5EcheancierRecaler(m, c, mission, jour) {   // les échéances qui attendaient l'acompte reprennent leurs dates, comptées du jour du démarrage
+  var o = m.contrat || r5DevisOnb(r5DevisParId(m.devisId) || r5DevisDe(c.id)), neuf = [], sig = String(m.contratSigneLe || jour).slice(0, 10), delta = devisJoursEntre(sig, jour), n = 0;
+  try { neuf = r5EcheancierCreer(c, r5DevisParId(m.devisId), o, mission.id, { debut: jour, sec: true }) || []; } catch (e) { neuf = []; }
+  (DB.transactions || []).forEach(function (t) {
+    if (t.missionId !== mission.id || t.attend !== "acompte") return;
+    var f = (typeof t.rangEcheance === "number") ? neuf[t.rangEcheance] : null;
+    if (f && +f.amount === +t.amount) { t.date = f.date; t.dueDate = f.dueDate; if (f.payableLe) t.payableLe = f.payableLe; else delete t.payableLe; }
+    else { t.date = isoPlus(t.date, delta); t.dueDate = isoPlus(t.dueDate, delta); if (t.payableLe) t.payableLe = isoPlus(t.payableLe, delta); }
+    delete t.attend; n++;
+  });
+  return n;
+}
+async function r5DemarrageMail(m, c) {   // au dirigeant seul, le jour où l'encaissement est noté
+  var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7', to = String(c.contactEmail || "").trim(); if (!to) throw new Error("adresse manquante");
+  var t = r5AcompteTx(m), diag = !!(m.contrat && m.contrat.type === "diag");
+  var corps = '<div style="' + A + '"><p>Bonjour,</p><p>Nous avons bien reçu votre règlement' + (t && t.invoiceNo ? ' de la facture <b>' + esc(t.invoiceNo) + '</b>' : '') + ' : <b>la mission a démarré le ' + esc(frDate(m.demarreLe || todayISO())) + '</b>, jour de son encaissement' + (diag ? '' : ' ; la durée prévue au contrat court de ce jour') + '.</p>' + r5SuiteHtml(m, (typeof lienDirection === "function") ? lienDirection(m.clientId) : "") + '<p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>';
+  await bsmClientMail({ to: to, subject: "[BSM] Règlement reçu : votre mission a démarré", html: corps, client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id });
+  m.demarrageEnvoyeLe = new Date().toISOString();
+}
+async function r5MissionDemarrer(id, jour) {   // le démarrage : l'acompte est noté encaissé dans le Cockpit
+  var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!r5AcompteAttendu(m)) return false;
+  var c = (DB.clients || []).find(function (x) { return x.id === m.clientId; }); if (!c) return false;
+  var tx = r5AcompteTx(m), auj = todayISO(), sig = String(m.contratSigneLe || "").slice(0, 10), j = String(jour || (tx && tx.status === "realise" && tx.date) || auj).slice(0, 10);
+  if (j > auj) j = auj; if (sig && j < sig) j = sig;
+  var mission = m.missionId ? (DB.missions || []).find(function (x) { return x.id === m.missionId; }) : null, diag = !!(m.contrat && m.contrat.type === "diag");
+  var d0 = (m.devisId && r5DevisParId(m.devisId)) || null, avant = { le: new Date().toISOString(), statut: m.statut || "", erreur: m.erreur || "", route: !!(d0 && d0.route), tx: (DB.transactions || []).filter(function (t) { return mission && t.missionId === mission.id && t.attend === "acompte"; }).map(function (t) { return { id: t.id, date: t.date || "", dueDate: t.dueDate || "", payableLe: t.payableLe || "" }; }) };   // l'état d'avant le geste : un encaissement noté par erreur se défait (r5EncaissementAnnuler)
+  delete m.attendAcompte; m.demarreLe = j; m.demarrageMailDu = true; m.avantDemarrage = avant; delete m.rectificatifDu; delete m.defaitVu;   // posé avant toute attente : un second passage ne redémarre rien
+  if (mission) { if (mission.status === "attente_acompte") mission.status = "en_cours"; mission.startDate = j; r5EcheancierRecaler(m, c, mission, j); }
+  if (!diag && typeof r5RouteLancer === "function") { try { r5RouteLancer(c.id, m); } catch (_e) {} }
+  if (typeof logEvent === "function") { try { logEvent("action", ("🚀 Mission démarrée à l’encaissement de l’acompte : " + ((mission && mission.ref) || "") + ", " + (c.company || "")).slice(0, 90), true); } catch (_e) {} }
+  try { await r5DemarrageMail(m, c); m.erreur = ""; m.statut = "en-cours"; } catch (e) { m.erreur = "courriel de démarrage non envoyé : " + ((e && e.message) || e); }
+  try { save(); } catch (_e) {}
+  if (typeof notify === "function") { try { notify("client", "🚀 Mission démarrée : " + (c.company || ""), "acompte encaissé le " + frDate(j) + " · mission " + ((mission && mission.ref) || "") + " en cours" + (m.erreur ? " · " + m.erreur : " · courriel de démarrage envoyé au dirigeant"), { clientId: c.id }); } catch (_e) {} }
+  if (typeof refreshAll === "function") { try { refreshAll(); } catch (_e) {} }
+  return true;
+}
+async function r5AcomptesVerifier(geste) {   // appelée après chaque encaissement noté et par le service du serveur : démarre les missions dont l'acompte est encaissé ; après un geste de la direction, propose une fois de repasser en attente celle dont l'acompte n'est plus noté encaissé
+  var n = 0, L = (DB.a1miseEnRoute || []).filter(function (m) { return m.programme === "r5" && r5AcompteAttendu(m); });
+  for (var i = 0; i < L.length; i++) { var tx = r5AcompteTx(L[i]); if (!tx || tx.status !== "realise") continue; try { if (await r5MissionDemarrer(L[i].id)) n++; } catch (e) {} }
+  if (geste && (typeof isDirection !== "function" || isDirection())) { var D = (DB.a1miseEnRoute || []).filter(function (m) { return m.programme === "r5" && r5AcompteDefait(m) && !m.defaitVu && !r5DemarrageDefaisable(m); })[0]; if (D) { D.defaitVu = true; r5EncaissementAnnulerDemander(D.id); } }
+  return n;
+}
+/* Un encaissement noté par erreur (JB, 25/12/2026 : « il faut faire les tests, corriger les erreurs maintenant »). Le démarrage garde l'état d'avant le geste (m.avantDemarrage) ; r5EncaissementAnnuler le rend : l'acompte repasse « prévu », la mission « en attente de l'acompte » sans date de début, les échéances suivantes reprennent leurs dates et restent retenues, la feuille de route n'est plus lancée (retirée si rien n'y a été porté), le journal le dit. Le courriel de démarrage déjà parti ne se rattrape pas : le Cockpit le dit et propose un court rectificatif au dirigeant, qui ne part qu'au clic. Refusé dès qu'une échéance suivante est facturée ou encaissée, mission terminée ou mois clôturé. */
+function r5AcompteDefait(m) { var t = r5AcompteTx(m); return !!(m && m.demarreLe && m.avantDemarrage && m.statut !== "clos" && t && t.status !== "realise"); }   // la mission a démarré, et l'acompte n'est plus noté encaissé
+function r5DemarrageDefaisable(m) {   // "" quand le démarrage à l'encaissement peut être défait ; sinon la raison, dite à l'écran
+  if (!m || !m.demarreLe || !m.avantDemarrage) return "cette mission n’a pas démarré à l’encaissement d’un acompte";
+  if (m.statut === "clos") return "le dossier est clos";
+  var mission = m.missionId ? (DB.missions || []).find(function (x) { return x.id === m.missionId; }) : null, t = r5AcompteTx(m);
+  if (mission && /termin|clos/i.test(mission.status || "")) return "la mission est terminée";
+  if (t && t.status === "realise" && typeof monthLocked === "function" && monthLocked(t.date)) return frMonth(t.date) + " est clôturé : rouvre le mois d’abord";
+  if ((DB.transactions || []).some(function (x) { return mission && x.missionId === mission.id && x.sens === "entrant" && x.id !== m.acompteTxId && (x.status === "realise" || x.emailedAt); })) return "une échéance suivante est déjà facturée ou encaissée";
+  return "";
+}
+function r5RouteIntacte(R) {   // la feuille de route n'a rien reçu depuis sa naissance : ni état, ni tâche, ni autre champ
+  if (!R || !Array.isArray(R.etapes)) return false;
+  var c1 = { v: 1, creeLe: 1, etapes: 1, lanceLe: 1, publieLe: 1 }, c2 = { id: 1, nom: 1, de: 1, a: 1, etat: 1, taches: 1 };
+  if (Object.keys(R).some(function (k) { return !c1[k]; })) return false;
+  return R.etapes.every(function (e) { return !e.etat && !(e.taches && e.taches.length) && Object.keys(e).every(function (k) { return !!c2[k]; }); });
+}
+function r5EncaissementAnnuler(id) {   // la direction défait l'encaissement : tout revient comme avant le geste
+  if (typeof isDirection === "function" && !isDirection()) { toast("🔒 Réservé à la direction."); return false; }
+  var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m || !m.demarreLe) return false;   // un second passage ne fait rien
+  var raison = r5DemarrageDefaisable(m); if (raison) { toast("Annulation impossible : " + raison + "."); return false; }
+  var c = (DB.clients || []).find(function (x) { return x.id === m.clientId; }) || {}, mission = m.missionId ? (DB.missions || []).find(function (x) { return x.id === m.missionId; }) : null;
+  var t = r5AcompteTx(m), S = m.avantDemarrage, d = (m.devisId && r5DevisParId(m.devisId)) || null, mail = m.demarrageEnvoyeLe || "", debut = m.demarreLe;
+  if (t && t.status === "realise") { t.status = "prevu"; t.date = t.dueDate || t.date; delete t.method; }
+  (S.tx || []).forEach(function (a) { var x = (DB.transactions || []).find(function (y) { return y.id === a.id; }); if (!x) return; x.date = a.date; x.dueDate = a.dueDate; if (a.payableLe) x.payableLe = a.payableLe; else delete x.payableLe; x.attend = "acompte"; });
+  if (mission) { mission.status = "attente_acompte"; mission.startDate = ""; }
+  if (d && d.route) { if (!S.route && r5RouteIntacte(d.route)) delete d.route; else { delete d.route.lanceLe; delete d.route.publieLe; } }
+  (m.demarragesAnnules = m.demarragesAnnules || []).push({ le: new Date().toISOString(), demarreLe: debut, courrielLe: mail, par: (typeof currentUser !== "undefined" && currentUser && currentUser.login) || "" });
+  m.attendAcompte = m.acompteTxId; m.statut = S.statut || "en-cours"; m.erreur = S.erreur || "";
+  delete m.demarreLe; delete m.demarrageMailDu; delete m.demarrageEnvoyeLe; delete m.avantDemarrage; delete m.defaitVu;
+  if (mail) m.rectificatifDu = mail; else delete m.rectificatifDu;
+  if (typeof logEvent === "function") { try { logEvent("action", ("↩ Encaissement de l’acompte annulé : " + ((mission && mission.ref) || "") + " en attente, " + (c.company || "")).slice(0, 90), true); } catch (_e) {} }
+  try { save(); } catch (_e) {}
+  if (typeof notify === "function") { try { notify("client", "↩ Encaissement annulé : " + (c.company || ""), "mission " + ((mission && mission.ref) || "") + " de nouveau en attente de l’acompte (elle avait démarré le " + frDate(debut) + ")" + (mail ? " · courriel de démarrage parti le " + frDate(mail) + " : rectificatif proposé" : ""), { clientId: c.id }); } catch (_e) {} }
+  if (typeof r5RouteRepublierBientot === "function") { try { r5RouteRepublierBientot(3000); } catch (_e) {} }
+  if (typeof refreshAll === "function") { try { refreshAll(); } catch (_e) {} }
+  try { toast("Encaissement annulé : la mission attend de nouveau l’acompte."); } catch (_e) {}
+  return true;
+}
+function r5EncaissementAnnulerDemander(id) {   // la question, avec ce que le geste défait et ce qu'il ne rattrape pas
+  var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m) return;
+  var raison = r5DemarrageDefaisable(m); if (raison) { toast("Annulation impossible : " + raison + "."); return; }
+  var c = (DB.clients || []).find(function (x) { return x.id === m.clientId; }) || {}, mission = m.missionId ? (DB.missions || []).find(function (x) { return x.id === m.missionId; }) : null, t = r5AcompteTx(m), deja = !!(t && t.status !== "realise"), P = [];
+  P.push(deja ? "L’acompte" + (t.invoiceNo ? " (facture <b>" + esc(t.invoiceNo) + "</b>)" : "") + " n’est plus noté encaissé, alors que la mission a démarré le " + frDate(m.demarreLe) + "." : "La facture d’acompte" + (t && t.invoiceNo ? " <b>" + esc(t.invoiceNo) + "</b>" : "") + " repasse « à encaisser ».");
+  P.push("La mission <b>" + esc((mission && mission.ref) || "") + "</b> repasse en attente de l’acompte : plus de date de début, les échéances suivantes reprennent leurs dates d’avant et restent retenues, la feuille de route n’est plus montrée au dirigeant.");
+  if (m.demarrageEnvoyeLe) P.push("Le courriel « Règlement reçu : votre mission a démarré » est parti le " + frDate(m.demarrageEnvoyeLe) + " à <b>" + esc(c.contactEmail || "") + "</b> : il ne se rattrape pas. Le Cockpit te propose ensuite un court rectificatif, qui ne part qu’à ton clic.");
+  P.push("Le geste est inscrit au journal.");
+  confirmModal(deja ? "Repasser la mission en attente de l’acompte ?" : "Annuler l’encaissement de l’acompte ?", P.map(function (x) { return "<p style=\"margin:0 0 8px\">" + x + "</p>"; }).join(""), function () { closeModal(); if (r5EncaissementAnnuler(id) && m.rectificatifDu) r5RectificatifOuvrir(id); });
+}
+function r5RectificatifMail(m, c) {   // le court rectificatif au dirigeant : son objet et son texte
+  var A = 'font-family:Arial,sans-serif;font-size:14px;line-height:1.7', t = r5AcompteTx(m);
+  return { subject: "[BSM] Rectificatif : votre mission n’a pas encore démarré", html: '<div style="' + A + '"><p>Bonjour,</p><p>Notre message du ' + esc(frDate(m.rectificatifDu)) + ', qui vous annonçait le démarrage de votre mission, vous a été adressé par erreur : le règlement' + (t && t.invoiceNo ? ' de la facture <b>' + esc(t.invoiceNo) + '</b>' : '') + ' n’est pas encore enregistré.</p><p>La mission démarre à réception de ce règlement, comme le prévoit le contrat ; nous vous le confirmons ce jour-là.</p><p>Nous vous prions de nous excuser pour ce message.</p><p>Bien cordialement,<br>' + esc((DB.meta && DB.meta.cabinetName) || "BSM Advisory & Consulting") + '</p></div>' };
+}
+function r5RectificatifOuvrir(id) {   // l'aperçu : rien ne part sans le clic
+  var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m || !m.rectificatifDu) return;
+  var c = (DB.clients || []).find(function (x) { return x.id === m.clientId; }); if (!c) return;
+  var R = r5RectificatifMail(m, c), to = String(c.contactEmail || "").trim();
+  openModal('<span class="close" onclick="closeModal()">✕</span><h2>Rectificatif au dirigeant</h2><div class="msub">Le courriel « Règlement reçu : votre mission a démarré » est parti le ' + esc(frDate(m.rectificatifDu)) + ' à ' + esc(to || "(adresse manquante)") + '. Ce rectificatif ne part qu’à ton clic, au dirigeant seul.</div><div style="border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0;background:#fff"><div style="font-size:12px;color:var(--muted)">Objet</div><div style="font-weight:600;margin-bottom:8px">' + esc(R.subject) + '</div>' + R.html + '</div><div class="modal-actions"><button class="cta ghost" onclick="closeModal()">Plus tard</button><button class="cta ghost" onclick="r5RectificatifEcarter(\'' + esc(m.id) + '\')">Ne pas envoyer</button><button class="cta" onclick="r5RectificatifEnvoyer(\'' + esc(m.id) + '\')">✉ Envoyer au dirigeant</button></div>');
+}
+async function r5RectificatifEnvoyer(id) {   // au clic de la direction seulement, au dirigeant seul, une fois
+  if (typeof isDirection === "function" && !isDirection()) { toast("🔒 Réservé à la direction."); return false; }
+  var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m || !m.rectificatifDu || m.rectificatifEnCours) return false;
+  var c = (DB.clients || []).find(function (x) { return x.id === m.clientId; }), to = String((c && c.contactEmail) || "").trim(); if (!to) { toast("Adresse du dirigeant manquante."); return false; }
+  var R = r5RectificatifMail(m, c); m.rectificatifEnCours = true; try { closeModal(); } catch (_e) {}
+  try { await bsmClientMail({ to: to, subject: R.subject, html: R.html, client: c.company || "", clientId: m.clientId, categorie: "r5-dossier", miseEnRouteId: m.id }); m.rectificatifEnvoyeLe = new Date().toISOString(); delete m.rectificatifDu; if (typeof logEvent === "function") { try { logEvent("action", ("✉ Rectificatif envoyé au dirigeant : " + (c.company || "")).slice(0, 90), true); } catch (_e) {} } toast("Rectificatif envoyé à " + to + "."); }
+  catch (e) { toast("Échec de l’envoi : " + ((e && e.message) || e)); }
+  delete m.rectificatifEnCours; try { save(); } catch (_e) {} if (typeof refreshAll === "function") { try { refreshAll(); } catch (_e) {} }
+  return !m.rectificatifDu;
+}
+function r5RectificatifEcarter(id) {   // la direction décide de ne rien envoyer : le journal le garde
+  if (typeof isDirection === "function" && !isDirection()) { toast("🔒 Réservé à la direction."); return false; }
+  var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m || !m.rectificatifDu) return false;
+  var c = (DB.clients || []).find(function (x) { return x.id === m.clientId; }) || {};
+  delete m.rectificatifDu; m.rectificatifEcarteLe = new Date().toISOString();
+  if (typeof logEvent === "function") { try { logEvent("action", ("Rectificatif écarté, rien n’est envoyé : " + (c.company || "")).slice(0, 90), true); } catch (_e) {} }
+  try { save(); } catch (_e) {} try { closeModal(); } catch (_e) {} if (typeof refreshAll === "function") { try { refreshAll(); } catch (_e) {} } toast("Aucun rectificatif ne partira.");
+  return true;
 }
 async function r5Signature(cid, contratId, source, ts) {
   var m = r5LancementDe(cid); if (!m || m.statut === "clos" || m.contratSigneLe) return false;
@@ -34354,25 +34564,26 @@ async function r5Signature(cid, contratId, source, ts) {
   var mission = m.missionId ? (DB.missions || []).find(function (x) { return x.id === m.missionId; }) : null;
   if (!mission) {
     mission = { id: uid(), ref: nextRef("MIS", DB.missions || []), clientId: cid, type: o.type === "diag" ? "Diagnostic 360°" : "Accompagnement R5", phase: o.type === "diag" ? "REVEAL" : "CONNECT", montantHT: kk.m, currency: o.devise, status: "en_cours", startDate: jour, billing: o.type === "diag" ? "ponctuel" : "abonnement", devisRef: (r5DevisParId(m.devisId) || {}).ref || "" };
-    DB.missions = Array.isArray(DB.missions) ? DB.missions : []; DB.missions.push(mission); m.missionId = mission.id;
+    DB.missions = Array.isArray(DB.missions) ? DB.missions : []; DB.missions.push(mission); m.missionId = mission.id; var neuve270 = true;
   }
   if (!m.echeancierPose) { var txs = r5EcheancierCreer(c, r5DevisParId(m.devisId), o, mission.id); m.echeancierPose = true; m.acompteTxId = txs[0] ? txs[0].id : ""; c.onbFinanceRef = c.onbFinanceRef || ("ONB-" + jour); c.onbMissionId = mission.id; }
+  var tx270 = r5AcompteTx(m); if (neuve270 && tx270 && +tx270.amount > 0 && tx270.status !== "realise") { m.attendAcompte = tx270.id; mission.status = "attente_acompte"; mission.startDate = ""; (DB.transactions || []).filter(function (t) { return t.missionId === mission.id && t.sens === "entrant"; }).forEach(function (t, k) { t.rangEcheance = k; if (t.id !== tx270.id && !t.attend) t.attend = "acompte"; }); }   /* patch 270 : la mission attend l'encaissement de l'acompte ; les échéances suivantes sont retenues jusqu'au démarrage */
   if (o.type === "diag") { c.diagBridgeAmount = kk.m; c.diagBridgeCurrency = o.devise; c.diagBridgeNotified = {}; c.perimSites = +o.sites || 1; c.perimBranches = +o.branches || 1; c.perimCrise = !!o.crise; }
   else { c.perimSites = +o.sites || 1; c.perimBranches = +o.branches || 1; c.perimCrise = !!o.crise; if (o.deductionDiag) delete c.diagBridgeUntil; }
-  if (o.type !== "diag" && typeof r5RouteLancer === "function") { try { r5RouteLancer(cid, m); } catch (_e) {} }   /* 19/12/2026 : la feuille de route naît au lancement de la mission, avant la facture et la bienvenue (qui attendent le courriel) */
+  if (o.type !== "diag" && !m.attendAcompte && typeof r5RouteLancer === "function") { try { r5RouteLancer(cid, m); } catch (_e) {} }   /* 19/12/2026 : la feuille de route naît au lancement de la mission, avant la facture et la bienvenue (qui attendent le courriel) */
   var tx = m.acompteTxId ? (DB.transactions || []).find(function (t) { return t.id === m.acompteTxId; }) : null;
   var facture = !!(tx && +tx.amount > 0 && tx.status === "prevu" && !tx.emailedAt);
   try { if (facture) await r5Facturer(m, tx, c); else await r5Bienvenue(m, c); m.statut = "en-cours"; }
   catch (e) { m.erreur = (facture && !(tx && tx.emailedAt) ? "facture non envoyée : " : "bienvenue non envoyée : ") + ((e && e.message) || e); m.statut = "erreur"; }
   save();
-  if (typeof notify === "function") notify("client", "✍ Contrat signé — " + (c.company || ""), (source === "depot" ? "déposé dans l’espace du dirigeant" : source === "piece-jointe" ? "reçu en pièce jointe" : "marqué signé") + " · mission " + (mission.ref || "") + " créée" + (m.erreur ? " · " + m.erreur : (facture ? " · " + (o.phasesCalc && o.phasesCalc.jour ? "première facture envoyée" : "facture d’acompte envoyée") + ", échéancier posé" : " · bienvenue envoyée")), { clientId: cid });
+  if (typeof notify === "function") notify("client", "✍ Contrat signé — " + (c.company || ""), (source === "depot" ? "déposé dans l’espace du dirigeant" : source === "piece-jointe" ? "reçu en pièce jointe" : "marqué signé") + " · mission " + (mission.ref || "") + (m.attendAcompte ? " en attente de l’acompte" : " créée") + (m.erreur ? " · " + m.erreur : (facture ? " · " + (o.phasesCalc && o.phasesCalc.jour ? "première facture envoyée" : "facture d’acompte envoyée") + ", échéancier posé" : " · bienvenue envoyée")), { clientId: cid });
   if (typeof refreshAll === "function") refreshAll();
   return true;
 }
 async function r5Reprendre(id) {
   var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m || !m.contratSigneLe) return;
   var c = (DB.clients || []).find(function (x) { return x.id === m.clientId; }), tx = m.acompteTxId ? (DB.transactions || []).find(function (t) { return t.id === m.acompteTxId; }) : null;
-  try { if (tx && +tx.amount > 0 && !tx.emailedAt) await r5Facturer(m, tx, c); else if (!m.bienvenueEnvoyeeLe) await r5Bienvenue(m, c); m.statut = "en-cours"; m.erreur = ""; toast("Reprise faite."); } catch (e) { m.erreur = (e && e.message) || String(e); toast("Échec : " + m.erreur); }
+  try { if (m.demarrageMailDu && !m.demarrageEnvoyeLe) await r5DemarrageMail(m, c); else if (tx && +tx.amount > 0 && !tx.emailedAt) await r5Facturer(m, tx, c); else if (!m.bienvenueEnvoyeeLe) await r5Bienvenue(m, c); m.statut = "en-cours"; m.erreur = ""; toast("Reprise faite."); } catch (e) { m.erreur = (e && e.message) || String(e); toast("Échec : " + m.erreur); }
   save(); if (typeof refreshAll === "function") refreshAll();
 }
 function r5LancementClore(id) { var m = (DB.a1miseEnRoute || []).find(function (x) { return x.id === id; }); if (!m) return; m.statut = "clos"; m.closLe = new Date().toISOString(); save(); if (typeof refreshAll === "function") refreshAll(); toast("Démarrage clos."); }
@@ -34386,7 +34597,7 @@ function r5LancementCardHtml(cid) {
   if (!m || m.statut === "clos") {
     var pr = r5Prete(cid);
     tete = pr.ok ? '<span class="badge b-blue">Prêt : le client accepte ?</span>' : att(pr.manquants.length + " point(s) avant d’accepter");
-    corps = (pr.ok ? '<div class="hint">Un geste, et tout suit : dossier de signature envoyé au client avec son espace, copie chez vous ; à réception du contrat signé, tu le lis et tu le marques signé : mission créée, ' + (d && r5DevisAuJour(d) ? "première facture" : "facture d’acompte") + ', échéancier, bienvenue.</div>'
+    corps = (pr.ok ? '<div class="hint">Un geste, et tout suit : dossier de signature envoyé au client avec son espace, copie chez vous ; à réception du contrat signé, tu le lis et tu le marques signé : ' + (d && r5DevisAuJour(d) ? "première facture" : "facture d’acompte") + ' et échéancier partent ; la mission démarre le jour où tu notes l’encaissement de ce premier règlement.</div>'
       : '<div class="mini-list">' + pr.manquants.map(function (x) { return '<div class="li"><span>' + esc(x.lib) + '</span>' + (x.geste && dir ? '<button class="cta ghost sm" onclick="' + x.geste + '">' + esc(x.bouton || "Faire") + '</button>' : '') + '</div>'; }).join("") + '</div>')
       + (dir ? '<div style="margin-top:10px"><button class="cta" ' + (pr.ok ? '' : 'disabled title="Complète d’abord les points ci-dessus"') + ' onclick="ficheFaireAccepter(\'' + esc(cid) + '\',\'r5\')">✓ Le client accepte — envoyer le contrat</button></div>' : '');
   } else {
@@ -34431,7 +34642,7 @@ function r5ChaineEtapes(c, etapes) {
     geste: (d && d.emailedAt) || legacyEnvoye ? null : (d ? { lib: "Envoyer le devis", onclick: "mailR5Devis('" + d.id + "')" } : { lib: "Créer le devis", onclick: "openR5Devis('" + cid + "')" }) });
   etapes.push({ cle: "contrat-r5", lib: "Contrat", fait: !!(k && k.signeLe) || legacySigne, detail: k ? (k.signeLe ? (k.ref || "contrat") + " signé le " + frDate(k.signeLe) : (k.ref || "contrat") + " envoyé le " + frDate(k.produitLe) + ", à signer") : (legacySigne ? (c.contractType || "") + " — " + frDate(c.signatureDate) : "le client n’a pas encore accepté"),
     geste: (k && k.signeLe) || legacySigne ? null : (k ? ((typeof contratAEnvoyer === "function" && contratAEnvoyer(cid, "r5")) ? { lib: "Envoyer le contrat", onclick: "r5RenvoyerContrat('" + contratAEnvoyer(cid, "r5").id + "')" } : { lib: "Marquer signé", onclick: "adminSigner('contrat:" + k.id + "')" }) : { lib: "Le client accepte", onclick: "ficheFaireAccepter('" + cid + "','r5')" }) });
-  etapes.push({ cle: "demarrage-r5", lib: "Démarrage", fait: !!(m && (m.statut === "en-cours" || m.statut === "signe")) || (!m && missions.length > 0), detail: m && m.contratSigneLe ? (m.factureEnvoyeeLe ? r5PremiereFactureLib(m).envoyee : (m.bienvenueEnvoyeeLe ? "bienvenue envoyée" : (m.erreur || "en cours"))) + (enCours.length ? " · " + enCours.length + " mission(s) en cours" : "") : (missions.length ? missions.length + " mission(s)" + (enCours.length ? ", " + enCours.length + " en cours" : "") : "démarre à la signature"),
+  etapes.push({ cle: "demarrage-r5", lib: "Démarrage", fait: !!(m && (m.statut === "en-cours" || m.statut === "signe") && !r5AcompteAttendu(m)) || (!m && missions.length > 0), detail: m && m.contratSigneLe ? (m.factureEnvoyeeLe ? r5PremiereFactureLib(m).envoyee : (m.bienvenueEnvoyeeLe ? "bienvenue envoyée" : (m.erreur || "en cours"))) + (r5AcompteAttendu(m) ? " · la mission attend l’encaissement de l’acompte" : "") + (enCours.length ? " · " + enCours.length + " mission(s) en cours" : "") : (missions.length ? missions.length + " mission(s)" + (enCours.length ? ", " + enCours.length + " en cours" : "") : "démarre à l’encaissement de l’acompte"),
     geste: m && m.erreur && m.contratSigneLe ? { lib: "Reprendre", onclick: "r5Reprendre('" + m.id + "')" } : null });
   var routeOk = !!c.routeAccess && !!c.portalKey && !(c.accesSuspendus && c.accesSuspendus.cleBlocage);
   etapes.push({ cle: "acces-r5", lib: "Espace du dirigeant", fait: routeOk, detail: routeOk ? "feuille de route ouverte, liens sécurisés" : (c.routeAccess ? "feuille de route ouverte, liens sans jeton" : "feuille de route coupée"), geste: routeOk ? null : (!c.routeAccess ? { lib: "Ouvrir la feuille de route", onclick: "clientDroitBasculer('" + cid + "','route')" } : { lib: "Poser le jeton", onclick: "secureClientLinks('" + cid + "')" }) });
@@ -34682,7 +34893,7 @@ function circuitEtapesR5(c) {
     { lib: "Accepté", fait: !!(d && d.accepteLe) || legacySigne, detail: d && d.accepteLe ? "le " + frDate(d.accepteLe) : devisRailAccepte("r5", d) },
     { lib: "Contrat", fait: !!(k && k.signeLe) || legacySigne, detail: k ? esc(k.ref || "") + (k.signeLe ? " · signé le " + frDate(k.signeLe) : (m && m.contratEnvoyeLe ? " · envoyé le " + frDate(String(m.contratEnvoyeLe).slice(0, 10)) + ", à signer" : " · produit, à relire et envoyer")) : (legacySigne ? esc(c.contractType || "") + " · " + frDate(c.signatureDate) : "dossier de signature, part à l’acceptation") },
     { lib: "NDA", fait: !!(kn && kn.signeLe) || !!c.ndaSigned, detail: kn ? esc(kn.ref || "") + (kn.signeLe ? " · signé le " + frDate(String(kn.signeLe).slice(0, 10)) : ((kn.envoyeLe || kn.envoyeDans) ? " · à signer" : " · à envoyer")) : (c.ndaSigned ? "signé" + (c.ndaDate ? " le " + frDate(c.ndaDate) : "") : "part avec le contrat (Annexe 3)") },
-    { lib: diag ? "Diagnostic 360°" : "Accompagnement R5", fait: !!(mission && /termin/i.test(mission.status || "")), detail: mission ? esc(mission.ref || "") + (/termin/i.test(mission.status || "") ? " · terminé" : " · en cours" + (diag && m && m.contrat ? " · rapport sous " + (+m.contrat.delaiJours || 20) + " j ouvrés" : "")) : "mission créée à la signature" }];
+    { lib: diag ? "Diagnostic 360°" : "Accompagnement R5", fait: !!(mission && /termin/i.test(mission.status || "")), detail: mission ? esc(mission.ref || "") + (/termin/i.test(mission.status || "") ? " · terminé" : (mission.status === "attente_acompte" ? " · en attente de l’acompte" : " · en cours") + (diag && m && m.contrat ? " · rapport sous " + (+m.contrat.delaiJours || 20) + " j ouvrés" : "")) : "mission créée à la signature" }];
   if (diag) etapes.push({ lib: "→ Accompagnement", fait: accDevis, detail: accDevis ? "devis " + esc(dAcc.ref || "") + (dAcc.emailedAt ? " envoyé le " + frDate(dAcc.emailedAt) : " préparé, à envoyer") : (c.diagBridgeUntil ? "diagnostic déduit (" + esc(fmt(c.diagBridgeAmount || 0, c.diagBridgeCurrency || "EUR")) + ") jusqu’au " + frDate(c.diagBridgeUntil) + (encore ? "" : " — fenêtre fermée") : "après le rapport du diagnostic") });
   return circuitEtatsPoser(etapes);
 }
@@ -34836,7 +35047,7 @@ async function r5DiagnosticRemis(cid, opt) {
   opt = opt || {};
   var c = (DB.clients || []).find(function (x) { return x.id === cid; }); if (!c) return false;
   var missions = (DB.missions || []).filter(function (x) { return x.clientId === cid && /diagnostic/i.test(x.type || "") && (x.status === "en_cours" || x.status === "encours"); });
-  var mission = missions.slice(-1)[0]; if (!mission) return false;
+  var mission = missions.slice(-1)[0]; if (!mission) { if ((DB.a1miseEnRoute || []).some(function (x) { return x.clientId === cid && x.programme === "r5" && r5AcompteAttendu(x); })) { try { toast("⏳ La mission attend l’encaissement de l’acompte : note-le d’abord, puis « Rapport remis »."); } catch (e) {} } return false; }
   var jour = todayISO(), m = (typeof r5LancementDe === "function") ? r5LancementDe(cid) : null;
   mission.status = "termine"; mission.rapportRemisLe = jour; mission.endDate = mission.endDate || jour; mission.rapportRef = opt.ref || mission.rapportRef || "";
   if (m) { m.rapportRemisLe = jour; m.rapportSource = opt.source || "manuel"; }
@@ -34857,12 +35068,13 @@ async function r5DiagnosticRemis(cid, opt) {
 /* La ligne « 3 · Mission » de la carte Démarrage : en cours, terminée, rapport remis, solde. */
 function r5MissionLigneHtml(cid, m, mission, ligne, ok, att, non, dir) {
   if (!mission) return ligne("<b>3 · Mission</b>", non("après signature"), "", "");
+  if (typeof r5AcompteAttendu === "function" && r5AcompteAttendu(m)) { var ta = r5AcompteTx(m); return ligne("<b>3 · Mission</b>", att(esc(mission.ref || "") + " en attente de l’acompte"), esc(mission.type || "") + " · démarre le jour où l’encaissement " + (ta && ta.invoiceNo ? "de la facture " + esc(ta.invoiceNo) : "de l’acompte") + " est noté : durée, échéances et feuille de route partent de ce jour" + (m.rectificatifDu ? '<br><span style="color:#92400E">Encaissement annulé : le courriel de démarrage était parti le ' + frDate(m.rectificatifDu) + '. Rectificatif à envoyer ou à écarter.</span>' : ""), '<button class="cta ghost sm" onclick="openMissionForm(\'' + esc(mission.id) + '\')">👁</button>' + (dir && ta && ta.status !== "realise" ? ' <button class="cta sm" onclick="markRealise(\'' + esc(ta.id) + '\')" title="Note l’encaissement de l’acompte : la mission démarre à la date effective">💶 Noter l’encaissement</button>' : "") + (dir && m.rectificatifDu ? ' <button class="cta ghost sm" onclick="r5RectificatifOuvrir(\'' + esc(m.id) + '\')" title="Le courriel de démarrage est parti par erreur : relis le rectificatif, il ne part qu’à ton clic">✉ Rectificatif</button>' : "")); }   /* patch 270 */
   var diag = /diagnostic/i.test(mission.type || ""), fini = /termin/i.test(mission.status || "");
   var solde = (DB.transactions || []).find(function (t) { return t.missionId === mission.id && /solde/i.test(t.label || "") && !t.revisionId; });   /* 19/12/2026 : le solde d’une tâche ajoutée par révision se lit sur la carte de la révision, pas ici */
-  var etat = fini ? ok(esc(mission.ref || "") + " terminée") : ok(esc(mission.ref || "") + " en cours");
+  var defait270 = typeof r5AcompteDefait === "function" && r5AcompteDefait(m), etat = fini ? ok(esc(mission.ref || "") + " terminée") : (defait270 ? att(esc(mission.ref || "") + " en cours, acompte plus noté encaissé") : ok(esc(mission.ref || "") + " en cours"));   /* patch 270 */
   var detail = esc(mission.type || "") + (mission.startDate ? " · depuis le " + frDate(mission.startDate) : "") + (mission.rapportRemisLe ? " · rapport remis le " + frDate(mission.rapportRemisLe) : (diag && !fini ? " · rapport à remettre" : ""))
     + (solde ? (solde.emailedAt ? " · solde facturé " + esc(solde.invoiceNo || "") : (solde.attend ? " · solde à la remise du rapport" : " · solde à facturer")) : "");
-  var gestes = '<button class="cta ghost sm" onclick="openMissionForm(\'' + esc(mission.id) + '\')">👁</button>' + (dir && diag && !fini ? ' <button class="cta sm" onclick="r5DiagnosticRemis(\'' + esc(cid) + '\')" title="Le rapport a été remis au client : la mission se termine, le solde part, la déduction de ' + BAREME_R5.passerelleJours + ' jours s’ouvre">📄 Rapport remis</button>' : "");
+  var gestes = '<button class="cta ghost sm" onclick="openMissionForm(\'' + esc(mission.id) + '\')">👁</button>' + (dir && diag && !fini ? ' <button class="cta sm" onclick="r5DiagnosticRemis(\'' + esc(cid) + '\')" title="Le rapport a été remis au client : la mission se termine, le solde part, la déduction de ' + BAREME_R5.passerelleJours + ' jours s’ouvre">📄 Rapport remis</button>' : "") + (dir && m && m.avantDemarrage && typeof r5DemarrageDefaisable === "function" && !r5DemarrageDefaisable(m) ? ' <button class="cta ghost sm" onclick="r5EncaissementAnnulerDemander(\'' + esc(m.id) + '\')" title="L’encaissement a été noté par erreur : la mission repasse en attente de l’acompte, comme avant le geste">' + (defait270 ? "↩ Repasser en attente" : "↩ Annuler l’encaissement") + '</button>' : "");   /* patch 270 */
   return ligne("<b>3 · Mission</b>", etat, detail, gestes);
 }
 
@@ -39533,7 +39745,7 @@ function secureClientLinks(clientId){
 function incidentUrlForName(companyName, clientId){
   const hook=(DB.meta.decisionWebhook||"").trim(); if(!hook||!companyName) return "";
   const c=(clientId&&(DB.clients||[]).find(x=>x.id===clientId))||(DB.clients||[]).find(x=>norm(x.company||"")===norm(String(companyName)));
-  const p={c:String(companyName)}; if(c) p.i=c.id||""; if(c&&clientKey(c)) p.k=clientKey(c);
+  const p={c:String(companyName)}; if(c){ p.i=c.id||""; const sg=sigSignalement(c); if(sg) p.s=sg; else if(clientKey(c)) p.k=clientKey(c); }   /* patch 273 : la signature du signalement, plus la clé du client */
   const b64=btoa(unescape(encodeURIComponent(JSON.stringify(p)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
   return hook+(hook.indexOf("?")>=0?"&":"?")+"i="+b64;
 }
@@ -45732,7 +45944,7 @@ function printClientReport(id){
     ${c.missionSummary?`<p class="meta"><b>Mission :</b> ${esc(c.missionSummary)}</p>`:""}
     ${c.followupSummary?`<p class="meta"><b>Suivi :</b> ${esc(c.followupSummary)}</p>`:""}
     <h2>Scores R5</h2>${gauges}
-    <h2>Missions (${miss.length})</h2>${miss.length?`<table><tr><th>Réf</th><th>Type</th><th>Phase R5</th><th>Statut</th></tr>`+miss.map(m=>`<tr><td>${esc(m.ref||"")}</td><td>${esc(m.type||"")}</td><td>${R5_LABELS[m.phase]||esc(m.phase||"")}</td><td>${m.status==="termine"?"Terminée":m.status==="suspendue"?"Suspendue":"En cours"}</td></tr>`).join("")+`</table>`:`<p class="meta">Aucune mission.</p>`}
+    <h2>Missions (${miss.length})</h2>${miss.length?`<table><tr><th>Réf</th><th>Type</th><th>Phase R5</th><th>Statut</th></tr>`+miss.map(m=>`<tr><td>${esc(m.ref||"")}</td><td>${esc(m.type||"")}</td><td>${R5_LABELS[m.phase]||esc(m.phase||"")}</td><td>${m.status==="termine"?"Terminée":m.status==="suspendue"?"Suspendue":m.status==="attente_acompte"?"En attente de l’acompte":"En cours"}</td></tr>`).join("")+`</table>`:`<p class="meta">Aucune mission.</p>`}
     <h2>Cartographie des risques (${rs.length})</h2>${rs.length?`<table><tr><th>Réf</th><th>Description</th><th>Famille</th><th>P</th><th>I</th><th>Score</th><th>Niveau</th><th>Statut</th></tr>`+rs.map(r=>{const s=r.probabilite*r.impact;return `<tr><td>${esc(r.ref||"")}</td><td>${esc(r.description||r.categorie||"")}</td><td>${esc(r.famille||"")}</td><td>${r.probabilite}</td><td>${r.impact}</td><td>${s}</td><td>${r5Niveau(s)}</td><td>${r.status==="traite"?"Traité":r.status==="en_cours"?"En cours":"À traiter"}</td></tr>`;}).join("")+`</table>`:`<p class="meta">Aucun risque.</p>`}
     <h2>Recommandations (${recos.length})</h2>${recos.length?`<table><tr><th>Réf</th><th>Recommandation</th><th>Priorité</th><th>Horizon</th><th>Avanc.</th></tr>`+recos.map(r=>`<tr><td>${esc(r.ref||"")}</td><td>${esc(r.texte||"")}</td><td>${esc(r.priorite||"")}</td><td>${esc(r.horizon||"")}</td><td>${r.avancement||0}%</td></tr>`).join("")+`</table>`:`<p class="meta">Aucune recommandation.</p>`}
   </div>`;
@@ -49406,34 +49618,15 @@ function openIncidentQR(clientId){
   const c=DB.clients.find(x=>x.id===clientId)||{};
   openModal(`<span class="close" onclick="closeModal()">✕</span>
     <h2>🔳 QR de signalement — ${esc(c.company||"")}</h2>
-    <div class="msub">Le client scanne → le formulaire « 🚨 Signaler un événement » s'ouvre, BSM est alerté immédiatement. À coller sur site (local groupes, entrepôt, bureau du DG…).</div>
+    <div class="msub">Le client scanne → le formulaire « 🚨 Signaler un événement » s'ouvre, BSM est alerté immédiatement. À afficher sur site (atelier, entrepôt, local des groupes, poste de garde). Ce QR n’ouvre que le formulaire de signalement.</div>
     <div style="display:flex;justify-content:center;margin:14px 0"><div style="width:240px;background:#fff;padding:10px;border:1px solid var(--line);border-radius:12px">${svg}</div></div>
     <div class="modal-actions">
       <button class="cta ghost" onclick="incCopyLink('${clientId}')">📋 Copier le lien</button>
-      <button class="cta" onclick="printIncidentQR('${clientId}')">🖨 Imprimer la carte</button>
+      <button class="cta ghost" onclick="espaceAfficheEnvoyerDemander('${clientId}','signalement')">✉ Envoyer l’affiche</button>
+      <button class="cta" onclick="printIncidentQR('${clientId}')">🖨 Imprimer l’affiche</button>
     </div>`);
 }
-function printIncidentQR(clientId){
-  const url=incidentPageUrl(clientId); if(!url||typeof qrcode!=="function") return;
-  const c=DB.clients.find(x=>x.id===clientId)||{};
-  let svg=""; try{ const q=qrcode(0,"M"); q.addData(url); q.make(); svg=q.createSvgTag({cellSize:6,margin:4,scalable:true}); }catch(e){ return; }
-  openPrintable(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>QR incident — ${esc(c.company||"")}</title>
-<style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;display:flex;justify-content:center;padding:30px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.card{width:105mm;border:1px solid #D8D2C4;border-radius:14px;overflow:hidden;text-align:center;page-break-inside:avoid}
-.hd{background:#0B1B3A;color:#fff;padding:14px 16px}
-.hd .t{font-size:16px;font-weight:bold}.hd .s{font-size:10px;color:#C7A25A;letter-spacing:.14em;text-transform:uppercase;margin-top:3px}
-.qr{padding:16px 26px 6px}.qr svg{width:100%;height:auto}
-.cl{font-size:13px;font-weight:bold;color:#0B1B3A;margin-top:2px}
-.how{font-size:10.5px;color:#374151;line-height:1.6;padding:8px 18px 12px}
-.ft{border-top:2px solid #C7A25A;font-size:8px;color:#6B7280;padding:7px 10px}</style></head><body>
-<div class="card">
-  <div class="hd"><div class="t">🚨 Un événement ? Signalez-le à BSM</div><div class="s">Vol · accident · panne · constat — 2 minutes</div></div>
-  <div class="qr">${svg}</div>
-  <div class="cl">${esc(c.company||"")}</div>
-  <div class="how"><b>Scannez</b> avec l'appareil photo du téléphone → décrivez l'événement, joignez photos ou PDF → <b>BSM est alerté immédiatement</b> et revient vers vous avec des mesures correctives.</div>
-  <div class="ft">Document confidentiel — BSM Advisory &amp; Consulting · Risk Governance · Operational Resilience · Crisis Management</div>
-</div></body></html>`);
-}
+function printIncidentQR(clientId){ espaceAfficheImprimer(clientId, "signalement"); }   /* patch 273 : l'affiche, la même à l'impression et en pièce jointe */
 /* ===== 📕 MODULE DOCUMENTATION — FICHES RÉFLEXES & PORTAIL (chantier JB 21/08) =====
    Les fiches vivent dans le Cockpit (éditables, versionnées), sont PUBLIÉES vers l'onglet
    « FICHES REFLEXES » du Sheet, et servies EN LIGNE par le récepteur via le portail QR
@@ -49888,6 +50081,124 @@ function clientCopier(texte, message){
   catch(e){ prompt("Lien :", texte); }
 }
 
+/* patch 273 (25/12/2026) : les accès du client au même endroit, et le signalement signé.
+   Le QR de signalement est fait pour être affiché sur site : il porte une signature propre au signalement (HMAC-SHA256 de
+   « signalement|<identifiant> » avec la clé de signature du client, seize octets), et plus la clé du client. Le récepteur (v59) ne
+   lit cette signature que pour le formulaire de signalement et son envoi.
+   Sur la fiche du client, la carte « Espace client » réunit les trois accès : espace de direction, portail des équipes, signalement.
+   Chacun a son QR, son lien et son envoi ; le signalement se coupe là aussi. */
+function sigSignalement(c){
+  if(!c||!c.id) return "";
+  const cle=cleSignatureClient(c); if(!cle) return "";
+  return hmac256hex(cle, "signalement|"+String(c.id)).slice(0,32);
+}
+function espaceQrSvg(url, cell){
+  if(!url||typeof qrcode!=="function") return "";
+  try{ const q=qrcode(0,"M"); q.addData(url); q.make(); return q.createSvgTag({cellSize:cell||6,margin:4,scalable:true}); }catch(e){ return ""; }
+}
+/* L'affiche de signalement et la carte d'accès des équipes : une page A4, la même à l'impression et en pièce jointe. Aucun pictogramme. */
+function espaceAfficheHtml(clientId, quoi){
+  var c=(DB.clients||[]).find(function(x){ return x.id===clientId; }); if(!c) return "";
+  var sig=quoi==="signalement", url=sig?incidentPageUrl(clientId):portalUrl(clientId), svg=espaceQrSvg(url, 6); if(!url||!svg) return "";
+  var cab=esc((DB.meta&&DB.meta.cabinetName)||"BSM Advisory & Consulting"), soc=esc(c.company||"");
+  var titre=sig?"Un événement ? Signalez-le.":"L’espace de votre équipe";
+  var sous=sig?"Vol · accident · panne · constat · deux minutes":"Vos déclarations et vos documents de travail";
+  var comment=sig
+    ? "<b>Scannez ce code</b> avec l’appareil photo de votre téléphone. Décrivez ce qui s’est passé et joignez une photo si vous en avez une. <b>"+cab+" est alerté aussitôt.</b>"
+    : "<b>Scannez ce code</b> avec l’appareil photo de votre téléphone, puis gardez la page en favori. Vous y faites vos déclarations et vous y trouvez ce que votre direction vous a ouvert.";
+  var pied=sig?"Ce code n’ouvre que le formulaire de signalement.":"Carte réservée aux équipes de "+soc+" : ne pas l’afficher dans un lieu ouvert au public.";
+  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+(sig?"Affiche de signalement":"Carte d’accès des équipes")+' : '+soc+'</title>'
+    + '<style>@page{size:A4;margin:16mm}*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    + '.aff{width:150mm;margin:10mm auto 0;border:1px solid #D8D2C4;border-radius:14px;overflow:hidden;text-align:center;page-break-inside:avoid}'
+    + '.aff .hd{background:'+(sig?"#7F1D1D":"#0B1B3A")+';color:#fff;padding:20px 18px}.aff .hd .t{font-size:26px;font-weight:bold}'
+    + '.aff .hd .s{font-size:12px;color:'+(sig?"#FECACA":"#C7A25A")+';letter-spacing:.12em;text-transform:uppercase;margin-top:6px}'
+    + '.aff .qr{width:104mm;margin:18px auto 6px}.aff .qr svg{width:100%;height:auto}'
+    + '.aff .cl{font-size:18px;font-weight:bold;color:#0B1B3A;margin-top:4px}'
+    + '.aff .how{font-size:14px;color:#374151;line-height:1.6;padding:12px 26px 18px}'
+    + '.aff .ft{border-top:2px solid #C7A25A;font-size:10.5px;color:#6B7280;padding:10px 14px;line-height:1.5}</style></head><body>'
+    + '<div class="aff"><div class="hd"><div class="t">'+titre+'</div><div class="s">'+sous+'</div></div>'
+    + '<div class="qr">'+svg+'</div><div class="cl">'+soc+'</div>'
+    + '<div class="how">'+comment+'</div>'
+    + '<div class="ft">'+pied+'<br>'+cab+'</div></div></body></html>';
+}
+function espaceAfficheImprimer(clientId, quoi){
+  var h=espaceAfficheHtml(clientId, quoi);
+  if(!h){ toast("Récepteur non configuré (⚙ Paramètres → URL du récepteur)."); return; }
+  openPrintable(h);
+}
+/* Le courriel qui porte l'affiche ou la carte : court, au dirigeant seul, une pièce jointe. */
+function espaceAfficheMailHtml(c, quoi){
+  var A='font-family:Arial,sans-serif;font-size:14px;line-height:1.7', soc=esc((c&&c.company)||"votre société"), corps;
+  if(quoi==="signalement") corps='<p>Vous trouverez en pièce jointe l’affiche de signalement de '+soc+'. Imprimez-la et posez-la là où vos équipes travaillent : atelier, entrepôt, local des groupes, poste de garde.</p>'
+    + '<p>Vos équipes scannent le code avec leur téléphone et décrivent l’événement en deux minutes. Nous sommes alertés aussitôt.</p>'
+    + '<p>Ce code n’ouvre que le formulaire de signalement : il ne donne accès ni à votre espace de direction, ni à l’espace de vos équipes.</p>';
+  else corps='<p>Vous trouverez en pièce jointe la carte d’accès à l’espace de vos équipes pour '+soc+'. Remettez-la aux personnes qui font les déclarations ; ne l’affichez pas dans un lieu ouvert au public.</p>'
+    + '<p style="margin:14px 0"><a href="'+esc(portalUrl(c.id))+'" style="display:inline-block;background:#0D1F45;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold">Ouvrir l’espace de l’équipe</a></p>'
+    + '<p>Vos rapports n’y figurent pas : ils restent dans votre espace de direction, dont le lien vous est personnel.</p>';
+  return '<div style="'+A+'"><p>Bonjour,</p>'+corps+'<p>Bien cordialement,<br>'+esc((DB.meta&&DB.meta.cabinetName)||"BSM Advisory & Consulting")+'</p></div>';
+}
+async function espaceAfficheEnvoyer(clientId, quoi){
+  var c=(DB.clients||[]).find(function(x){ return x.id===clientId; }); if(!c) return false;
+  var sig=quoi==="signalement", to=String(c.contactEmail||"").trim();
+  if(!to){ toast("Adresse du dirigeant manquante sur la fiche : rien n’est parti."); return false; }
+  if(c.accesSuspendus && c.accesSuspendus.cleBlocage){ toast("Accès suspendus : les rétablir avant d’envoyer."); return false; }
+  if(sig && c.incidentAccessOff){ toast("Signalement coupé pour ce client : l’ouvrir avant d’envoyer l’affiche."); return false; }
+  try{ await pushAccessTab(); }catch(e){ toast("⚠️ Le récepteur n’a pas été mis à jour : rien n’est parti. "+((e&&e.message)||e)); return false; }
+  var doc=espaceAfficheHtml(clientId, quoi); if(!doc){ toast("Récepteur non configuré (⚙ Paramètres) : rien n’est parti."); return false; }
+  try{ await bsmClientMail({ to: to, subject: sig ? "[BSM] Votre affiche de signalement" : "[BSM] La carte d’accès de vos équipes", html: espaceAfficheMailHtml(c, quoi), pdfHtml: doc, pdfName: sig ? "Affiche_de_signalement" : "Carte_d_acces_des_equipes", client: c.company||"", clientId: c.id, categorie: "espace-affiche" }); }
+  catch(e){ toast("⚠️ L’envoi a échoué : "+((e&&e.message)||e)); return false; }
+  c.affichesEnvoyees=c.affichesEnvoyees||{}; c.affichesEnvoyees[sig?"signalement":"equipes"]=new Date().toISOString(); save();
+  if(typeof logEvent==="function") logEvent("action","✉ "+(sig?"Affiche de signalement":"Carte d’accès des équipes")+" envoyée : "+(c.company||""), true);
+  toast("✉ Envoyé à "+to+"."); refreshAll();
+  return true;
+}
+function espaceAfficheEnvoyerDemander(clientId, quoi){
+  var c=(DB.clients||[]).find(function(x){ return x.id===clientId; }); if(!c) return;
+  var sig=quoi==="signalement", to=String(c.contactEmail||"").trim();
+  confirmModal((sig?"Envoyer l’affiche de signalement":"Envoyer la carte d’accès des équipes")+" au dirigeant de « "+esc(c.company||"")+" » ?",
+    "Un courriel court part à <b>"+esc(to||"(adresse manquante)")+"</b> avec "+(sig?"l’affiche en PDF, à imprimer et à poser sur site. Son QR n’ouvre que le formulaire de signalement.":"la carte en PDF et le lien de l’espace des équipes, à remettre aux personnes qui déclarent. Elle ne s’affiche pas dans un lieu ouvert au public."),
+    function(){ closeModal(); espaceAfficheEnvoyer(clientId, quoi); });
+}
+function openEquipesQR(clientId){
+  const url=portalUrl(clientId);
+  if(!url){ toast("Récepteur non configuré (⚙ Paramètres → URL du récepteur)."); return; }
+  const svg=espaceQrSvg(url, 5); if(!svg){ toast("Générateur QR indisponible."); return; }
+  const c=DB.clients.find(x=>x.id===clientId)||{};
+  openModal(`<span class="close" onclick="closeModal()">✕</span>
+    <h2>🔳 QR du portail des équipes : ${esc(c.company||"")}</h2>
+    <div class="msub">À remettre aux personnes qui déclarent. Elles y trouvent ce que la direction leur a ouvert ; aucun rapport n’y figure. <b>Ne pas l’afficher dans un lieu ouvert au public</b> : ce QR porte la clé du client.</div>
+    <div style="display:flex;justify-content:center;margin:14px 0"><div style="width:240px;background:#fff;padding:10px;border:1px solid var(--line);border-radius:12px">${svg}</div></div>
+    <div class="modal-actions">
+      <button class="cta ghost" onclick="clientCopier(portalUrl('${clientId}'),'🔗 Lien du portail copié.')">📋 Copier le lien</button>
+      <button class="cta ghost" onclick="espaceAfficheImprimer('${clientId}','equipes')">🖨 Imprimer la carte</button>
+      <button class="cta" onclick="espaceAfficheEnvoyerDemander('${clientId}','equipes')">✉ Envoyer au dirigeant</button>
+    </div>`);
+}
+/* Le bloc de la carte : un accès par ligne. Le signalement se coupe ici, et nulle part ailleurs sur la carte. */
+function clientEspaceLiensQr(c, recepteur, susp){
+  if(!recepteur) return '<div class="hint" style="margin-top:10px">Récepteur non configuré (⚙ Paramètres → URL du récepteur) : aucun lien ne peut être fabriqué.</div>';
+  var cid=c.id, mail=!!String(c.contactEmail||"").trim();
+  var b=function(lib, clic, titre){ return '<button class="cta ghost sm"'+(susp?' disabled title="Accès suspendus"':' title="'+titre+'"')+' onclick="'+clic+'">'+lib+'</button>'; };
+  var le=function(d){ return d?' <span style="font-size:11px;color:var(--muted)">· envoi du '+esc(frDate(String(d).slice(0,10)))+'</span>':''; };
+  var ligne=function(titre, sous, etat, boutons){ return '<div class="li" style="align-items:center;flex-wrap:wrap;gap:6px"><span><b>'+titre+'</b> <span style="font-size:11px;color:var(--muted)">'+sous+'</span>'+etat+'</span><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+boutons+'</span></div>'; };
+  var env=c.affichesEnvoyees||{}, coupe=!!c.incidentAccessOff;
+  var etatSig=' <b style="color:'+(susp?"#9AA5B1":(coupe?"var(--muted)":"var(--green)"))+'">'+(susp?"suspendu":(coupe?"coupé":"ouvert"))+'</b>';
+  return '<div class="hint" style="margin-top:12px"><b>Liens et QR</b> : un accès par ligne, avec son QR, son lien et son envoi.</div><div class="mini-list" style="margin-top:6px" id="espace-liens-'+cid+'">'
+    + ligne("📊 Espace de direction", "lien personnel du dirigeant, jamais affiché", le(c.lienDirectionEnvoyeLe),
+        b("🔳 QR", "openPortalQR('"+cid+"')", "Le QR de la carte remise au dirigeant")
+        + b("📋 Lien", "clientCopier(lienDirection('"+cid+"'),'📊 Lien de l’espace dirigeant copié.')", "Feuille de route, suivi de parc, documents, fiches, signalement, ligne de crise")
+        + (mail ? b("✉ Renvoyer", "espaceLienRenvoyerDemander('"+cid+"')", "Un courriel court avec le lien de son espace de direction") : ""))
+    + ligne("👥 Portail des équipes", "à remettre aux équipes, aucun rapport", le(env.equipes),
+        b("🔳 QR", "openEquipesQR('"+cid+"')", "Le QR à remettre aux personnes qui déclarent")
+        + b("📋 Lien", "clientCopier(portalUrl('"+cid+"'),'🔗 Lien du portail copié.')", "Déclarations, entretiens à faire, signalement, ligne de crise ; fiches réflexes seulement avec l’accord du dirigeant")
+        + (mail ? b("✉ Envoyer", "espaceAfficheEnvoyerDemander('"+cid+"','equipes')", "La carte d’accès en PDF et le lien, au dirigeant") : ""))
+    + ligne("🚨 Signalement", "à afficher sur site, n’ouvre que le formulaire", etatSig+le(env.signalement),
+        b("🔳 QR", "openIncidentQR('"+cid+"')", "Le QR de l’affiche de signalement")
+        + b("📋 Lien", "clientCopier(incidentPageUrl('"+cid+"'),'🚨 Lien de signalement copié.')", "Le lien du formulaire de signalement")
+        + (mail ? b("✉ Envoyer", "espaceAfficheEnvoyerDemander('"+cid+"','signalement')", "L’affiche en PDF, au dirigeant") : "")
+        + (susp ? "" : '<button class="cta ghost sm" title="Coupe ou rouvre le formulaire, son QR et son lien ; effet immédiat" onclick="clientDroitBasculer(\''+cid+'\',\'signalement\')">'+(coupe?"Ouvrir":"Couper")+'</button>'))
+    + '</div><div class="hint" style="margin-top:6px">Arrêter : le signalement se coupe seul, sur sa ligne. L’espace de direction et le portail des équipes s’arrêtent ensemble, par « Suspendre tous les accès » ou « Renouveler la clé ».</div>';
+}
 /* La carte, sur la fiche 360. Direction seulement : c'est elle qui donne et retire. */
 function clientEspaceCard(cid){
   if(typeof isDirection === "function" && !isDirection()) return "";
@@ -49902,12 +50213,6 @@ function clientEspaceCard(cid){
   else etat = '<span class="badge" style="background:#B45309;color:#fff">⚠ Liens libres</span> <span style="font-size:11.5px;color:var(--muted)">aucun jeton : un lien se devine depuis le seul nom de la société</span>';
   var pousseKo = c.accesPousseKo ? '<div class="hint" style="color:#B91C1C;margin-top:6px">⚠ Dernier changement <b>non poussé au récepteur</b> (' + esc(c.accesPousseKo) + '). Les accès affichés ici ne sont pas encore ceux du client. <button class="cta ghost sm" onclick="clientAccesReessayer(\'' + cid + '\')">Réessayer</button></div>' : "";
   var droit = function(lib, ok, txt, cle, aide){ return '<div class="li"><span>' + lib + (aide ? ' <span style="font-size:11px;color:var(--muted)">— ' + aide + '</span>' : '') + '</span><span style="display:flex;gap:8px;align-items:center;white-space:nowrap"><b style="color:' + (susp ? "#9AA5B1" : (ok ? "var(--green)" : "var(--muted)")) + '">' + (susp ? "suspendu" : txt) + '</b>' + ((susp || !cle) ? '' : '<button class="cta ghost sm" onclick="clientDroitBasculer(\'' + cid + '\',\'' + cle + '\')">' + (ok ? "Couper" : "Ouvrir") + '</button>') + '</span></div>'; };
-  var liens = recepteur ? [
-    ["📊 Espace dirigeant", "clientCopier(lienDirection('" + cid + "'),'📊 Lien de l’espace dirigeant copié.')", "Feuille de route, suivi de parc, fiches, signalement, ligne de crise — c'est le lien de la carte métal"],
-    ["🔗 Portail des équipes", "clientCopier(portalUrl('" + cid + "'),'🔗 Lien du portail copié.')", "Déclarations, entretiens à faire, signalement, ligne de crise — fiches réflexes seulement avec l’accord du dirigeant"],
-    ["🚨 Signalement d'incident", "clientCopier(incidentPageUrl('" + cid + "'),'🚨 Lien de signalement copié.')", "Le bouton panique, à afficher sur site"]
-  ].map(function(l){ return '<button class="cta ghost sm" ' + (susp ? 'disabled title="Accès suspendus"' : 'title="' + l[2] + '"') + ' onclick="' + l[1] + '">' + l[0] + '</button>'; }).join("")
-    : '<div class="hint">Récepteur non configuré (⚙ Paramètres → URL du récepteur) : aucun lien ne peut être fabriqué.</div>';
   var actions = susp
     ? '<button class="cta sm" onclick="clientEspaceRetablir(\'' + cid + '\')">✅ Rétablir les accès (mêmes liens)</button><button class="cta ghost sm" onclick="clientEspaceRenouvelerDemander(\'' + cid + '\')">🔑 Renouveler la clé</button>'
     : (cle ? '<button class="cta ghost sm" onclick="clientEspaceSuspendreDemander(\'' + cid + '\')">⛔ Suspendre tous les accès</button><button class="cta ghost sm" onclick="clientEspaceRenouvelerDemander(\'' + cid + '\')">🔑 Renouveler la clé</button>'
@@ -49916,12 +50221,12 @@ function clientEspaceCard(cid){
     + '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0">🔐 Espace client — accès et liens</h2><div>' + etat + '</div></div>'
     + pousseKo
     + '<div class="hint" style="margin-top:10px"><b>Accès du dirigeant</b> — ouvre ce que le contrat prévoit. Chaque module n\'apparaît dans son espace que s\'il est ouvert ici ; effet immédiat chez lui.</div><div class="mini-list" style="margin-top:6px">'
-    + droit("Feuille de route", !!c.routeAccess, c.routeAccess ? "ouverte" : "coupée", "route", "décisions, attribution, avancement") + droit("Signalement d'incident", !c.incidentAccessOff, c.incidentAccessOff ? "coupé" : "ouvert", "signalement", "le bouton d'alerte")
+    + droit("Feuille de route", !!c.routeAccess, c.routeAccess ? "ouverte" : "coupée", "route", "décisions, attribution, avancement")
     + droit("Fiches réflexes", nFiches !== "aucune", String(nFiches), "fiches", "toutes ou aucune ici ; fiche par fiche via « Régler les droits »") + droit("Fiches aux équipes", clientFichesEquipes(c), clientFichesEquipesTexte(c), "fichesequipes", "jamais sans l’accord du dirigeant ; il peut trancher depuis son espace")
     + droit("Suivi de parc", !!c.parcAccess, c.parcAccess ? "ouvert (" + clientRapportsParc(c).length + " rapport(s))" : "coupé", "parc", "les rapports validés et envoyés") + droit("Ligne de crise", !!c.crisisLine, c.crisisLine ? "active" : "non", "crise", "le numéro du cabinet")
     + '<div class="li"><span>E-mail de la direction (escalade, bilan mensuel)</span><b>' + esc((c.contactEmail || "").trim() || "—") + '</b></div>'
     + '</div>'
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">' + liens + ((recepteur && !susp && (c.contactEmail || "").trim()) ? '<button class="cta ghost sm" title="Un courriel court avec le lien de son espace de direction" onclick="espaceLienRenvoyerDemander(\'' + cid + '\')">✉ Renvoyer son lien au dirigeant</button>' : '') + '</div>'   /* patch 272 */
+    + clientEspaceLiensQr(c, recepteur, susp)   /* patch 273 : un accès par ligne, avec son QR, son lien et son envoi */
     + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">' + actions
      + '<button class="cta ghost sm" onclick="clientAccesReessayer(\'' + cid + '\')" title="Réécrire ACCES CLIENTS et RAPPORTS PARC chez le récepteur">↻ Repousser</button>' + '<button class="cta ghost sm" onclick="focusClient=\'' + cid + '\';openDocsModal()" title="Choisir fiche par fiche, activer la ligne de crise, le QR de la carte métal">✎ Régler les droits</button></div>'
     + '<div class="hint" style="margin-top:8px">Effet immédiat chez le client dès que l\'onglet « ACCES CLIENTS » est poussé. Un client archivé est suspendu d\'office. Le suivi de parc, ce sont les rapports validés et envoyés : ils n’apparaissent que dans l’espace du dirigeant, jamais dans le portail des équipes, et disparaissent avec la suspension.</div>'
@@ -50138,7 +50443,7 @@ function openPortalQR(clientId){
   const c=DB.clients.find(x=>x.id===clientId)||{};
   openModal(`<span class="close" onclick="closeModal()">✕</span>
     <h2>🔳 QR CARTE MÉTAL — ${esc(c.company||"")}</h2>
-    <div class="msub"><b>À graver sur la carte remise au dirigeant.</b> Il y trouve l'avancement du dispositif, y valide les recommandations, y désigne ses responsables — et ses accès de crise. Le QR est stable pour toujours : ce qu'il sert évolue depuis le Cockpit, la carte ne bouge jamais.${clientKey(c)?"":" <b style=\"color:var(--danger)\">⚠ Ce client n'a pas encore de jeton : le lien n'est pas protégé. Génère-le dans 📕 Fiches → 🔑.</b>"}</div>
+    <div class="msub"><b>À graver sur la carte remise au dirigeant.</b> Il y trouve l'avancement du dispositif, y valide les recommandations, y désigne ses responsables — et ses accès de crise. Le QR reste le même tant que la clé du client n’est pas renouvelée : ce qu'il sert évolue depuis le Cockpit.${clientKey(c)?"":" <b style=\"color:var(--danger)\">⚠ Ce client n'a pas encore de jeton : le lien n'est pas protégé. Génère-le dans 📕 Fiches → 🔑.</b>"}</div>
     <div style="display:flex;justify-content:center;margin:14px 0"><div style="width:240px;background:#fff;padding:10px;border:1px solid var(--line);border-radius:12px">${svg}</div></div>
     <div class="hint">Le portail général (signalement, fiches réflexes, ligne de crise) reste diffusable aux équipes : c'est un <i>autre</i> lien, sans accès à la décision ni à l'attribution.</div>
     <div class="modal-actions">
@@ -50255,6 +50560,64 @@ function bridgeWatch(){
 }
 
 /* ---- Le Dossier de signature : un seul document PDF relié, chaque pièce sur sa page ---- */
+/* patch 271 (22/12/2026) : le livret d'accueil, version 1.2, et sa pièce jointe à la bienvenue. JB, le 22/12/2026 : « oui mets à jour le livret et joins-le au courriel de bienvenue ». Un seul texte : le livret du dossier de signature et le PDF joint à la bienvenue sortent de livretAccueilHtml. Quatre variantes : accompagnement R5, Diagnostic 360°, Programme de parc (suivi), ancienne formule ponctuelle (texte inchangé). Le livret ne porte ni lien ni clé d'accès : un PDF se transfère. Il reste un document d'information ; le contrat fait foi. */
+var LIVRET_VERSION = "1.2", LIVRET_REF = "BSM-ACC-2026-001";
+function livretVariante(o) { return (o && o.livret) || (o && o.type === "a1" ? "ponctuel" : (o && o.type === "diag" ? "diag" : "r5")); }
+function livretTable(tetes, lignes) { return '<table><tr><th>' + tetes[0] + '</th><th>' + tetes[1] + '</th></tr>' + lignes.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join("") + '</table>'; }
+function livretEspaceHtml(v) {   // l'espace du dirigeant : ce que le récepteur y range (RUBRIQUES), dit sans lien ni adresse
+  var admin = ['<b>Administratif</b>', 'votre devis, votre contrat et l’accord de confidentialité ; vous y déposez l’exemplaire signé, que BSM relit avant de l’enregistrer'];
+  var regl = ['<b>Réglages</b>', 'vos courriels et les jours où vous les recevez'], pied = ['Au pied de chaque page', '« Signaler un événement »'];
+  var lignes = v === "parc" ? [['<b>Maintenance</b>', 'le planning, les échéances à programmer, vos garages, les demandes à votre équipe'], ['<b>Parc et rapports</b>', 'vos machines et vos rapports du mois'], ['<b>Votre équipe</b>', 'ce qu’elle a noté ces trente jours'], ['<b>Documents</b>', 'déposer un relevé, une facture, une carte grise ; les pièces de la mise en route'], admin, regl, pied]
+    : v === "diag" ? [['<b>Documents</b>', 'vous y déposez les documents demandés pour le diagnostic'], admin, regl, pied]
+    : [['<b>Risques et continuité</b>', '« Votre mission » : son avancement, étape par étape ; une étape n’y est dite faite que lorsque BSM l’a constatée. « Feuille de route » : vos décisions, vos responsables et leurs échéances. « Fiches réflexes » : les conduites à tenir que BSM vous ouvre ; vous décidez si vos équipes y ont accès'], admin, regl, pied];
+  return '<h2>Votre espace de direction</h2><p>Un lien personnel, remis à la signature, ouvre votre espace. <b>Il est réservé à la direction : ne le transférez pas et ne l’affichez pas.</b></p>'
+    + livretTable(["Rubrique", "Ce que vous y trouvez"], lignes)
+    + (v === "r5" ? '<p>« Votre mission » et « Feuille de route » s’ouvrent le jour où la mission démarre.</p>' : '')
+    + '<p>Vos équipes ont leur propre accès, distinct du vôtre : ' + (v === "parc" ? 'elles y saisissent les relevés et les entretiens faits, et n’y voient ni rapport ni chiffre de consommation.' : 'elles n’y voient ni rapport ni chiffre.') + '</p>';
+}
+function livretFacturesHtml() { return '<h2>Vos factures</h2><p>Vos factures partent à l’adresse de facturation que vous nous indiquez ; la direction en reçoit la copie. Sans adresse de facturation, elles arrivent à la direction. Le lien de votre espace n’y figure jamais.</p>'; }
+function livretAccueilHtml(o, seul) {
+  o = o || {}; var v = livretVariante(o), D = frLong(todayISO()) || frDate(todayISO());
+  var h = '<div class="doc' + (seul ? ' first' : '') + '">' + jurHd("Livret d'accueil", LIVRET_REF, LIVRET_VERSION, D)
+    + jurTitre("Information", "Livret d'accueil", "Votre partenariat BSM au quotidien, en 5 minutes de lecture.")
+    + '<div class="jinfo">Document d\'information, sans valeur contractuelle. Les engagements des parties sont ceux du contrat et de ses annexes.</div>';
+  if (v === "parc") {
+    h += '<div class="frame"><b>Notre principe : BSM propose, vous décidez.</b> Nous suivons votre parc, relevons les écarts et recommandons des décisions ; chaque décision d’exploitation reste la vôtre.</div>'
+      + '<h2>La mise en route</h2><p>Avant le premier mois de suivi, BSM reprend votre parc : liste des machines, fiches, historique des relevés et de l’entretien. Depuis votre espace, vous déposez les cartes grises et les pages du carnet d’entretien du constructeur ; vous n’avez rien à saisir. Nous arrêtons ensemble les périodicités d’entretien de référence, puis vous recevez le rapport initial et la fiche du mois. Le mode d’emploi illustré de vos espaces vous est remis à cette occasion.</p>'
+      + '<h2>Chaque mois</h2>' + livretTable(["Quand", "Ce qui se passe"], [['Avant le ' + esc(String(BAREME_PARC.jourReleves)) + ' du mois', 'vos équipes transmettent les relevés du mois écoulé : pleins de carburant, compteurs, interventions d’entretien'], ['Chaque mois', '<b>le rapport de suivi</b>, daté : consommation par machine, écarts à examiner, état du carnet d’entretien, décisions recommandées'], ['Chaque trimestre', 'une restitution de vive voix d’une heure']])
+      + livretEspaceHtml(v) + livretFacturesHtml()
+      + '<h2>Engagements réciproques</h2><ul><li><b>BSM</b> : confidentialité (charte annexée au contrat), aucune comparaison nominative avec un autre client, aucun document sans validation de la direction, traçabilité complète.</li>'
+      + '<li><b>Vous</b> : relevés transmis chaque mois, informations exactes, toute cession, acquisition ou immobilisation durable d’une machine déclarée sous cinq jours, protection de vos liens d’accès (personnels, à ne pas faire circuler).</li></ul>'
+      + '<h2>Conditions pratiques</h2><p>Mensualités à ' + esc(String(BAREME_PARC.reglementJours)) + ' jours date de facture ; durée, reconduction et préavis : ceux de votre contrat (article 5) ; vos rapports sont votre propriété ; la méthode et les outils restent ceux de BSM.</p>';
+  } else {
+    h += '<div class="frame"><b>Notre principe : BSM propose, vous décidez.</b> Nous révélons vos risques, chiffrons les réponses, suivons leur mise en œuvre ; chaque décision reste la vôtre, tracée noir sur blanc.</div>';
+    if (v === "ponctuel") h += '<h2>Ce que vous recevez</h2><p>Un rapport exécutif daté, en PDF (votre exemplaire d\'archive) et en version interactive en ligne, puis une restitution de vive voix.</p>';
+    else {
+      h += '<h2>La Méthode R5</h2><p><b>Révéler</b> (vos risques réels) · <b>Relier</b> (à vos enjeux) · <b>Répondre</b> (réponses chiffrées) · <b>Renforcer</b> (mise en œuvre mesurée) · <b>Réviser</b> (les risques bougent). Vos <b>scores R5</b> sur 100 mesurent votre trajectoire d\'un rapport à l\'autre.</p>'
+        + '<h2>Le démarrage</h2><p>Votre signature enregistre le contrat et fait partir la première facture. ' + (v === "diag"
+          ? '<b>Le diagnostic démarre le jour où ce règlement est encaissé</b>, comme le prévoit le contrat : nous vous le confirmons par courriel ce jour-là. Nous fixons alors ensemble les entretiens de direction ; le rapport vous est remis sous ' + esc(String(+o.delaiJours || 20)) + ' jours ouvrés à compter du dernier entretien.'
+          : '<b>La mission démarre le jour où ce règlement est encaissé</b>, comme le prévoit le contrat : nous vous le confirmons par courriel ce jour-là, et la durée de la mission court de cette date. Le premier comité de suivi se programme alors, et la cartographie commence.') + '</p>'
+        + livretEspaceHtml(v)
+        + '<h2>Ce que vous recevez</h2>' + livretTable(["Vous recevez", "Le bon réflexe"], [['<b>Rapport interactif</b> (bouton doré du courriel) : scores, cartographie, plan d\'action, simulateur, analyse complète', '10 minutes à l\'écran pour l\'essentiel'], ['<b>Rapport PDF</b> joint : votre exemplaire d\'archive', 'À classer, il fait foi'], ['<b>Fiche de décision</b> : valider, différer ou refuser chaque recommandation en 3 clics', 'Décidez dans la semaine ; vos décisions sont suivies'], ['<b>QR de signalement</b> (affiche remise par BSM) : vos équipes signalent un événement en 2 minutes', 'À afficher sur site. Le QR de votre espace de direction, lui, ne s’affiche pas']])
+        + '<h2>Le signalement</h2><p>Vol, panne, accident, constat : scannez, décrivez en 2 minutes, joignez des photos. Votre signalement arrive aussitôt chez BSM, qui en accuse réception et revient vers vous avec des mesures correctives, dans les délais de votre accompagnement. <b>Aucun événement n\'est trop petit</b> : les petits incidents répétés dessinent les grandes failles.</p>'
+        + livretFacturesHtml();
+    }
+    h += '<h2>Engagements réciproques</h2><ul><li><b>BSM</b> : confidentialité (charte en annexe), ' + (v === "ponctuel" ? 'aucune comparaison nominative avec un autre client' : 'pas de concurrent direct accompagné en parallèle sur la Gouvernance des risques') + ', aucun document sans validation de la direction, traçabilité complète.</li>'
+      + '<li><b>Vous</b> : informations exactes, décisions rendues, protection de vos liens d\'accès (personnels, à ne pas faire circuler).</li></ul>'
+      + '<h2>Conditions pratiques</h2><p>' + (o.phasesCalc && o.phasesCalc.jour ? (o.phasesCalc.annuel ? "Règlement en deux fois, le premier à la signature" : (o.phasesCalc.pct === 50 ? "Acompte de 50 % du premier mois à la signature, puis règlement à la fin de chaque mois de mission" : "Règlement chaque mois, un mois d'avance, sans acompte")) : "Acompte à la commande avant lancement, solde échelonné") + ' ; montants figés à leur taux d\'origine, révision au-delà de 5 % de variation de change ; en fin de contrat, vous conservez vos PDF, les accès en ligne sont suspendus, méthode et supports restent la propriété de BSM.</p>';
+  }
+  return h + jurFtHtml("Livret d'accueil " + LIVRET_REF + " v" + LIVRET_VERSION) + '</div>';
+}
+function livretAccueilDoc(o) { return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Livret d’accueil BSM</title>' + jurCss() + '</head><body>' + livretAccueilHtml(o, true) + '</body></html>'; }
+/* La pièce jointe d'une bienvenue : le livret du programme signé. Si elle ne se fabrique pas, la bienvenue part quand même, sans elle. */
+function livretPieceDe(m, prog) {
+  try {
+    if (!m) return null;
+    var o = (prog === "parc") ? { clientId: m.clientId, livret: "parc" } : (m.contrat || r5DevisOnb(r5DevisParId(m.devisId) || r5DevisDe(m.clientId)));
+    var html = livretAccueilDoc(o); return html ? { name: "Livret_d_accueil_BSM", html: html } : null;
+  } catch (e) { return null; }
+}
+function livretPhraseHtml() { return '<p>Vous trouverez en pièce jointe votre <b>livret d’accueil</b> : votre partenariat avec BSM au quotidien, en cinq minutes de lecture.</p>'; }
 function dossierSignatureHtml(o){
   /* Revue du 12/12/2026 (variante A) : le dossier d'UN programme, ses annexes dans l'ordre fixe 1 à 5, rien d'un autre programme.
      Diagnostic 360° et contrat-cadre R5 : conditions générales R5. Ancienne formule ponctuelle du parc : conditions générales du parc. */
@@ -50356,23 +50719,7 @@ function dossierSignatureHtml(o){
   <tr><td>Rapports interactifs en ligne</td><td><b>Actif</b>, un lien individuel par rapport</td></tr>
   <tr><td>Fiche de décision en ligne</td><td><b>Actif</b>, jointe à chaque plan d'action</td></tr></table>
   <p>Tous ces services sont des accès de consultation personnels, incessibles et révocables (conditions générales, article 7), actifs pendant la durée du contrat et suspendus à son terme.</p>`);
-  const livret=`<div class="doc">${jurHd("Livret d'accueil","BSM-ACC-2026-001","1.1",D)}
-  ${jurTitre("Information","Livret d'accueil","Votre partenariat BSM au quotidien, en 5 minutes de lecture.")}
-  <div class="jinfo">Document d'information, sans valeur contractuelle. Les engagements des parties sont ceux du contrat et de ses annexes.</div>
-  <div class="frame"><b>Notre principe : BSM propose, vous décidez.</b> Nous révélons vos risques, chiffrons les réponses, suivons leur mise en œuvre ; chaque décision reste la vôtre, tracée noir sur blanc.</div>
-  ${prog==="parc"?`<h2>Ce que vous recevez</h2><p>Un rapport exécutif daté, en PDF (votre exemplaire d'archive) et en version interactive en ligne, puis une restitution de vive voix.</p>`:`<h2>La Méthode R5</h2><p><b>Révéler</b> (vos risques réels) · <b>Relier</b> (à vos enjeux) · <b>Répondre</b> (réponses chiffrées) · <b>Renforcer</b> (mise en œuvre mesurée) · <b>Réviser</b> (les risques bougent). Vos <b>scores R5</b> sur 100 mesurent votre trajectoire d'un rapport à l'autre.</p>
-  <h2>Ce que vous recevez</h2>
-  <table><tr><th>Vous recevez</th><th>Le bon réflexe</th></tr>
-  <tr><td><b>Rapport interactif</b> (bouton doré du courriel) : scores, cartographie, plan d'action, simulateur, analyse complète</td><td>10 minutes à l'écran pour l'essentiel</td></tr>
-  <tr><td><b>Rapport PDF</b> joint : votre exemplaire d'archive</td><td>À classer, il fait foi</td></tr>
-  <tr><td><b>Fiche de décision</b> : valider, différer ou refuser chaque recommandation en 3 clics</td><td>Décidez dans la semaine ; vos décisions sont suivies</td></tr>
-  <tr><td><b>Espace sécurité</b> (QR permanent) : signalement d'événement, fiches réflexes</td><td>Affichez le QR sur site ; scannez au moindre événement</td></tr></table>
-  <h2>Le signalement</h2><p>Vol, panne, accident, constat : scannez, décrivez en 2 minutes, joignez des photos. Votre signalement arrive aussitôt chez BSM, qui en accuse réception et revient vers vous avec des mesures correctives, dans les délais de votre accompagnement. <b>Aucun événement n'est trop petit</b> : les petits incidents répétés dessinent les grandes failles.</p>`}
-  <h2>Engagements réciproques</h2><ul>
-  <li><b>BSM</b> : confidentialité (charte en annexe), ${prog==="parc"?"aucune comparaison nominative avec un autre client":"pas de concurrent direct accompagné en parallèle sur la Gouvernance des risques"}, aucun document sans validation de la direction, traçabilité complète.</li>
-  <li><b>Vous</b> : informations exactes, décisions rendues, protection de vos liens d'accès (personnels, à ne pas faire circuler).</li></ul>
-  <h2>Conditions pratiques</h2><p>${o.phasesCalc&&o.phasesCalc.jour?(o.phasesCalc.annuel?"Règlement en deux fois, le premier à la signature":(o.phasesCalc.pct===50?"Acompte de 50 % du premier mois à la signature, puis règlement à la fin de chaque mois de mission":"Règlement chaque mois, un mois d'avance, sans acompte")):"Acompte à la commande avant lancement, solde échelonné"} ; montants figés à leur taux d'origine, révision au-delà de 5 % de variation de change ; en fin de contrat, vous conservez vos PDF, les accès en ligne sont suspendus, méthode et supports restent la propriété de BSM.</p>
-  ${jurFtHtml("Livret d'accueil BSM-ACC-2026-001 v1.1")}</div>`;
+  const livret=livretAccueilHtml(o);   /* patch 271 : un seul texte, celui du PDF joint à la bienvenue */
   const toc=[["","Livret d'accueil (information)"],["",libContrat+" (pré-rempli)"],["Annexe 1","Conditions générales — "+cgProg(prog).nom],["Annexe 2","Charte de sécurité des données"],["Annexe 3","Accord de confidentialité réciproque"],["Annexe 4","Périmètre des accès en ligne"],["Annexe 5","Accord de protection des données"]];
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Dossier de signature — ${esc(c.company||"")}</title>${jurCss()}</head><body>
 <div class="doc first">${jurHd("Dossier de signature",refContrat,"",D)}
