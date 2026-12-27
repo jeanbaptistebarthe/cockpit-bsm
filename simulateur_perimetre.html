@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BSM — Estimer votre accompagnement</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:wght@600&family=Archivo:wght@400;500;600&display=swap">
+<style>
+:root{
+  --navy:#0E2438; --ink:#132433; --ink-2:#43586B; --ink-3:#7C8C9B;
+  --paper:#FCFBF8; --paper-2:#F3F1EB; --line:#DFDCD3;
+  --gold:#A67C1E; --gold-2:#D9B45C; --cream:#F6F2E8; --ok:#2F855A; --warn:#B45309;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --navy:#07161F; --ink:#E8E4D9; --ink-2:#B6B0A2; --ink-3:#8A8578;
+  --paper:#0B1A24; --paper-2:#122430; --line:#233746;
+  --gold:#D9B45C; --gold-2:#E9CB86; --cream:#F6F2E8; --ok:#68D391; --warn:#F6AD55;
+}}
+:root[data-theme="dark"]{
+  --navy:#07161F; --ink:#E8E4D9; --ink-2:#B6B0A2; --ink-3:#8A8578;
+  --paper:#0B1A24; --paper-2:#122430; --line:#233746;
+  --gold:#D9B45C; --gold-2:#E9CB86; --cream:#F6F2E8; --ok:#68D391; --warn:#F6AD55;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:Archivo,"Segoe UI",system-ui,sans-serif;font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.wrap{max-width:760px;margin:0 auto;padding:0 clamp(1rem,4vw,1.6rem) 3rem}
+.top{background:var(--navy);color:var(--cream);padding:clamp(1.8rem,5vw,2.6rem) 0 clamp(1.6rem,4vw,2.2rem);margin-bottom:clamp(1.4rem,4vw,2rem)}
+.top .wrap{padding-bottom:0}
+.brand{font-size:.64rem;letter-spacing:.24em;text-transform:uppercase;color:var(--gold-2);font-weight:600;margin-bottom:1.1rem}
+h1{font-family:Spectral,Georgia,serif;font-weight:600;font-size:clamp(1.7rem,5vw,2.4rem);line-height:1.12;letter-spacing:-.015em;margin-bottom:.7rem}
+.sub{font-size:1rem;color:#C4D0DA;max-width:52ch;line-height:1.5}
+h2{font-family:Archivo,sans-serif;font-size:.68rem;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);font-weight:600;margin:0 0 .8rem}
+.card{background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:clamp(1.1rem,3.5vw,1.5rem);margin-bottom:1.1rem}
+.row{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.85rem 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:none}
+.row .lab{font-size:.97rem;line-height:1.4}
+.row .lab small{display:block;color:var(--ink-3);font-size:.8rem;margin-top:.15rem;max-width:44ch}
+.stepper{display:flex;align-items:center;gap:.5rem;flex-shrink:0}
+.stepper button{width:38px;height:38px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:9px;font-size:1.15rem;cursor:pointer;font-family:inherit;line-height:1}
+.stepper button:hover{border-color:var(--gold);color:var(--gold)}
+.stepper button:disabled{opacity:.32;cursor:not-allowed}
+.stepper .val{min-width:2.2rem;text-align:center;font-family:Spectral,Georgia,serif;font-size:1.3rem;font-weight:600}
+.sw{position:relative;width:50px;height:28px;border-radius:99px;background:var(--line);cursor:pointer;flex-shrink:0;transition:background .16s;border:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .16s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.sw[aria-checked="true"]{background:var(--gold)}
+.sw[aria-checked="true"]::after{transform:translateX(22px)}
+.out{background:var(--navy);color:var(--cream);border-radius:10px;padding:clamp(1.2rem,3.5vw,1.6rem);margin-bottom:1.1rem}
+.price{display:flex;flex-wrap:wrap;gap:.6rem 2.2rem;align-items:baseline;margin:.5rem 0 .2rem}
+.price .n{font-family:Spectral,Georgia,serif;font-size:clamp(2rem,7vw,2.9rem);font-weight:600;color:var(--gold-2);line-height:1}
+.price .u{font-size:.95rem;color:#AFBDD1}
+.out .an{font-size:.92rem;color:#AFBDD1;margin-top:.35rem}
+.det{margin-top:1.1rem;border-top:1px solid rgba(255,255,255,.14);padding-top:.9rem}
+.det .l{display:flex;justify-content:space-between;font-size:.9rem;color:#C4D0DA;padding:.28rem 0}
+.det .l b{color:var(--cream);font-weight:600}
+.diag{background:var(--paper-2);border-left:4px solid var(--gold);border-radius:0 8px 8px 0;padding:1.1rem 1.3rem;margin-bottom:1.1rem}
+.diag .t{font-family:Spectral,Georgia,serif;font-size:1.15rem;font-weight:600;margin-bottom:.35rem}
+.diag .p{font-family:Spectral,Georgia,serif;font-size:1.7rem;font-weight:600;color:var(--gold);line-height:1.1}
+.diag p{font-size:.92rem;color:var(--ink-2);margin-top:.5rem;line-height:1.5}
+.note{font-size:.88rem;color:var(--ink-2);line-height:1.55;margin-top:.7rem}
+.warn{background:rgba(180,83,9,.1);border-left:4px solid var(--warn);border-radius:0 8px 8px 0;padding:.95rem 1.15rem;font-size:.9rem;line-height:1.55;color:var(--ink);margin-top:.9rem}
+.warn b{color:var(--warn)}
+.inc{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}
+.inc span{font-size:.8rem;background:var(--paper);border:1px solid var(--line);border-radius:99px;padding:.32rem .75rem;color:var(--ink-2)}
+.foot{font-size:.78rem;color:var(--ink-3);line-height:1.6;margin-top:1.6rem;border-top:1px solid var(--line);padding-top:1rem}
+.cta{display:inline-block;background:var(--gold);color:var(--navy);font-weight:600;font-size:.98rem;text-decoration:none;padding:.85rem 1.7rem;border-radius:99px;border:none;cursor:pointer;font-family:inherit;margin-top:1rem}
+</style></head><body>
+
+<div class="top"><div class="wrap">
+  <div class="brand">BSM Advisory &amp; Consulting</div>
+  <h1>Ce que coûte votre accompagnement</h1>
+  <p class="sub">Notre prix ne dépend que d'une chose : l'étendue de ce que nous couvrons. Ajustez votre périmètre, le montant se calcule devant vous.</p>
+</div></div>
+
+<div class="wrap">
+
+  <div class="card">
+    <h2>Votre périmètre</h2>
+
+    <div class="row">
+      <div class="lab"><b>Sites</b><small>Chaque site implique des entretiens sur place et un suivi propre.</small></div>
+      <div class="stepper">
+        <button type="button" onclick="maj('sites',-1)" id="s-">−</button>
+        <span class="val" id="v-sites">1</span>
+        <button type="button" onclick="maj('sites',1)" id="s+">+</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="lab"><b>Branches d'activité</b><small>Une branche a ses propres risques, ses propres interlocuteurs, sa propre feuille de route.</small></div>
+      <div class="stepper">
+        <button type="button" onclick="maj('branches',-1)" id="b-">−</button>
+        <span class="val" id="v-branches">1</span>
+        <button type="button" onclick="maj('branches',1)" id="b+">+</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="lab"><b>Ligne de crise 24/7</b><small>Un numéro direct, joignable à toute heure, en cas d'événement grave.</small></div>
+      <button type="button" class="sw" id="v-crise" role="switch" aria-checked="false" onclick="basc()" aria-label="Ligne de crise 24/7"></button>
+    </div>
+  </div>
+
+  <div class="out">
+    <h2 style="color:var(--gold-2)">Accompagnement R5</h2>
+    <div class="price"><span class="n" id="p-mois">2 500 €</span><span class="u">par mois, hors taxes</span></div>
+    <div class="an" id="p-an">soit 30 000 € par an · engagement 12 mois, préavis 3 mois</div>
+    <div class="det" id="p-det"></div>
+  </div>
+
+  <div class="diag">
+    <div class="t">Pour commencer : le Diagnostic 360°</div>
+    <div class="p" id="p-diag">1 500 €</div>
+    <p><b>Intégralement déduit</b> de votre première année si vous poursuivez dans les 90 jours. Sans engagement de suite : le rapport vous appartient.</p>
+  </div>
+
+  <div class="card">
+    <h2>Ce que comprend l'accompagnement</h2>
+    <div class="inc">
+      <span>Cartographie des risques</span><span>Cotation et hiérarchisation</span>
+      <span>Feuille de route arbitrée</span><span>Fiches réflexes</span>
+      <span>Procédures et suivis</span><span>Revue de maturité trimestrielle</span>
+      <span>Portail de suivi en ligne</span><span>Signalement d'incident</span>
+      <span>Retour d'expérience après événement</span>
+    </div>
+    <p class="note">Ces prestations ne se vendent pas à l'unité : elles constituent l'accompagnement. Ce que vous ajustez, c'est <b>l'étendue couverte</b> — pas la liste.</p>
+  </div>
+
+  <div id="zone-warn"></div>
+
+  <div class="card" style="text-align:center;background:transparent;border-style:dashed">
+    <p class="note" style="margin:0 0 .2rem">Un périmètre particulier, plusieurs pays, un calendrier contraint&nbsp;?</p>
+    <a class="cta" href="mailto:contacts@bsmconseils.com?subject=Estimation%20accompagnement%20BSM">Nous en parler</a>
+  </div>
+
+  <p class="foot">
+    <b>Deux règles.</b> Un seul acteur par secteur : votre diagnostic ne servira jamais à votre concurrent.
+    Notre objectif est votre autonomie : quand vos équipes tiennent le dispositif sans nous, nous vous le disons et nous partons.<br><br>
+    Montants hors taxes, en euros, à titre indicatif — seul un devis signé engage les parties.
+    Barthe Services Malagasy Sécurité SARL — Ivato, Antananarivo 101.
+  </p>
+</div>
+
+<script>
+/* ── Le barème. Doit rester identique à BAREME_R5 du Cockpit (index.html).
+      Le Cockpit peut l'écraser au chargement de l'iframe : c'est lui la source. ── */
+var BAREME = {
+  diag: { socle:1500, site:400, branche:300 },
+  acc:  { socle:2500, site:500, branche:400, crise:300 },
+  seuilSites: 4    // au-delà, on invite à parler plutôt qu'à additionner
+};
+var etat = { sites:1, branches:1, crise:false };
+
+var euro = function(n){ return Math.round(n).toLocaleString('fr-FR') + ' €'; };
+
+function maj(k, d){
+  var max = k === 'sites' ? 12 : 8;
+  etat[k] = Math.max(1, Math.min(max, etat[k] + d));
+  rendre();
+}
+function basc(){ etat.crise = !etat.crise; rendre(); }
+
+function rendre(){
+  var S = etat.sites, B = etat.branches, C = etat.crise;
+  var A = BAREME.acc, D = BAREME.diag;
+  var mois = A.socle + (S-1)*A.site + (B-1)*A.branche + (C ? A.crise : 0);
+  var diag = D.socle + (S-1)*D.site + (B-1)*D.branche;
+
+  document.getElementById('v-sites').textContent = S;
+  document.getElementById('v-branches').textContent = B;
+  document.getElementById('v-crise').setAttribute('aria-checked', C ? 'true' : 'false');
+  document.getElementById('s-').disabled = S <= 1;
+  document.getElementById('b-').disabled = B <= 1;
+  document.getElementById('p-mois').textContent = euro(mois);
+  document.getElementById('p-an').textContent = 'soit ' + euro(mois*12) + ' par an · engagement 12 mois, préavis 3 mois';
+  document.getElementById('p-diag').textContent = euro(diag);
+
+  /* Le détail : chaque euro s'explique. C'est ce qui rend le prix discutable sans être négociable. */
+  var l = [['Socle — gouvernance, résilience, gestion de crise', A.socle]];
+  if (S > 1) l.push([(S-1) + ' site' + (S>2?'s':'') + ' supplémentaire' + (S>2?'s':''), (S-1)*A.site]);
+  if (B > 1) l.push([(B-1) + ' branche' + (B>2?'s':'') + ' supplémentaire' + (B>2?'s':''), (B-1)*A.branche]);
+  if (C) l.push(['Ligne de crise 24/7', A.crise]);
+  document.getElementById('p-det').innerHTML = l.map(function(x){
+    return '<div class="l"><span>' + x[0] + '</span><b>' + euro(x[1]) + '</b></div>';
+  }).join('');
+
+  /* Au-delà d'un certain périmètre, additionner n'a plus de sens : il faut en parler.
+     C'est honnête, et cela protège la capacité du cabinet. */
+  document.getElementById('zone-warn').innerHTML = (S >= BAREME.seuilSites || B >= 5)
+    ? '<div class="warn"><b>Votre périmètre dépasse notre grille standard.</b> À cette échelle, nous préférons construire la proposition avec vous plutôt que d\'additionner des lignes — souvent en étalant la couverture sur deux exercices, pour que chaque site reçoive l\'attention qu\'il mérite.</div>'
+    : '';
+
+  /* Le Cockpit écoute : une estimation ouverte devient un devis pré-rempli. */
+  try {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ __bsm:'devis', produit:'r5',
+        sites:S, branches:B, crise:C, prixMensuel:mois, prixAn:mois*12, diagnostic:diag }, '*');
+    }
+  } catch(e){}
+}
+
+/* ── Le Cockpit est la source du barème : s'il en pousse un, il gagne. ── */
+window.addEventListener('message', function(e){
+  var p = e && e.data;
+  if (!p || p.__bsm !== 'bareme') return;
+  if (p.diag) BAREME.diag = p.diag;
+  if (p.acc)  BAREME.acc  = p.acc;
+  rendre();
+});
+
+/* Reprise d'un périmètre passé en paramètres d'URL (lien envoyé à un prospect). */
+(function(){
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get('sites'))    etat.sites    = Math.max(1, Math.min(12, parseInt(q.get('sites'))    || 1));
+    if (q.get('branches')) etat.branches = Math.max(1, Math.min(8,  parseInt(q.get('branches')) || 1));
+    if (q.get('crise'))    etat.crise    = q.get('crise') === '1';
+  } catch(e){}
+  rendre();
+})();
+</script>
+</body></html>
